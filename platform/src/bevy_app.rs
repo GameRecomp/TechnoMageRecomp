@@ -158,6 +158,7 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
         Update,
         (
             show_frame,
+            present_mode,
             keyboard,
             mouse,
             gamepad,
@@ -338,6 +339,21 @@ fn new_image(w: u32, h: u32) -> Image {
     );
     img.sampler = ImageSampler::nearest();
     img
+}
+
+/// The window's present mode as the frame rate's limit has it: with vsync the display's
+/// refresh, else Mailbox (no waiting, no tearing; Immediate or FIFO where it is missing).
+fn present_mode(mut windows: Query<&mut Window>) {
+    let want = if crate::render::vsync() {
+        bevy::window::PresentMode::AutoVsync
+    } else {
+        bevy::window::PresentMode::Mailbox
+    };
+    for mut w in &mut windows {
+        if w.present_mode != want {
+            w.present_mode = want;
+        }
+    }
 }
 
 /// Wake the window's loop for each frame the game hands over.

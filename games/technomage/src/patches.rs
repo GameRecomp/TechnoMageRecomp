@@ -153,6 +153,14 @@ const KEY_ANTIALIAS: &str = "RC_ANTIALIAS";
 const KEY_SHOW_FPS: &str = "RC_SHOW_FPS";
 /// A switch's third value: the frame rate with where a frame's time goes.
 const KEY_EXTENDED: &str = "RC_EXTENDED";
+const KEY_FRAME_LIMIT: &str = "RC_FRAME_LIMIT";
+/// The frame rate limit's values.
+const KEY_UNLIMITED: &str = "RC_UNLIMITED";
+const KEY_FPS30: &str = "RC_FPS30";
+const KEY_FPS60: &str = "RC_FPS60";
+const KEY_FPS90: &str = "RC_FPS90";
+const KEY_FPS120: &str = "RC_FPS120";
+const KEY_VSYNC: &str = "RC_VSYNC";
 const KEY_REFINE: &str = "RC_REFINE";
 const KEY_SMOOTH_TEXTURES: &str = "RC_SMOOTH_TEX";
 const KEY_SMOOTH_FONTS: &str = "RC_SMOOTH_FONT";
@@ -253,6 +261,33 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Uitgebreid",
         ],
     ),
+    (
+        KEY_FRAME_LIMIT,
+        [
+            "Bildrate begrenzen",
+            "Frame rate limit",
+            "Limite d'images par seconde",
+            "Limite fotogrammi al secondo",
+            "Límite de fotogramas por segundo",
+            "Framerate beperken",
+        ],
+    ),
+    (
+        KEY_UNLIMITED,
+        [
+            "Unbegrenzt",
+            "Unlimited",
+            "Illimitée",
+            "Illimitato",
+            "Sin límite",
+            "Onbeperkt",
+        ],
+    ),
+    (KEY_FPS30, ["30 FPS"; 6]),
+    (KEY_FPS60, ["60 FPS"; 6]),
+    (KEY_FPS90, ["90 FPS"; 6]),
+    (KEY_FPS120, ["120 FPS"; 6]),
+    (KEY_VSYNC, ["VSync"; 6]),
     (
         KEY_REFINE,
         [
@@ -372,14 +407,13 @@ const OUR_COUNT: u32 = OURS.len() as u32;
 /// The lines of a page: the key of the label and the value.
 fn rows(m: Mem, page: Page) -> Vec<(&'static str, String)> {
     match page {
-        Page::Graphics => {
-            let (w, h) = rc_hle::d3d::screen_render_size();
-            vec![(KEY_RESOLUTION, format!("{w} x {h}"))]
-        }
-        Page::Refine => Vec::new(),
+        // Its five entries are switches (the render resolution is among the information).
+        Page::Graphics | Page::Refine => Vec::new(),
         Page::Info => {
             let lang = m.ld32(LANGUAGE) as usize;
+            let (w, h) = rc_hle::d3d::screen_render_size();
             vec![
+                (KEY_RESOLUTION, format!("{w} x {h}")),
                 (KEY_VERSION, env!("CARGO_PKG_VERSION").to_string()),
                 (
                     KEY_BUILT,
@@ -737,6 +771,9 @@ fn options_frame(c: &mut Cpu) {
 /// The distance of our lines (thousandths of the screen height; the volumes' is 70).
 const ROW_STEP: i32 = 55;
 
+/// The lines the options panel's frame holds at `ROW_STEP`.
+const ROWS_FIT: i32 = 6;
+
 /// A switch of the graphics page: its label, and the setting it turns on and off.
 struct Switch {
     key: &'static str,
@@ -746,17 +783,20 @@ struct Switch {
     get: fn() -> u8,
     set: fn(u8),
     levels: u8,
+    /// Its values' texts (none: off, on, extended).
+    values: &'static [&'static str],
 }
 
-/// The graphics page's switches, the options panel's entries from the second on (the table
-/// has room for five entries and the end).
-const GRAPHICS: [Switch; 4] = [
+/// The graphics page's switches, the options panel's entries (the table has room for five
+/// entries and the end).
+const GRAPHICS: [Switch; 5] = [
     Switch {
         key: KEY_NATIVE,
         name: "native_resolution",
         get: || u8::from(rc_platform::render::native()),
         set: |v| rc_platform::render::set_native(v != 0),
         levels: 2,
+        values: &[],
     },
     Switch {
         key: KEY_WIDESCREEN,
@@ -764,6 +804,7 @@ const GRAPHICS: [Switch; 4] = [
         get: || u8::from(rc_platform::render::widescreen()),
         set: |v| rc_platform::render::set_widescreen(v != 0),
         levels: 2,
+        values: &[],
     },
     Switch {
         key: KEY_ANTIALIAS,
@@ -771,6 +812,7 @@ const GRAPHICS: [Switch; 4] = [
         get: || u8::from(rc_platform::render::antialias()),
         set: |v| rc_platform::render::set_antialias(v != 0),
         levels: 2,
+        values: &[],
     },
     Switch {
         key: KEY_SHOW_FPS,
@@ -779,6 +821,22 @@ const GRAPHICS: [Switch; 4] = [
         set: rc_platform::render::set_show_fps,
         // Off, the frame rate, and with where a frame's time goes.
         levels: 3,
+        values: &[],
+    },
+    Switch {
+        key: KEY_FRAME_LIMIT,
+        name: "frame_limit",
+        get: rc_platform::render::frame_limit,
+        set: rc_platform::render::set_frame_limit,
+        levels: 6,
+        values: &[
+            KEY_UNLIMITED,
+            KEY_FPS30,
+            KEY_FPS60,
+            KEY_FPS90,
+            KEY_FPS120,
+            KEY_VSYNC,
+        ],
     },
 ];
 
@@ -790,6 +848,7 @@ const REFINE: [Switch; 2] = [
         get: || u8::from(rc_platform::render::smooth_textures()),
         set: |v| rc_platform::render::set_smooth_textures(v != 0),
         levels: 2,
+        values: &[],
     },
     Switch {
         key: KEY_SMOOTH_FONTS,
@@ -797,11 +856,12 @@ const REFINE: [Switch; 2] = [
         get: || u8::from(rc_platform::render::smooth_fonts()),
         set: |v| rc_platform::render::set_smooth_fonts(v != 0),
         levels: 2,
+        values: &[],
     },
 ];
 
 // Our pages' entries and the end fit the table.
-const _: () = assert!((2 + GRAPHICS.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
+const _: () = assert!((1 + GRAPHICS.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
 const _: () = assert!(GRAPHICS.len() <= SWITCHES_MAX && REFINE.len() <= SWITCHES_MAX);
 const _: () = assert!((1 + REFINE.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
 
@@ -824,7 +884,7 @@ fn all_switches() -> impl Iterator<Item = &'static Switch> {
 
 /// Whether a page has lines of text (`rows`; the first entry draws them).
 fn has_lines(page: Page) -> bool {
-    page != Page::Refine
+    page == Page::Info
 }
 
 /// The entry a page's switches begin at (after its lines, if it has them).
@@ -894,15 +954,17 @@ fn options_entry(c: &mut Cpu) {
             let (label_x, value_x, top) = entry_place(m, e);
             let h = m.ld32(SCREEN_H) as i32;
             let b = blocks(m);
-            for (r, (key, value)) in rows(m, page)
-                .into_iter()
-                .take(ROWS_MAX as usize)
-                .enumerate()
-            {
+            let rows = rows(m, page);
+            // The panel's frame holds six lines at their distance: more lines closer.
+            let step = match rows.len() as i32 {
+                n if n > ROWS_FIT => ROW_STEP * (ROWS_FIT - 1) / (n - 1),
+                _ => ROW_STEP,
+            };
+            for (r, (key, value)) in rows.into_iter().take(ROWS_MAX as usize).enumerate() {
                 let label = our_text(m, key.as_bytes()).unwrap_or(0);
                 let at = b.strings + STR_VALUES + STR_VALUE_SIZE * r as u32;
                 let value = put_str(m, at, STR_VALUE_SIZE, &ansi(&value));
-                let y = top + ROW_STEP * r as i32 * h / 1000;
+                let y = top + step * r as i32 * h / 1000;
                 draw_line(c, label, value, (label_x, value_x, y));
             }
             ret_cdecl(c, c.r[EAX]);
@@ -961,10 +1023,11 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
         m,
         b.strings + STR_VALUES + STR_VALUE_SIZE * (ROWS_MAX - 1),
         STR_VALUE_SIZE,
-        match value {
-            0 => b"OPT_OFF".as_slice(),
-            1 => b"OPT_ON",
-            _ => KEY_EXTENDED.as_bytes(),
+        match (sw.values.get(usize::from(value)), value) {
+            (Some(k), _) => k.as_bytes(),
+            (None, 0) => b"OPT_OFF".as_slice(),
+            (None, 1) => b"OPT_ON",
+            (None, _) => KEY_EXTENDED.as_bytes(),
         },
     );
     let value = call_guest(c, TEXT, &[key]);

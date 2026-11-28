@@ -73,14 +73,15 @@ RC_HEADLESS=1 RC_INPUT="20:esc 60:esc 100:esc 140:esc 180:esc 220:esc 300:enter 
 (`lift-inputs.txt` beside the lifted code), a cargo build stops when that is not what `game.toml` has
 (`rc_manifest::stale_lifts`), and the CMake build lifts again by itself. What the hooks touch is in RESEARCH.md ("The pause
 menu, the options panel and the texts"). So far two entries in the pause menu (its box grows by their lines), each
-opening the options panel with lines of its own: "Configure graphics" (the render resolution and the switches
-"native resolution", "widescreen", "antialiasing" and "show frame rate" (off, on, extended: with where a frame's
+opening the options panel with lines of its own: "Configure graphics" (the switches
+"native resolution", "widescreen", "antialiasing", "frame rate limit" (unlimited, 30, 60, 90, 120 frames a second,
+vsync; `rc_platform::pace` at the flip, the window's present mode) and "show frame rate" (off, on, extended: with where a frame's
 time goes, in ms averaged over half a second: the frame, the game's code, Direct3D on the CPU and of that the submits to the GPU (SEND: a busy GPU
 or the window's own work holding the device shows there), the GPU waited for,
 showing the frame, the game's sleeps; `hle::profile`), kept in `TechnoMageRecomp.cfg` in the
 user directory; `rc_platform::render`, the HLE's shadows of the screen's surfaces in `d3d.rs`, the margins of the
 screen's surfaces in `ddraw.rs` with the patches' world on the wider screen, multisampling in the GPU renderer,
-`rc_platform::fps`) and "Show information" (this program's version, build time and commit, the
+`rc_platform::fps`) and "Show information" (the render resolution, this program's version, build time and commit, the
 platform, the game's version and language). Their texts are in a table in the game's six languages. The build time
 and commit come from `games/technomage/build_info.rs`, which both build scripts include (`SOURCE_DATE_EPOCH` fixes
 the time; `-dirty` marks uncommitted changes). With a window the mouse pointer is a hardware cursor (RESEARCH.md,

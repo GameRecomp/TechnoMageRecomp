@@ -417,6 +417,31 @@ pub mod render {
         SHOW_FPS.load(Ordering::Relaxed)
     }
 
+    static FRAME_LIMIT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+    /// The frame rate's limit: 0 none, 1 to 4 at 30, 60, 90, 120 frames a second
+    /// (`crate::pace`), 5 the display's (vsync: the window waits for it).
+    pub fn set_frame_limit(v: u8) {
+        FRAME_LIMIT.store(v.min(5), Ordering::Relaxed);
+    }
+
+    pub fn frame_limit() -> u8 {
+        FRAME_LIMIT.load(Ordering::Relaxed)
+    }
+
+    /// The frames a second the game is held to, if a number.
+    pub fn frame_rate_cap() -> Option<u32> {
+        [None, Some(30), Some(60), Some(90), Some(120)]
+            .get(usize::from(frame_limit()))
+            .copied()
+            .flatten()
+    }
+
+    /// Whether the window shows frames with the display's refresh (vsync).
+    pub fn vsync() -> bool {
+        frame_limit() == 5
+    }
+
     /// The size the picture is shown at (window pixels; 0 × 0 without a window).
     pub fn set_output(width: u32, height: u32) {
         OUTPUT.store(
@@ -666,6 +691,42 @@ static FRAME: Mutex<Frame> = Mutex::new(Frame {
 static NEW_FRAME: Condvar = Condvar::new();
 
 static PRESENT: OnceLock<fn(&Frame)> = OnceLock::new();
+
+/// Hold the game to `render::frame_rate_cap` (at its flip): wait until a frame's time has
+/// passed since the last one's turn (late frames do not make the next ones come sooner).
+#[cfg(not(target_family = "wasm"))]
+pub fn pace() {
+    use std::time::{Duration, Instant};
+    static DUE: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut due = DUE.lock().expect("pace");
+    let Some(fps) = render::frame_rate_cap() else {
+        *due = None;
+        return;
+    };
+    let interval = Duration::from_secs_f64(1.0 / f64::from(fps));
+    let now = Instant::now();
+    let at = match *due {
+        Some(t) => (t + interval).max(now.checked_sub(interval).unwrap_or(now)),
+        None => now,
+    };
+    loop {
+        let now = Instant::now();
+        if now >= at {
+            break;
+        }
+        let left = at - now;
+        if left > Duration::from_millis(2) {
+            std::thread::sleep(left - Duration::from_millis(1));
+        } else {
+            std::thread::yield_now();
+        }
+    }
+    *due = Some(at);
+}
+
+/// The browser paces its frames itself.
+#[cfg(target_family = "wasm")]
+pub fn pace() {}
 
 /// Told of each frame handed over (the window, to draw it: it draws only then, `bevy_app`).
 static WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();

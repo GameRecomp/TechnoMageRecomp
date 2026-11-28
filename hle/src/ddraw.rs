@@ -1262,6 +1262,8 @@ fn rgb565_table(gamma: Option<&[u16]>) -> std::sync::Arc<Vec<[u8; 4]>> {
 
 fn s_Flip(c: &mut Cpu) {
     let m = c.mem();
+    // The frame rate's limit (the settings).
+    crate::profile::time(crate::profile::Section::Sleep, rc_platform::pace);
     let Some(front) = surface(sid(c)) else {
         return ret_stdcall(c, DDERR_GENERIC, 3);
     };
