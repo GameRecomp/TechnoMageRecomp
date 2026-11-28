@@ -256,7 +256,10 @@ format needs a host service **(open)**.
   the same buckets in the top left corner (top above y 60) and keep to that edge too. So do the four boxes of
   the selected weapon, spell, defence item and tool down the left side (buckets 9 and 10) and the sparkles over
   them (bucket 2). In the character menu the wheel to change a box's item (buckets 2 to 5, about the box, reaching
-  past the middle) stays in one piece on the left with the boxes, which the split by halves tore apart. The compass (shown with
+  past the middle) stays in one piece on the left with the boxes, which the split by halves tore apart. A level
+  up shows the character menu with the stat bars to raise (pause state 0x1040: the menu's 0x40 and 0x1000) and is
+  split as the menu: the bars' ends are models at their place on the 640 pixels (as the compass), which only the
+  split brings the bars to. The compass (shown with
   the item, top right) is a model drawn right before the camera: it has the world's first buckets (`0x80` to
   `0x8f`) to itself and stays at its place on the 640 pixels whatever the projection, so `draw_split` moves it two
   margins right, into the corner. A rectangle in the

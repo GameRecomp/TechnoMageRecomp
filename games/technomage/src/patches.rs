@@ -1537,7 +1537,7 @@ fn draw_ot(c: &mut Cpu) {
         call_original(c, DRAW_OT);
         return;
     }
-    let open = c.mem().ld32(PAUSE_STATE) == 0x40;
+    let open = character_menu(c.mem().ld32(PAUSE_STATE));
     SPLIT.store(open, Ordering::Relaxed);
     let since = if open {
         0
@@ -2003,8 +2003,10 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
         return 0;
     }
     // The selected weapon, spell, defence item and tool (four boxes down the left side, buckets
-    // 9 and 10) and the sparkles over them (bucket 2) keep to the left edge as well.
-    if (2..=11).contains(&bucket)
+    // 9 and 10) and the sparkles over them (bucket 2) keep to the left edge as well. Only those
+    // buckets: a level up shows the stat bars as the character menu does, their labels
+    // (bucket 7) and ends in the same corner, and they stay with their bars.
+    if matches!(bucket, 2 | 9 | 10)
         && centre < 140
         && (120..=340).contains(&top)
         && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
@@ -2014,7 +2016,7 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
     let state = m.ld32(PAUSE_STATE);
     let flags = m.ld32(MENU_FLAGS);
     let closing = MENU_SINCE.load(std::sync::atomic::Ordering::Relaxed) < MENU_CLOSING;
-    let menu = state == 0x40 || (closing && state == 0x800 && flags == 0);
+    let menu = character_menu(state) || (closing && state == 0x800 && flags == 0);
     // The wheel to change a box's item (buckets 2 to 5, about the box, reaching past the middle)
     // and the sparkles over the boxes: on the left with the boxes, in one piece.
     if menu && (2..=5).contains(&bucket) {
@@ -2029,6 +2031,13 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
 
 /// Whether the interface is split to the edges now (the character menu, `ui_shift`): kept per
 /// frame for the pointer, which input moves between frames.
+/// Whether the pause state is the character menu's: 0x40, with 0x1000 at a level up (which
+/// shows it with the stat bars to raise; their ends are models at their place on the 640 pixels,
+/// which only the split brings the bars to).
+fn character_menu(state: u32) -> bool {
+    state & !0x1000 == 0x40
+}
+
 /// Frames since the character menu was last open (its state 0x40), and how long it slides
 /// out after it is closed (the game played again meanwhile): its parts keep to the edges.
 static MENU_SINCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
