@@ -1277,8 +1277,8 @@ fn options_entry(c: &mut Cpu) {
 /// own words for on and off (its font has no box or brackets).
 fn checkbox(c: &mut Cpu, page: Page, i: usize) {
     use std::sync::atomic::{AtomicU8, Ordering};
-    /// Per switch, the left button, Enter and Space as last seen (bits 0, 1, 2), to act on
-    /// presses only.
+    /// Per switch, the left button, Enter, Space and the gamepad's confirming button (cross,
+    /// Xbox's A) as last seen (bits 0 to 3), to act on presses only.
     static HELD: [AtomicU8; SWITCHES_MAX] = [const { AtomicU8::new(0) }; SWITCHES_MAX];
     const DIK_RETURN: u8 = 0x1c;
     const DIK_SPACE: u8 = 0x39;
@@ -1292,13 +1292,14 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
     let on_line = my >= place.2 && my < place.2 + 40 * h / 1000 && mx < place.1 + 60;
     let now = u8::from(rc_hle::dinput::mouse_button_down(0))
         | u8::from(rc_hle::dinput::key_down(DIK_RETURN)) << 1
-        | u8::from(rc_hle::dinput::key_down(DIK_SPACE)) << 2;
+        | u8::from(rc_hle::dinput::key_down(DIK_SPACE)) << 2
+        | u8::from(rc_hle::dinput::pad_buttons() & rc_platform::pad::CROSS != 0) << 3;
     let pressed = now & !HELD[i].swap(now, Ordering::Relaxed);
     let selected = m.ld32(OPTIONS_SELECTED) == k;
     // One turn per press (the keys' state can flicker within one), and none from the press
     // that opened the page.
     let frame = rc_platform::frame_number();
-    if ((pressed & 1 != 0 && on_line) || (pressed & 6 != 0 && selected))
+    if ((pressed & 1 != 0 && on_line) || (pressed & 0xe != 0 && selected))
         && frame >= CHECKBOX_QUIET.load(Ordering::Relaxed)
     {
         CHECKBOX_QUIET.store(frame + 8, Ordering::Relaxed);
