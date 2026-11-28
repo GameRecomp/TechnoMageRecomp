@@ -202,7 +202,8 @@ format needs a host service **(open)**.
   four Gouraud quads of a dark gradient over 0 to 640 in bucket `0x3ff`, set it, so a wider picture needs them
   wider, or what lies beyond 640 keeps old depth and stays hidden. Widened, their gradient would show beside
   rooms whose black surroundings end before the wider picture's edge, so widescreen draws them black. Over the middle 640
-  pixels a copy in their own colours follows (chained before them: the renderer draws a run from its far end): the
+  pixels a copy in their own colours follows (all copies chained before the first of them: the renderer draws a run from its far
+  end, and a widened black tile drawn after a copy beside it would cover part of it, as in the main menu's twenty): the
   world has holes the gradient shows through (under the crystal's pedestal in Dreamertown, which adds light to it),
   and black there made the crystal blue rather than green. The options panel's table has room for a
   fifth entry: the 36 bytes after its end (`0x564d34`) are zeros up to the next data. Videos: the handle of the

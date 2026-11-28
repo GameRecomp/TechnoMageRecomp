@@ -1420,6 +1420,8 @@ fn draw_split(c: &mut Cpu) {
     // (see below), in a buffer of ours.
     let copies = background_copies(m);
     let mut copied = 0;
+    // The background's first primitive and the node before it: the copies go between them.
+    let mut first_background: Option<(u32, u32)> = None;
     let mut node = m.ld32(last);
     // The node before (its link is the one to `node`).
     let mut prev = last;
@@ -1451,11 +1453,17 @@ fn draw_split(c: &mut Cpu) {
                     for (&o, &x) in offsets.iter().zip(&xs) {
                         m.st16(copy + o, (i32::from(x) + ox as i32) as u16);
                     }
-                    // Chained before it (the renderer draws a run from its far end, so the copy
-                    // comes after the black one): its link to it, the one before it to the copy.
-                    m.st32(copy, node);
-                    for (b, v) in copy.to_le_bytes().into_iter().enumerate() {
-                        set(prev + b as u32, v);
+                    // All before the background's first (the renderer draws a run from its far
+                    // end, so they come after every black one, which a copy beside it would
+                    // overlap: the main menu's twenty tiles).
+                    let (before, head) = *first_background.get_or_insert((prev, node));
+                    m.st32(copy, head);
+                    if copied == 1 {
+                        for (b, v) in copy.to_le_bytes().into_iter().enumerate() {
+                            set(before + b as u32, v);
+                        }
+                    } else {
+                        m.st32(copy - PRIM_SIZE, copy);
                     }
                 }
                 // A rectangle (the input page's dark tile) by its width too: otherwise what
@@ -1675,8 +1683,9 @@ const GAME_W: i32 = 640;
 /// A primitive's room in the game's arena (`PRIM_NEXT`).
 const PRIM_SIZE: u32 = 0x3c;
 
-/// How many of the background's primitives `draw_split` copies at most (four quads seen).
-const BACKGROUND_COPIES: u32 = 16;
+/// How many of the background's primitives `draw_split` copies at most: a room's gradient is
+/// four quads, the main menu's twenty tiles (left black beyond the limit).
+const BACKGROUND_COPIES: u32 = 256;
 
 /// A vertex coordinate `v` on the screen's edge (0 or `size`) a pixel past it (`to` otherwise):
 /// the background then covers every pixel and every sample of the edge pixels too, which lets
