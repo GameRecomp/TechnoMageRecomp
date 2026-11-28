@@ -791,6 +791,11 @@ fn show_page(c: &mut Cpu, page: Page) {
             let k = switch_entry(page, i);
             m.st32(k, key_addr(b, sw.key));
             m.st32(k + 4, like);
+            if page == Page::Dev {
+                // Its level names are long: everything a fifth of the panel's frame (about 800
+                // thousandths of the screen's width) further left.
+                m.st16(k + 4, (i32::from(like as u16 as i16) - DEV_LEFT) as u16);
+            }
             // Below the page's lines, at their distance.
             let row = if has_lines(page) {
                 rows(m, page).len() as i32 + i as i32
@@ -1003,6 +1008,9 @@ const INFO: [Switch; 1] = [Switch {
 
 /// Whether the pause menu has our developer menu.
 static DEV_MENU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// How much further left the developer page's lines are (thousandths of the screen's width).
+const DEV_LEFT: i32 = 160;
 
 /// The game's developer entries in its pause menu (after its end, shown with its developer flag
 /// `0x59cc24`, which we leave off): the cheat mode and the level to start in, by their index
