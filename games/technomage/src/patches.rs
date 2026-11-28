@@ -1123,8 +1123,21 @@ fn draw_object(c: &mut Cpu) {
         let at = c.r[ESP] + 4 + 4 * 2;
         let x = m.ld32(at) as i32;
         m.st32(at, pointer_screen_x(x) as u32);
+        // It turns from the hero's place on the screen: drawn from the input (`read_input`),
+        // which has the hero in the game's pixels, while the pointer is given in the screen's;
+        // the hero as the screen has it meanwhile, or it turned about a point a margin left of
+        // the hero.
+        let hero = m.ld32(HERO);
+        let ox = rc_hle::ddraw::margin() as i16;
+        let hx = (hero != 0).then(|| m.ld16(hero + 0x38));
+        if let Some(hx) = hx {
+            m.st16(hero + 0x38, (hx as i16).wrapping_add(ox) as u16);
+        }
         let from = m.ld32(PRIM_NEXT);
         wide_screen(c, |c| call_original(c, DRAW_OBJECT));
+        if let Some(hx) = hx {
+            m.st16(hero + 0x38, hx);
+        }
         *POINTER_SPAN.lock().expect("pointer span") = Some((from, m.ld32(PRIM_NEXT)));
         return;
     }
@@ -1637,10 +1650,11 @@ fn screen_to_game(x: i32) -> i32 {
 static LAST_MAPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 /// Where on the screen the pointer at the game's `x` goes: where it was pointed, else as the
-/// interface around it.
+/// interface around it. The game keeps its mouse within its 640 pixels: a point in a margin
+/// comes to it as the edge, and the pointer stopped there, a margin short of the finger.
 fn pointer_screen_x(x: i32) -> i32 {
     let v = LAST_MAPPED.load(std::sync::atomic::Ordering::Relaxed);
-    if v != u64::MAX && (v as u32) as i32 == x {
+    if v != u64::MAX && ((v as u32) as i32).clamp(0, GAME_W - 1) == x {
         return (v >> 32) as u32 as i32;
     }
     x + game_to_screen_shift(x)
