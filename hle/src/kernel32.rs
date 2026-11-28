@@ -581,6 +581,11 @@ fn Sleep(c: &mut Cpu) {
     let ms = arg(c, 0);
     if clock::is_virtual() {
         clock::advance_ms(u64::from(ms));
+    } else if ms <= 1 {
+        // The main loop's `Sleep(1)` each frame (0x42842b) only gives the processor away: as a
+        // sleep it took a millisecond or more of every frame (a fifth of one at the game's size
+        // on a fast machine). The guest's other threads get their turns below all the same.
+        crate::profile::time(crate::profile::Section::Sleep, std::thread::yield_now);
     } else {
         crate::profile::time(crate::profile::Section::Sleep, || host::sleep_ms(ms));
     }
