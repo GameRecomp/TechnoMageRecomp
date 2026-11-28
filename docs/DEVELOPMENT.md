@@ -42,6 +42,7 @@ the template the converter puts its Cranelift code beside; it runs a package's `
 | `RC_USER_DIR` | where saves and `TechnoMage.ini` go (default: the platform's data directory) |
 | `RC_HEADLESS=1` | no window (same as `--headless`); frames only for screenshots |
 | `RC_RENDERER=soft` | Direct3D in the software rasterizer instead of wgpu |
+| `WGPU_BACKEND=vulkan` (or `gl`, `dx12`, `metal`) | the graphics backend, for the window and the headless renderer alike (headless otherwise takes any: OpenGL in a virtual machine with llvmpipe, which misses some copies, docs/RESEARCH.md) |
 | `RC_FRAMES=n` | end after `n` presented frames |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | write frame `n` (default: the first) |
 | `RC_INPUT="frame:key …"` | scripted input: `esc enter space ctrl alt z x m i s q tab f11 f12 up down left right click@x,y move@x,y` (`a-b:key` holds a key from frame a to b), the gamepad held four frames: `pad-square pad-triangle pad-cross pad-circle pad-l1 pad-l2 pad-r1 pad-r2 pad-select pad-start pad-left pad-right pad-up pad-down`, an on-screen button at `tap@x,y`; `fullscreen` switches between window and full screen as F11 does; `point@x,y` moves the pointer to a point of the screen with its margins (`move@` and `click@` take the game's coordinates) |

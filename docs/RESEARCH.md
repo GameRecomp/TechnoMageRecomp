@@ -460,7 +460,13 @@ words (drills, turtles).
   instance of its own, on all backends and deliberately deaf to `WGPU_BACKEND`: in that virtual machine it took
   OpenGL, about three times as fast as lavapipe there (60 against 20 frames a second in the first room), also when
   the window needs `WGPU_BACKEND=vulkan`. With a window it now draws on the window's device (the frame shown
-  without leaving the GPU), so on the window's backend; without one (scripted runs) on its own as before.
+  without leaving the GPU), so on the window's backend; without one (scripted runs) on its own, which follows
+  `WGPU_BACKEND` too since 2026-11-28 (unset: any backend, as before).
+- wgpu's OpenGL backend (in that virtual machine, Mesa's llvmpipe) drops copies into a texture that a render pass
+  sampled before: after the first present, the edge strips of a target drawn larger (copies from the column and
+  row after them) stayed as drawn, while lavapipe (Vulkan) fills them. The reduce pass hid it before, as it went
+  over the whole target each frame. Whether it happens on real OpenGL drivers is **(open)**; the window takes
+  OpenGL only without a primary backend.
 - Where a frame's time goes (2026-11-26, first room, the virtual machine above, gdb stack samples): at `Flip` the
   collected draws render on the GPU over the back buffer and come back, so each frame converts the 16-bit back
   buffer to RGBA8, uploads it, reads the result back (synchronously), packs it to 16 bits again and converts it once
