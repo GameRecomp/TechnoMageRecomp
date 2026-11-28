@@ -161,6 +161,9 @@ const KEY_FPS60: &str = "RC_FPS60";
 const KEY_FPS90: &str = "RC_FPS90";
 const KEY_FPS120: &str = "RC_FPS120";
 const KEY_VSYNC: &str = "RC_VSYNC";
+const KEY_DEV_MENU: &str = "RC_DEV_MENU";
+const KEY_FULL_EQUIPMENT: &str = "RC_FULL_EQUIP";
+const KEY_APPLY: &str = "RC_APPLY";
 const KEY_REFINE: &str = "RC_REFINE";
 const KEY_SMOOTH_TEXTURES: &str = "RC_SMOOTH_TEX";
 const KEY_SMOOTH_FONTS: &str = "RC_SMOOTH_FONT";
@@ -289,6 +292,39 @@ const TEXTS: &[(&str, [&str; 6])] = &[
     (KEY_FPS120, ["120 FPS"; 6]),
     (KEY_VSYNC, ["VSync"; 6]),
     (
+        KEY_DEV_MENU,
+        [
+            "Entwicklermenü",
+            "Developer menu",
+            "Menu développeur",
+            "Menu sviluppatore",
+            "Menú de desarrollador",
+            "Ontwikkelaarsmenu",
+        ],
+    ),
+    (
+        KEY_FULL_EQUIPMENT,
+        [
+            "Volle Ausrüstung",
+            "Full equipment",
+            "Équipement complet",
+            "Equipaggiamento completo",
+            "Equipo completo",
+            "Volledige uitrusting",
+        ],
+    ),
+    (
+        KEY_APPLY,
+        [
+            "Ausführen",
+            "Apply",
+            "Appliquer",
+            "Applica",
+            "Aplicar",
+            "Toepassen",
+        ],
+    ),
+    (
         KEY_REFINE,
         [
             "Grafik verfeinern",
@@ -394,21 +430,32 @@ enum Page {
     Graphics,
     Refine,
     Info,
+    Dev,
 }
 
-/// Our pause-menu entries from `OUR_INDEX` on: their text and the page they open.
-const OURS: [(&str, Page); 3] = [
+/// Our pause-menu entries from `OUR_INDEX` on: their text and the page they open. The last, the
+/// developer menu, only with the information page's switch on (`our_count`).
+const OURS: [(&str, Page); 4] = [
     (KEY_GRAPHICS, Page::Graphics),
     (KEY_REFINE, Page::Refine),
     (KEY_INFO, Page::Info),
+    (KEY_DEV_MENU, Page::Dev),
 ];
-const OUR_COUNT: u32 = OURS.len() as u32;
+
+/// How many of `OURS` the pause menu has.
+fn our_count() -> u32 {
+    if DEV_MENU.load(std::sync::atomic::Ordering::Relaxed) {
+        OURS.len() as u32
+    } else {
+        OURS.len() as u32 - 1
+    }
+}
 
 /// The lines of a page: the key of the label and the value.
 fn rows(m: Mem, page: Page) -> Vec<(&'static str, String)> {
     match page {
         // Its five entries are switches (the render resolution is among the information).
-        Page::Graphics | Page::Refine => Vec::new(),
+        Page::Graphics | Page::Refine | Page::Dev => Vec::new(),
         Page::Info => {
             let lang = m.ld32(LANGUAGE) as usize;
             let (w, h) = rc_hle::d3d::screen_render_size();
@@ -569,10 +616,10 @@ enum Entry {
 fn entry(i: u32) -> Entry {
     if i < OUR_INDEX {
         Entry::Game(i)
-    } else if i < OUR_INDEX + OUR_COUNT {
+    } else if i < OUR_INDEX + our_count() {
         Entry::Ours(OURS[(i - OUR_INDEX) as usize].1)
     } else {
-        Entry::Game(i - OUR_COUNT)
+        Entry::Game(i - our_count())
     }
 }
 
@@ -581,7 +628,7 @@ fn our_index(i: u32) -> u32 {
     if i < OUR_INDEX {
         i
     } else {
-        i + OUR_COUNT
+        i + our_count()
     }
 }
 
@@ -612,7 +659,7 @@ fn menu_open(c: &mut Cpu) {
         let mut to = b.menu;
         for i in 0..=n {
             if i == OUR_INDEX {
-                for (key, _) in OURS {
+                for (key, _) in OURS.iter().take(our_count() as usize) {
                     // Like "Configure input devices": an action that closes the menu.
                     let like = PAUSE_TABLE + MENU_ENTRY * 2;
                     m.st32(to, key_addr(b, key));
@@ -632,7 +679,10 @@ fn menu_open(c: &mut Cpu) {
         call_original(c, MENU_OPEN);
         // Its box was sized for the game's entries: a line more for each of ours.
         let line = u32::from(m.ld8(m.ld32(MENU_FONT) + FONT_LINE));
-        m.st32(MENU_BOX_HEIGHT, m.ld32(MENU_BOX_HEIGHT) + OUR_COUNT * line);
+        m.st32(
+            MENU_BOX_HEIGHT,
+            m.ld32(MENU_BOX_HEIGHT) + our_count() * line,
+        );
         return;
     }
     call_original(c, MENU_OPEN);
@@ -713,12 +763,17 @@ fn show_page(c: &mut Cpu, page: Page) {
     if !switches(page).is_empty() {
         // The switches (below the line): selectable, a value of 0 or 1 that the panel's own left
         // and right keys change.
-        let first = first_switch(page);
         for (i, sw) in switches(page).iter().enumerate() {
             let k = switch_entry(page, i);
             m.st32(k, key_addr(b, sw.key));
             m.st32(k + 4, like);
-            m.st16(k + 6, (top + ROW_STEP * (i as i32 + first as i32)) as u16);
+            // Below the page's lines, at their distance.
+            let row = if has_lines(page) {
+                rows(m, page).len() as i32 + i as i32
+            } else {
+                i as i32
+            };
+            m.st16(k + 6, (top + line_step(m, page) * row) as u16);
             m.st16(k + 8, (-60i16) as u16);
             m.st16(k + 0xc, 2);
             m.st16(k + 0xe, u16::from(sw.levels - 1));
@@ -774,6 +829,20 @@ const ROW_STEP: i32 = 55;
 /// The lines the options panel's frame holds at `ROW_STEP`.
 const ROWS_FIT: i32 = 6;
 
+/// The distance of a page's lines and switches: closer when there are more than the frame
+/// holds.
+fn line_step(m: Mem, page: Page) -> i32 {
+    let lines = if has_lines(page) {
+        rows(m, page).len()
+    } else {
+        0
+    };
+    match (lines + switches(page).len()) as i32 {
+        n if n > ROWS_FIT => ROW_STEP * (ROWS_FIT - 1) / (n - 1),
+        _ => ROW_STEP,
+    }
+}
+
 /// A switch of the graphics page: its label, and the setting it turns on and off.
 struct Switch {
     key: &'static str,
@@ -785,6 +854,8 @@ struct Switch {
     levels: u8,
     /// Its values' texts (none: off, on, extended).
     values: &'static [&'static str],
+    /// An action instead of a setting: done when chosen (no value, not kept).
+    act: Option<fn(&mut Cpu)>,
 }
 
 /// The graphics page's switches, the options panel's entries (the table has room for five
@@ -797,6 +868,7 @@ const GRAPHICS: [Switch; 5] = [
         set: |v| rc_platform::render::set_native(v != 0),
         levels: 2,
         values: &[],
+        act: None,
     },
     Switch {
         key: KEY_WIDESCREEN,
@@ -805,6 +877,7 @@ const GRAPHICS: [Switch; 5] = [
         set: |v| rc_platform::render::set_widescreen(v != 0),
         levels: 2,
         values: &[],
+        act: None,
     },
     Switch {
         key: KEY_ANTIALIAS,
@@ -813,6 +886,7 @@ const GRAPHICS: [Switch; 5] = [
         set: |v| rc_platform::render::set_antialias(v != 0),
         levels: 2,
         values: &[],
+        act: None,
     },
     Switch {
         key: KEY_SHOW_FPS,
@@ -822,6 +896,7 @@ const GRAPHICS: [Switch; 5] = [
         // Off, the frame rate, and with where a frame's time goes.
         levels: 3,
         values: &[],
+        act: None,
     },
     Switch {
         key: KEY_FRAME_LIMIT,
@@ -837,6 +912,7 @@ const GRAPHICS: [Switch; 5] = [
             KEY_FPS120,
             KEY_VSYNC,
         ],
+        act: None,
     },
 ];
 
@@ -849,6 +925,7 @@ const REFINE: [Switch; 2] = [
         set: |v| rc_platform::render::set_smooth_textures(v != 0),
         levels: 2,
         values: &[],
+        act: None,
     },
     Switch {
         key: KEY_SMOOTH_FONTS,
@@ -857,6 +934,7 @@ const REFINE: [Switch; 2] = [
         set: |v| rc_platform::render::set_smooth_fonts(v != 0),
         levels: 2,
         values: &[],
+        act: None,
     },
 ];
 
@@ -864,6 +942,72 @@ const REFINE: [Switch; 2] = [
 const _: () = assert!((1 + GRAPHICS.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
 const _: () = assert!(GRAPHICS.len() <= SWITCHES_MAX && REFINE.len() <= SWITCHES_MAX);
 const _: () = assert!((1 + REFINE.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
+const _: () = assert!((2 + INFO.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
+
+/// The information page's switch, below its lines: the game's developer entries at the end of
+/// the pause menu (`dev_menu`).
+const INFO: [Switch; 1] = [Switch {
+    key: KEY_DEV_MENU,
+    name: "dev_menu",
+    get: || u8::from(DEV_MENU.load(std::sync::atomic::Ordering::Relaxed)),
+    set: |v| DEV_MENU.store(v != 0, std::sync::atomic::Ordering::Relaxed),
+    levels: 2,
+    values: &[],
+    act: None,
+}];
+
+/// Whether the pause menu shows the game's developer entries: whether the player is mortal, and
+/// a start in any of 37 levels of all worlds. The game puts them in when the flag `DEV_FLAG` is
+/// set (its pause menu's setup reads it nowhere else).
+static DEV_MENU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const DEV_FLAG: u32 = 0x0059_cc24;
+
+/// The developer page's actions.
+const DEV: [Switch; 1] = [Switch {
+    key: KEY_FULL_EQUIPMENT,
+    name: "",
+    get: || 0,
+    set: |_| {},
+    levels: 1,
+    values: &[KEY_APPLY],
+    act: Some(full_equipment),
+}];
+const _: () = assert!((1 + DEV.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
+
+/// The game's item table: 12 bytes an entry (its name, …, the count at +8), in the order of a
+/// saved game's counts (RESEARCH.md, "Saved games").
+const ITEMS: u32 = 0x0055_8f30;
+/// Adds an item the way loading a saved game does (the entry, the count): into its ring or the
+/// rucksack.
+const ADD_ITEM: u32 = 0x0040_130c;
+
+/// Every weapon, spell, defence item and tool, the ammunition, potions, torches and chalk full,
+/// a compass and gold; no keys, crystals or quest items (they steer the story).
+fn full_equipment(c: &mut Cpu) {
+    let m = c.mem();
+    // (first index, last index, count): weapons, spells, defence, tools; ammunition, potions
+    // and antidotes; unlit torches; the compass; chalk.
+    const WANT: [(u32, u32, u32); 5] = [
+        (0, 26, 1),
+        (27, 37, 99),
+        (47, 47, 99),
+        (49, 49, 1),
+        (50, 50, 99),
+    ];
+    const GOLD: u32 = 51;
+    for (first, last, want) in WANT {
+        for i in first..=last {
+            let entry = ITEMS + 12 * i;
+            let have = m.ld32(entry + 8);
+            if have < want {
+                call_guest(c, ADD_ITEM, &[entry, want - have]);
+                m.st32(entry + 8, want);
+            }
+        }
+    }
+    let gold = ITEMS + 12 * GOLD + 8;
+    m.st32(gold, m.ld32(gold).max(50_000));
+}
 
 /// The most switches a page has.
 const SWITCHES_MAX: usize = 5;
@@ -873,13 +1017,14 @@ fn switches(page: Page) -> &'static [Switch] {
     match page {
         Page::Graphics => &GRAPHICS,
         Page::Refine => &REFINE,
-        Page::Info => &[],
+        Page::Info => &INFO,
+        Page::Dev => &DEV,
     }
 }
 
 /// Every switch, for the settings file.
 fn all_switches() -> impl Iterator<Item = &'static Switch> {
-    GRAPHICS.iter().chain(REFINE.iter())
+    GRAPHICS.iter().chain(REFINE.iter()).chain(INFO.iter())
 }
 
 /// Whether a page has lines of text (`rows`; the first entry draws them).
@@ -955,11 +1100,7 @@ fn options_entry(c: &mut Cpu) {
             let h = m.ld32(SCREEN_H) as i32;
             let b = blocks(m);
             let rows = rows(m, page);
-            // The panel's frame holds six lines at their distance: more lines closer.
-            let step = match rows.len() as i32 {
-                n if n > ROWS_FIT => ROW_STEP * (ROWS_FIT - 1) / (n - 1),
-                _ => ROW_STEP,
-            };
+            let step = line_step(m, page);
             for (r, (key, value)) in rows.into_iter().take(ROWS_MAX as usize).enumerate() {
                 let label = our_text(m, key.as_bytes()).unwrap_or(0);
                 let at = b.strings + STR_VALUES + STR_VALUE_SIZE * r as u32;
@@ -1009,8 +1150,12 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
         && frame >= CHECKBOX_QUIET.load(Ordering::Relaxed)
     {
         CHECKBOX_QUIET.store(frame + 8, Ordering::Relaxed);
-        let next = (m.ld16(k + 0x10) + 1) % u16::from(sw.levels);
-        m.st16(k + 0x10, next);
+        if let Some(act) = sw.act {
+            act(c);
+        } else {
+            let next = (m.ld16(k + 0x10) + 1) % u16::from(sw.levels);
+            m.st16(k + 0x10, next);
+        }
     }
     let value = (m.ld16(k + 0x10) as u8).min(sw.levels - 1);
     if value != (sw.get)() {
@@ -1336,6 +1481,10 @@ fn asks_640_2(c: &mut Cpu) {
 /// The input read with the hero's place on the screen in the game's pixels, as the pointer is.
 fn read_input(c: &mut Cpu) {
     let m = c.mem();
+    m.st32(
+        DEV_FLAG,
+        u32::from(DEV_MENU.load(std::sync::atomic::Ordering::Relaxed)),
+    );
     let ox = rc_hle::ddraw::margin() as i16;
     let hero = m.ld32(HERO);
     if ox == 0 || hero == 0 {
