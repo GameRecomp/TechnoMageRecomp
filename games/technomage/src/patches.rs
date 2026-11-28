@@ -743,6 +743,7 @@ fn pause_chosen(c: &mut Cpu) {
     pause_callback(c, PAUSE_CHOSEN, |c, page| {
         show_page(c, page);
         let m = c.mem();
+        *MENU_STATE.lock().expect("menu state") = (m.ld32(PAUSE_STATE), m.ld32(MENU_FLAGS));
         // As "Options" does: the panel slides in, the menu waits for it.
         m.st32(PAUSE_SEEN, u32::MAX);
         m.st32(PAUSE_STATE, (m.ld32(PAUSE_STATE) & !0x800) | 2);
@@ -1009,6 +1010,27 @@ const INFO: [Switch; 1] = [Switch {
 /// Whether the pause menu has our developer menu.
 static DEV_MENU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The selected entry's highlight (a dark grey rectangle the entry's drawing made from `from`
+/// on) over the panel's frame's whole width: the developer page's lines begin further left
+/// (`DEV_LEFT`) than it does. On the 640 pixels it lies from 104 to 548, the frame inside from
+/// 68 to 572; moved and widened in proportion to its own width (the panel slides in), as
+/// measured to fill the frame.
+fn widen_highlight(m: Mem, from: u32) {
+    let to = m.ld32(PRIM_NEXT);
+    let mut p = from;
+    while p + 0x18 <= to {
+        if m.ld8(p + 0xf) & 0xfc == 0x60 && m.ld32(p + 0xc) & 0xff_ffff == 0x40_4040 {
+            let x = i32::from(m.ld16(p + 0x10) as i16);
+            let w = i32::from(m.ld16(p + 0x14) as i16);
+            let wide = w * 516 / 444;
+            m.st16(p + 0x10, (x - w * 46 / 444) as u16);
+            m.st16(p + 0x14, wide as u16);
+            return;
+        }
+        p += 4;
+    }
+}
+
 /// How much further left the developer page's lines are (thousandths of the screen's width).
 const DEV_LEFT: i32 = 160;
 
@@ -1025,16 +1047,21 @@ const LEVEL_NAMES: u32 = 0x0056_3c90;
 const LEVELS: u8 = 37;
 static LEVEL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+/// The pause state and the menu's flags when the menu chose one of our pages (`pause_chosen`).
+static MENU_STATE: Mutex<(u32, u32)> = Mutex::new((0, 0));
+
 /// Start in level `v` as the game's developer entry does: its value, then its callback (the
 /// panel's entries back first: the level sets the panel up again).
 fn start_level(c: &mut Cpu, v: u8) {
     let m = c.mem();
     m.st32(PAUSE_TABLE + MENU_ENTRY * PAUSE_LEVEL + 8, u32::from(v));
     restore_options(m);
-    // The panel closed again (as `pause_chosen` opened it): the game's entry is chosen from the
-    // menu, which closes before.
-    m.st32(PAUSE_STATE, m.ld32(PAUSE_STATE) & !2);
-    m.st32(MENU_FLAGS, m.ld32(MENU_FLAGS) & !2);
+    // The pause state and the menu's flags as the menu chose our page (before the panel opened):
+    // as when the game's entry is chosen from the menu. From the panel's state the callback
+    // started the level, but the game stayed paused after its video.
+    let (state, flags) = *MENU_STATE.lock().expect("menu state");
+    m.st32(PAUSE_STATE, state);
+    m.st32(MENU_FLAGS, flags);
     call_unhooked(c, PAUSE_CHOSEN, &[PAUSE_LEVEL]);
 }
 
@@ -1234,7 +1261,11 @@ fn options_entry(c: &mut Cpu) {
         Some(page) if switch_at(page, e).is_some() => {
             // The game's own drawing of a non-slider entry: the highlight when selected, the
             // selection by the mouse.
+            let from = c.mem().ld32(PRIM_NEXT);
             call_original(c, OPTIONS_ENTRY);
+            if page == Page::Dev {
+                widen_highlight(c.mem(), from);
+            }
             checkbox(c, page, switch_at(page, e).expect("a switch"));
         }
         _ => call_original(c, OPTIONS_ENTRY),
