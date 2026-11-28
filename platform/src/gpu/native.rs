@@ -1014,10 +1014,19 @@ impl Renderer {
             (self.blit_pipeline().clone(), bind)
         });
         let mut first = true;
+        // Drawn over whole first (`covers`): what the target and its depth held is not loaded
+        // (on a GPU that draws in tiles, reading them in is much of a frame's work), nor copied
+        // into the samples.
+        let fresh = super::covers(commands, view);
+        let blit = blit.filter(|_| !fresh);
         // A render pass per run of draws between depth clears.
         let mut k = 0;
         let mut i = 0;
-        let mut depth_load = wgpu::LoadOp::Load;
+        let mut depth_load = if fresh {
+            wgpu::LoadOp::Clear(1.0)
+        } else {
+            wgpu::LoadOp::Load
+        };
         while i <= commands.len() {
             let run_end = commands[i..]
                 .iter()
@@ -1034,7 +1043,7 @@ impl Renderer {
                         depth_slice: None,
                         resolve_target: resolve_view.as_ref(),
                         ops: wgpu::Operations {
-                            load: if first && blit.is_some() {
+                            load: if first && (fresh || blit.is_some()) {
                                 wgpu::LoadOp::Clear(wgpu::Color::BLACK)
                             } else {
                                 wgpu::LoadOp::Load

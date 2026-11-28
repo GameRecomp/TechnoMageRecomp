@@ -355,7 +355,8 @@ mod batch {
                 .expect("resident")
                 .as_ref()
                 .is_some_and(|r| r.fresh);
-            if !fresh {
+            // Not when the batch draws over all of it first (the game's background).
+            if !fresh && !rc_platform::gpu::covers(commands, (info.width, info.height)) {
                 time(S::FlushRender, || r.reduce(&guest));
             }
         }

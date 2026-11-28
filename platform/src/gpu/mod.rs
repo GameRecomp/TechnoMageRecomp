@@ -270,6 +270,114 @@ pub enum Command {
     ClearDepth(f32),
 }
 
+/// Whether `commands` begin by drawing over every pixel of a `view`-sized screen (each sample
+/// too) without reading anything: opaque draws (no blending, no alpha test, no colour key) that
+/// write depth with the test always passing, whose rectangles (triangle pairs) cover it. What
+/// the target and its depth held before then does not matter: they need not be brought in.
+/// (TechnoMage: the background's quads, which the game draws first in each frame.)
+pub fn covers(commands: &[Command], view: (u32, u32)) -> bool {
+    let mut rects: Vec<[f32; 4]> = Vec::new();
+    for c in commands {
+        let Command::Draw(d) = c else {
+            continue; // a depth clear: the draws write the depth anyway
+        };
+        let blind = d.blend.is_none()
+            && d.alpha_test.is_none()
+            && !d.keyed
+            && d.depth == Some((D3DCMP_ALWAYS, true));
+        if !blind {
+            break;
+        }
+        rects.extend(quads(&d.vertices));
+    }
+    // Every sample's place lies within half a pixel of the screen's pixel centres, which are
+    // at whole coordinates: x from -0.5 to the width - 0.5 (a little more, for rounding).
+    let (x0, y0) = (-0.75, -0.75);
+    let (x1, y1) = (view.0 as f32 - 0.25, view.1 as f32 - 0.25);
+    covered(&rects, [x0, y0, x1, y1])
+}
+
+/// `D3DCMP_ALWAYS`.
+const D3DCMP_ALWAYS: u32 = 8;
+
+/// The axis-aligned rectangles (x0, y0, x1, y1) that pairs of consecutive triangles in `tris`
+/// make: four corners, the two triangles on either side of one diagonal.
+fn quads(tris: &[Vertex]) -> Vec<[f32; 4]> {
+    let tris = tris.as_chunks::<3>().0;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < tris.len() {
+        let corners = |t: &[Vertex; 3]| t.map(|v| [v.pos[0], v.pos[1]]);
+        let (a, b) = (corners(&tris[i]), corners(&tris[i + 1]));
+        let xs = |p: &[[f32; 2]]| {
+            let mut v: Vec<f32> = p.iter().map(|q| q[0]).collect();
+            v.sort_by(f32::total_cmp);
+            v.dedup();
+            v
+        };
+        let ys = |p: &[[f32; 2]]| {
+            let mut v: Vec<f32> = p.iter().map(|q| q[1]).collect();
+            v.sort_by(f32::total_cmp);
+            v.dedup();
+            v
+        };
+        let all: Vec<[f32; 2]> = a.iter().chain(&b).copied().collect();
+        let (x, y) = (xs(&all), ys(&all));
+        // The corner of the rectangle a triangle leaves out (its three are distinct corners).
+        let missing = |t: &[[f32; 2]; 3]| -> Option<[f32; 2]> {
+            let mut seen = Vec::new();
+            for p in t {
+                if !x.contains(&p[0]) || !y.contains(&p[1]) || seen.contains(p) {
+                    return None;
+                }
+                seen.push(*p);
+            }
+            [[x[0], y[0]], [x[1], y[0]], [x[0], y[1]], [x[1], y[1]]]
+                .into_iter()
+                .find(|c| !seen.contains(c))
+        };
+        if x.len() == 2 && y.len() == 2 {
+            if let (Some(ma), Some(mb)) = (missing(&a), missing(&b)) {
+                // Opposite corners: the triangles meet along the diagonal between the others.
+                if ma[0] != mb[0] && ma[1] != mb[1] {
+                    out.push([x[0], y[0], x[1], y[1]]);
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Whether the union of `rects` covers `area` (all x0, y0, x1, y1): each cell between their
+/// edges inside it lies in one of them.
+fn covered(rects: &[[f32; 4]], area: [f32; 4]) -> bool {
+    let cuts = |lo: usize, hi: usize| {
+        let mut v: Vec<f32> = rects
+            .iter()
+            .flat_map(|r| [r[lo], r[hi]])
+            .filter(|&c| c > area[lo] && c < area[hi])
+            .chain([area[lo], area[hi]])
+            .collect();
+        v.sort_by(f32::total_cmp);
+        v.dedup();
+        v
+    };
+    let (xs, ys) = (cuts(0, 2), cuts(1, 3));
+    if xs.len() * ys.len() > 1 << 16 {
+        return false;
+    }
+    xs.windows(2).all(|cx| {
+        ys.windows(2).all(|cy| {
+            rects
+                .iter()
+                .any(|r| r[0] <= cx[0] && r[2] >= cx[1] && r[1] <= cy[0] && r[3] >= cy[1])
+        })
+    })
+}
+
 /// Rims around `tris`, `d` screen pixels wide. The games place their vertices on whole screen
 /// pixels, so meshes that meet do not quite: at the screen's size the gaps between them hit a
 /// pixel centre now and then (black lines between a level's tiles where the background is
@@ -405,4 +513,49 @@ pub(crate) fn rims(tris: &[Vertex], d: f32) -> Vec<Vertex> {
         out.extend(grown);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A quad as the HLE hands a strip of four on: (0, 1, 2), (2, 1, 3).
+    fn quad(x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<Vertex> {
+        let v = |x, y| Vertex {
+            pos: [x, y, 0.5, 1.0],
+            ..Vertex::default()
+        };
+        let (a, b, c, d) = (v(x0, y0), v(x1, y0), v(x0, y1), v(x1, y1));
+        vec![a, b, c, c, b, d]
+    }
+
+    #[test]
+    fn quads_are_found() {
+        assert_eq!(
+            quads(&quad(0.0, 0.0, 640.0, 240.0)),
+            [[0.0, 0.0, 640.0, 240.0]]
+        );
+        // Two triangles on the same side of a diagonal leave a corner open.
+        let t = quad(0.0, 0.0, 10.0, 10.0);
+        // (0, 0), (10, 0), (0, 10) and (10, 0), (10, 10), (0, 0): both below one diagonal.
+        let open = [t[0], t[1], t[2], t[1], t[5], t[0]];
+        assert!(quads(&open).is_empty());
+    }
+
+    #[test]
+    fn the_background_covers_the_screen() {
+        let area = |w: f32, h: f32| [-0.75, -0.75, w - 0.25, h - 0.25];
+        // Two bands, a pixel past the edges.
+        let bands = [[-1.0, -1.0, 853.0, 240.0], [-1.0, 240.0, 853.0, 481.0]];
+        assert!(covered(&bands, area(852.0, 480.0)));
+        // From the edges' pixel centres only: the half pixel before them is open.
+        assert!(!covered(&[[0.0, 0.0, 852.0, 480.0]], area(852.0, 480.0)));
+        // A gap between the bands.
+        let gap = [[-1.0, -1.0, 853.0, 240.0], [-1.0, 241.0, 853.0, 481.0]];
+        assert!(!covered(&gap, area(852.0, 480.0)));
+        // Side by side, and overlapping.
+        let sides = [[-1.0, -1.0, 400.0, 481.0], [300.0, -1.0, 853.0, 481.0]];
+        assert!(covered(&sides, area(852.0, 480.0)));
+        assert!(!covered(&[], area(852.0, 480.0)));
+    }
 }

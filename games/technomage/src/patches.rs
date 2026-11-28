@@ -1394,7 +1394,11 @@ fn draw_split(c: &mut Cpu) {
     let last = arg(c, 0);
     let ox = rc_hle::ddraw::margin();
     if ox == 0 {
+        let undo = cover_background(m, last);
         call_original(c, DRAW_OT);
+        for (at, link) in undo {
+            m.st32(at, link);
+        }
         return;
     }
     rc_hle::profile::begin(rc_hle::profile::Section::OtWalk);
@@ -1462,9 +1466,14 @@ fn draw_split(c: &mut Cpu) {
                     set(node + at + 1, (wide >> 8) as u8);
                 }
                 for (o, x) in offsets.into_iter().zip(xs) {
-                    let wide = (i32::from(x) * (gw + 2 * ox) as i32 / gw as i32) as u16;
+                    let wide = (i32::from(x) * (gw + 2 * ox) as i32 / gw as i32) as i16;
+                    let wide = beyond(x, gw, wide) as u16;
                     set(node + o, wide as u8);
                     set(node + o + 1, (wide >> 8) as u8);
+                    let y = m.ld16(node + o + 2) as i16;
+                    let y = beyond(y, m.ld32(SCREEN_H), y) as u16;
+                    set(node + o + 2, y as u8);
+                    set(node + o + 3, (y >> 8) as u8);
                     // The vertex's colour before it (the first one's is the command's word).
                     if code & 0x10 != 0 || o == 0x10 {
                         for b in 0..3 {
@@ -1668,6 +1677,81 @@ const PRIM_SIZE: u32 = 0x3c;
 
 /// How many of the background's primitives `draw_split` copies at most (four quads seen).
 const BACKGROUND_COPIES: u32 = 16;
+
+/// A vertex coordinate `v` on the screen's edge (0 or `size`) a pixel past it (`to` otherwise):
+/// the background then covers every pixel and every sample of the edge pixels too, which lets
+/// the renderer start from nothing (`rc_platform::gpu::covers`) instead of bringing in the
+/// picture before.
+/// Only drawn larger than the screen: at its size the edge pixels' samples that lie before
+/// their centres kept what was there (with antialiasing), and the picture stays as it was.
+fn beyond(v: i16, size: u32, to: i16) -> i16 {
+    if !drawn_larger() {
+        to
+    } else if v == 0 {
+        -1
+    } else if i32::from(v) == size as i32 {
+        to + 1
+    } else {
+        to
+    }
+}
+
+/// Whether the screen is drawn larger than the game's (native resolution).
+fn drawn_larger() -> bool {
+    rc_hle::d3d::screen_render_size() != rc_hle::ddraw::screen_size()
+}
+
+/// Without widescreen, drawn larger: before each of the background's quads (bucket 0x3ff, from the ordering
+/// table's last node) a black copy of it a pixel past the screen's edges (`beyond`), drawn
+/// first, so that the frame's draws cover the whole picture; the links changed, to put back
+/// after the draw.
+fn cover_background(m: Mem, last: u32) -> Vec<(u32, u32)> {
+    if !drawn_larger() {
+        return Vec::new();
+    }
+    let first = last - 0x3ff * 16;
+    let (gw, gh) = (m.ld32(SCREEN_W), m.ld32(SCREEN_H));
+    let copies = background_copies(m);
+    let mut undo = Vec::new();
+    let mut node = m.ld32(last);
+    let mut guard = 0;
+    while node != 0 && !(first..=last).contains(&node) && guard < 64 {
+        let next = m.ld32(node);
+        let code = m.ld8(node + 0xf);
+        let offsets = vertex_offsets(code);
+        let inside = |o: &u32| {
+            (0..=gw as i16).contains(&(m.ld16(node + o) as i16))
+                && (0..=gh as i16).contains(&(m.ld16(node + o + 2) as i16))
+        };
+        if !offsets.is_empty()
+            && offsets.iter().all(inside)
+            && (undo.len() as u32) < BACKGROUND_COPIES
+        {
+            let copy = copies + undo.len() as u32 * PRIM_SIZE;
+            let mut bytes = vec![0u8; PRIM_SIZE as usize];
+            m.read(node, &mut bytes);
+            m.write(copy, &bytes);
+            for &o in &offsets {
+                let x = m.ld16(node + o) as i16;
+                let y = m.ld16(node + o + 2) as i16;
+                m.st16(copy + o, beyond(x, gw, x) as u16);
+                m.st16(copy + o + 2, beyond(y, gh, y) as u16);
+                if code & 0x10 != 0 || o == 0x10 {
+                    for b in 0..3 {
+                        m.st8(copy + o - 4 + b, 0);
+                    }
+                }
+            }
+            // Chained after it: the renderer draws a run from its far end, so it comes first.
+            m.st32(copy, next);
+            undo.push((node, next));
+            m.st32(node, copy);
+        }
+        node = next;
+        guard += 1;
+    }
+    undo
+}
 
 /// Our buffer for the background's copies.
 fn background_copies(m: Mem) -> u32 {
