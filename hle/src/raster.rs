@@ -1268,12 +1268,19 @@ pub fn gpu_draw(
                 // then, if it is a font's page, the page with them redrawn.
                 let fonts = rc_platform::render::smooth_fonts() && crate::glyphs::any();
                 let tex = u64::from(obj) << 32 | u64::from(version);
-                if fonts && s == 0 {
+                // Text is never drawn adding light; the pointer's glow, from a font's page, is.
+                let adds = rs(st, RS_ALPHABLENDENABLE, 0) != 0
+                    && rs(st, RS_SRCBLEND, 2) == 2
+                    && rs(st, RS_DESTBLEND, 1) == 2;
+                if fonts && s == 0 && !adds {
                     for r in exact_rects(&out, info.width as f32, info.height as f32) {
                         crate::glyphs::note(tex, r);
                     }
                 }
-                let tied = fonts.then(|| crate::glyphs::tied(tex)).flatten();
+                // The page with the glyphs redrawn only for what does not add light: a font's
+                // page may hold other pictures too (the pointer's glow shares one with a font),
+                // which showed the letters under them.
+                let tied = (fonts && !adds).then(|| crate::glyphs::tied(tex)).flatten();
                 let smooth = rc_platform::render::smooth_textures();
                 let (d, variant) = enlarge(m, (obj, version), &info, key, smooth, tied)
                     .unwrap_or_else(|| (decoded(m, obj, version, &info, key), 0));

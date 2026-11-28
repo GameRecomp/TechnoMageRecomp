@@ -219,7 +219,7 @@ format needs a host service **(open)**.
   and for 40 frames after it closes (it slides out while the game is played again; its description, with the
   key pictures in its text, stays in the middle), maps the pointer back (`screen_to_game`; the gap between the
   halves, which shows the world, to the game's middle, which is the world there too: one margin off it was over a
-  half's slots), puts the pointer the game draws itself (no system cursor: touch) back where it was pointed, and
+  half's slots), puts the pointer the game draws itself (no system cursor: touch; its primitives go to the interface's buckets 4 to 6, which are left where they are) back where it was pointed, and
   widens what
   covers the whole 640 pixels (bars, fades). The level's geometry is drawn for a square of tiles around the
   camera, its radius set per level (`0x4025a4`, argument 12 in the house, doubled into `0x55f420`, also

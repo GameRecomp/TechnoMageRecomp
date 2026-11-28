@@ -1078,6 +1078,8 @@ static POINTER_BUFFERS: Mutex<Option<(u32, u32, u32, u32)>> = Mutex::new(None);
 /// The pointer's primitives of this frame, taken out of the ordering table, and the mouse
 /// position; drawn on their own after the frame's table (see `draw_ot`).
 static POINTER: Mutex<Option<(Vec<u32>, i32, i32)>> = Mutex::new(None);
+/// The primitives the pointer the game draws itself was made of this frame (no system cursor).
+static POINTER_SPAN: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 /// Set while `draw_ot` draws the pointer's primitives through the game's own table drawing.
 static DRAWING_POINTER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -1088,11 +1090,14 @@ fn draw_object(c: &mut Cpu) {
         return;
     }
     if !rc_platform::cursor::enabled() {
-        // Drawn in the frame, among the world's buckets: placed on the wider screen like it.
+        // Drawn in the frame (in the interface's buckets, 4 to 6), at the point of the wider
+        // screen it was pointed at; `draw_split` leaves its primitives where they are.
         let at = c.r[ESP] + 4 + 4 * 2;
         let x = m.ld32(at) as i32;
         m.st32(at, pointer_screen_x(x) as u32);
+        let from = m.ld32(PRIM_NEXT);
         wide_screen(c, |c| call_original(c, DRAW_OBJECT));
+        *POINTER_SPAN.lock().expect("pointer span") = Some((from, m.ld32(PRIM_NEXT)));
         return;
     }
     let (x, y) = (arg(c, 2) as i32, arg(c, 3) as i32);
@@ -1365,6 +1370,7 @@ fn draw_split(c: &mut Cpu) {
         changed.push((a, m.ld8(a)));
         m.st8(a, v);
     };
+    let span = POINTER_SPAN.lock().expect("pointer span").take();
     let mut node = m.ld32(last);
     let mut bucket = 0x3ff;
     let mut guard = 0;
@@ -1400,6 +1406,14 @@ fn draw_split(c: &mut Cpu) {
                 }
             }
         } else if bucket < WORLD_BUCKET {
+            // The pointer the game draws itself (buckets 4 to 6) is where the finger or mouse
+            // is already (`draw_object`): moved as the interface, it lay a margin off, or two
+            // in the split character menu.
+            if span.is_some_and(|(a, b)| (a..b).contains(&node)) {
+                node = m.ld32(node);
+                guard += 1;
+                continue;
+            }
             let code = m.ld8(node + 0xf);
             let offsets = vertex_offsets(code);
             if offsets.is_empty() {
