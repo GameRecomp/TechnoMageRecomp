@@ -2003,8 +2003,8 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
         return 0;
     }
     // The selected weapon, spell, defence item and tool (four boxes down the left side, buckets
-    // 9 and 10) keep to the left edge as well.
-    if (8..=11).contains(&bucket)
+    // 9 and 10) and the sparkles over them (bucket 2) keep to the left edge as well.
+    if (2..=11).contains(&bucket)
         && centre < 140
         && (120..=340).contains(&top)
         && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
@@ -2015,6 +2015,11 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
     let flags = m.ld32(MENU_FLAGS);
     let closing = MENU_SINCE.load(std::sync::atomic::Ordering::Relaxed) < MENU_CLOSING;
     let menu = state == 0x40 || (closing && state == 0x800 && flags == 0);
+    // The wheel to change a box's item (buckets 2 to 5, about the box, reaching past the middle)
+    // and the sparkles over the boxes: on the left with the boxes, in one piece.
+    if menu && (2..=5).contains(&bucket) {
+        return 0;
+    }
     let split = matches!(bucket, 2..=11 | 16..=24) && top < 340;
     if menu && split {
         return if centre < gw / 2 { 0 } else { 2 * ox };

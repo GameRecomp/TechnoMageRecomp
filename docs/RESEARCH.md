@@ -254,7 +254,9 @@ format needs a host service **(open)**.
   question (the book draws no world): only what lies in the bottom left corner keeps to the edge, and only
   while the world is drawn. The coins (their icon and digits, shown in the menus and when gold changes) lie in
   the same buckets in the top left corner (top above y 60) and keep to that edge too. So do the four boxes of
-  the selected weapon, spell, defence item and tool down the left side (buckets 9 and 10). The compass (shown with
+  the selected weapon, spell, defence item and tool down the left side (buckets 9 and 10) and the sparkles over
+  them (bucket 2). In the character menu the wheel to change a box's item (buckets 2 to 5, about the box, reaching
+  past the middle) stays in one piece on the left with the boxes, which the split by halves tore apart. The compass (shown with
   the item, top right) is a model drawn right before the camera: it has the world's first buckets (`0x80` to
   `0x8f`) to itself and stays at its place on the 640 pixels whatever the projection, so `draw_split` moves it two
   margins right, into the corner. A rectangle in the
