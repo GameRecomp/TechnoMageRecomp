@@ -667,6 +667,14 @@ static NEW_FRAME: Condvar = Condvar::new();
 
 static PRESENT: OnceLock<fn(&Frame)> = OnceLock::new();
 
+/// Told of each frame handed over (the window, to draw it: it draws only then, `bevy_app`).
+static WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+/// Have `f` called for each frame handed over.
+pub fn set_wake(f: Box<dyn Fn() + Send + Sync>) {
+    let _ = WAKE.set(f);
+}
+
 /// A backend that shows frames as they come (the browser player) instead of reading the latest.
 pub fn set_present_hook(f: fn(&Frame)) {
     let _ = PRESENT.set(f);
@@ -697,6 +705,9 @@ pub fn submit_frame_scaled(game: (u32, u32), width: u32, height: u32, mut rgba: 
     drop(f);
     #[cfg(not(target_family = "wasm"))]
     NEW_FRAME.notify_all();
+    if let Some(w) = WAKE.get() {
+        w();
+    }
     screenshot_if_asked(n);
     hash_if_asked(n);
 }
@@ -745,6 +756,9 @@ pub fn submit_gpu_frame(picture: gpu::GpuPicture) {
     drop(f);
     #[cfg(not(target_family = "wasm"))]
     NEW_FRAME.notify_all();
+    if let Some(w) = WAKE.get() {
+        w();
+    }
     screenshot_if_asked(n);
     hash_if_asked(n);
 }
