@@ -98,6 +98,7 @@ pub mod gate {
 
     /// Submit `f`'s work once the gate is open.
     pub fn submit<R>(f: impl FnOnce() -> R) -> R {
+        let started = std::time::Instant::now();
         loop {
             while CLOSED.load(SeqCst) > 0 {
                 std::thread::sleep(std::time::Duration::from_micros(200));
@@ -110,8 +111,17 @@ pub mod gate {
         }
         let r = f();
         ACTIVE.fetch_sub(1, SeqCst);
+        SUBMITTING.fetch_add(started.elapsed().as_nanos() as u64, SeqCst);
         r
     }
+
+    /// Time spent submitting (at the gate and in the queue's submit, which waits where the
+    /// driver or the window's work holds the device) since the last call (ns; for profiling).
+    pub fn take_submit_time() -> u64 {
+        SUBMITTING.swap(0, SeqCst)
+    }
+
+    static SUBMITTING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
     /// The window is about to reconfigure: no new submits, and those under way done.
     pub fn close() {

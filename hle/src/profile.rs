@@ -219,11 +219,16 @@ pub fn shift(from: Section, to: Section, ns: u64) {
 
 /// With the frame rate's details shown: where the frames' time went, averaged over half a
 /// second (as the frame rate is), in lines for `rc_platform::fps`: the frame, the game's own
-/// code, Direct3D on the CPU (recorded, prepared, encoded), the GPU waited for, the frame shown,
-/// and the game's sleeps and other threads' turns.
+/// code, Direct3D on the CPU (recorded, prepared, encoded), of that the submits to the GPU
+/// (where a busy GPU or the window's own work holds the device, the CPU waits there), the GPU
+/// waited for, the frame shown, and the game's sleeps and other threads' turns.
 fn details(own: &[u64; NAMES.len()], total: u64) {
     use Section as S;
-    static SUM: Mutex<([u64; 6], u32, Option<Stamp>)> = Mutex::new(([0; 6], 0, None));
+    static SUM: Mutex<([u64; 7], u32, Option<Stamp>)> = Mutex::new(([0; 7], 0, None));
+    #[cfg(not(target_family = "wasm"))]
+    let send = rc_platform::gpu::gate::take_submit_time();
+    #[cfg(target_family = "wasm")]
+    let send = 0;
     if rc_platform::render::show_fps() < 2 {
         return;
     }
@@ -239,6 +244,7 @@ fn details(own: &[u64; NAMES.len()], total: u64) {
             + t(S::FlushWrite)
             + t(S::GpuPrepare)
             + t(S::GpuUnpack),
+        send,
         t(S::GpuWait),
         t(S::Picture)
             + t(S::ToRgba)
@@ -259,12 +265,12 @@ fn details(own: &[u64; NAMES.len()], total: u64) {
     }
     let n = u64::from(sum.1.max(1));
     let ms = |v: u64| v as f64 / n as f64 / 1e6;
-    let names = ["FRAME", "GAME", "DRAW", "GPU", "SHOW", "WAIT"];
+    let names = ["FRAME", "GAME", "DRAW", "SEND", "GPU", "SHOW", "WAIT"];
     let lines = names
         .iter()
         .zip(sum.0)
         .map(|(name, v)| format!("{name} {:.1}", ms(v)))
         .collect();
     rc_platform::fps::set_details(lines);
-    *sum = ([0; 6], 0, Some(Stamp::now()));
+    *sum = ([0; 7], 0, Some(Stamp::now()));
 }
