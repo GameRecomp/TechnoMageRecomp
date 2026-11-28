@@ -290,6 +290,9 @@ format needs a host service **(open)**.
   31 is **(open)**. In the menus it sways (a sine of a time at `0x5a8268`) and has its tip at the mouse; in a
   level it turns towards the hero and is centred on the mouse. The game's mouse position (`0x59cb14`/`0x59cb16`)
   comes from `WM_MOUSEMOVE`, absolute, so a system cursor and the game agree.
+- **The main loop's frame limiter.** Each frame it takes a value from `0x53db20` (kept at `0xde8b40`) and, when it is
+  below 1024, sleeps `1024 / value` ms (`Sleep` from `0x42842b`): a fast frame (some 5 ms) sleeps 1 or 2 ms, a slow
+  one not at all. What the value measures is **(open)**. It is the game's own pacing, left as it is.
 - **The ordering table.** 3D objects are not drawn when they are placed: their screen-space primitives (0x3c
   bytes, from an arena whose free pointer is `0x59de10`) are chained into an ordering table of 0x400 buckets by
   depth (`0x795840`, 0x4000 bytes per frame buffer, the buffer at `0x59cb1c`; each bucket a 16-byte empty node,
