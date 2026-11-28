@@ -320,6 +320,9 @@ impl Renderer {
         }
     }
 
+    /// Hand the work recorded to the GPU (WebGL hands each call on itself).
+    pub fn submit(&mut self) {}
+
     /// Wait until the GPU has done all that was handed to it (for measuring).
     pub fn wait(&self) {
         // SAFETY: a plain call.

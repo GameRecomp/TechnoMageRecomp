@@ -489,6 +489,8 @@ mod batch {
             rc_platform::gpu::LAST_PRESENT_WAIT.load(std::sync::atomic::Ordering::Relaxed),
         );
         r.clear_margins(&state.guest);
+        // The frame's work to the GPU in one submit (each one can wait).
+        time(S::Picture, || r.submit());
         state.fresh = false;
         if rc_runtime::host::env("RC_GPU_SYNC").is_some() {
             // Measured: the GPU's work of the frame waited for (else the next frame waits for it,

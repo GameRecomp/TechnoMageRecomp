@@ -464,6 +464,11 @@ impl Renderer {
         self.resident().scratch = Some(color);
     }
 
+    /// The submit that holds a frame shown: the next frame's `present` waits for it.
+    pub(crate) fn shown_submitted(&mut self, index: wgpu::SubmissionIndex) {
+        self.resident().last = Some(index);
+    }
+
     /// Whether the target is `size` (it holds a picture to draw on).
     pub fn target_is(&self, size: (u32, u32)) -> bool {
         self.target
@@ -496,7 +501,7 @@ impl Renderer {
                 self.fill_edges(&mut enc, st);
             }
         }
-        crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
+        self.defer(enc);
     }
 
     /// The edge strips (`strip` columns and rows before the first screen pixel's centre) as
@@ -608,7 +613,7 @@ impl Renderer {
             );
         }
         self.resident().margin_fill = Some(fill);
-        crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
+        self.defer(enc);
     }
 
     /// Drawn larger, before a new frame's first draws: the target as guest memory holds it
@@ -621,11 +626,12 @@ impl Renderer {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.target_pass(&mut enc, Pass::Reduce, uniforms(size, guest, 0, (0, 0)));
-        crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
+        self.defer(enc);
     }
 
     /// Wait until the GPU has done all that was handed to it (for measuring).
-    pub fn wait(&self) {
+    pub fn wait(&mut self) {
+        self.submit();
         let _ = self.device.poll(wgpu::PollType::Wait {
             submission_index: None,
             timeout: None,
@@ -663,7 +669,8 @@ impl Renderer {
             false,
             None,
         );
-        crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
+        self.defer(enc);
+        self.submit();
         Some(self.read_texture(&low))
     }
 
@@ -681,7 +688,7 @@ impl Renderer {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         copy(&mut enc, &color, &front, size);
-        crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
+        self.defer(enc);
         self.resident().front = Some(front);
     }
 
@@ -752,10 +759,10 @@ impl Renderer {
             draws.push(self.pass_draw(Pass::Overlay, q, &color, Some(&img)));
         }
         self.run_draws(&mut enc, &present, false, &draws);
-        let index = crate::gpu::gate::submit(|| queue.submit([enc.finish()]));
+        self.defer(enc);
+        self.pending_present = true;
         let r = self.resident();
         r.present = Some(present.clone());
-        r.last = Some(index);
         Some(GpuPicture {
             texture: present,
             width: size.0,
@@ -766,6 +773,7 @@ impl Renderer {
 
     /// A texture read back (RGBA8, rows unpadded).
     pub(crate) fn read_texture(&mut self, t: &wgpu::Texture) -> Vec<u8> {
+        self.submit();
         read(&self.device, &self.queue, t)
     }
 }

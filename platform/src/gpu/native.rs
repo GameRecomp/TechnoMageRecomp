@@ -294,6 +294,12 @@ pub struct Renderer {
     blit: Option<wgpu::RenderPipeline>,
     /// The buffer results are read back through, kept while its size fits.
     readback: Option<(u64, wgpu::Buffer)>,
+    /// Work recorded and not yet handed to the GPU (`defer`): a frame's goes in one submit at
+    /// its flip (`submit`), as each submit can wait (for the window's present on the shared
+    /// device, among other things).
+    pending: Vec<wgpu::CommandBuffer>,
+    /// Whether `pending` holds a frame shown (its submit is the one the next frame waits for).
+    pending_present: bool,
     /// The batches' uniforms (with their bind group) and vertices, kept and written anew each
     /// batch, made larger when a batch needs more (a buffer made per batch cost much of a
     /// frame's time on the CPU, the more so on the window's device).
@@ -444,6 +450,8 @@ impl Renderer {
             blit_layout,
             blit: None,
             readback: None,
+            pending: Vec::new(),
+            pending_present: false,
             resident: None,
             device,
             queue,
@@ -530,6 +538,24 @@ impl Renderer {
                 cache: None,
             })
         })
+    }
+
+    /// Work to hand to the GPU with the next `submit`.
+    pub(crate) fn defer(&mut self, enc: wgpu::CommandEncoder) {
+        self.pending.push(enc.finish());
+    }
+
+    /// Hand the work recorded to the GPU (one submit); the submit's index.
+    pub fn submit(&mut self) -> Option<wgpu::SubmissionIndex> {
+        if self.pending.is_empty() {
+            return None;
+        }
+        let work = std::mem::take(&mut self.pending);
+        let index = crate::gpu::gate::submit(|| self.queue.submit(work));
+        if std::mem::take(&mut self.pending_present) {
+            self.shown_submitted(index.clone());
+        }
+        Some(index)
     }
 
     /// The pipeline that copies the target's pixels into its multisampled colour, as the first
@@ -693,6 +719,9 @@ impl Renderer {
         read: bool,
     ) -> Option<Vec<u8>> {
         let started = std::time::Instant::now();
+        // What is recorded before goes first: the queue's writes below (the kept uniform and
+        // vertex buffers, textures) come before everything in the submit they go with.
+        self.submit();
         self.frame += 1;
         let samples = if self.msaa && crate::render::antialias() {
             MSAA
@@ -1108,7 +1137,7 @@ impl Renderer {
         };
         if !read {
             let prepared = started.elapsed();
-            crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
+            self.defer(enc);
             *super::LAST_RENDER.lock().expect("render times") =
                 [prepared.as_nanos() as u64, 0, 0, 0];
             return None;
