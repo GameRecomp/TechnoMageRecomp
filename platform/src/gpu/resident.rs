@@ -149,6 +149,13 @@ fn overlay(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// A draw of a pass: its pipeline, bindings and vertices.
+struct PassDraw {
+    pipeline: wgpu::RenderPipeline,
+    bind: wgpu::BindGroup,
+    vertices: u32,
+}
+
 /// The passes' entry points.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Pass {
@@ -350,6 +357,18 @@ impl Renderer {
         load: bool,
         quad: Option<&wgpu::Texture>,
     ) {
+        let draw = self.pass_draw(pass, u, src, quad);
+        self.run_draws(enc, dst, load, &[draw]);
+    }
+
+    /// The pipeline and bindings that draw `pass` from `src` (and an overlay's picture, `quad`).
+    fn pass_draw(
+        &mut self,
+        pass: Pass,
+        u: [u32; 16],
+        src: &wgpu::Texture,
+        quad: Option<&wgpu::Texture>,
+    ) -> PassDraw {
         use wgpu::util::DeviceExt;
         let device = self.device.clone();
         let pipeline = self.resident().pipeline(&device, pass);
@@ -384,9 +403,25 @@ impl Renderer {
                 },
             ],
         });
-        let dv = view(dst);
+        PassDraw {
+            pipeline,
+            bind,
+            vertices: if quad.is_some() { 4 } else { 3 },
+        }
+    }
+
+    /// One render pass into `dst` (its pixels kept, `load`, or cleared) drawing `draws` in
+    /// order: on a GPU that draws in tiles each pass loads and stores the whole picture.
+    fn run_draws(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        dst: &wgpu::Texture,
+        load: bool,
+        draws: &[PassDraw],
+    ) {
+        let dv = dst.create_view(&wgpu::TextureViewDescriptor::default());
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(pass.entry()),
+            label: Some("passes"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &dv,
                 depth_slice: None,
@@ -405,9 +440,11 @@ impl Renderer {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        rp.set_pipeline(&pipeline);
-        rp.set_bind_group(0, &bind, &[]);
-        rp.draw(0..if quad.is_some() { 4 } else { 3 }, 0..1);
+        for d in draws {
+            rp.set_pipeline(&d.pipeline);
+            rp.set_bind_group(0, &d.bind, &[]);
+            rp.draw(0..d.vertices, 0..1);
+        }
     }
 
     /// A pass over the target in place (into the scratch, which then becomes the target).
@@ -706,20 +743,15 @@ impl Renderer {
         let flags = if gamma.is_some() { 4 } else { 0 } | if guest.rgb565() { 8 } else { 0 };
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let u = uniforms(size, guest, flags, (0, 0));
-        self.run_pass(&mut enc, Pass::Present, u, &color, &present, false, None);
+        // The picture and the overlays over it in one pass (each reads the target, not what
+        // is drawn before it, as passes of their own did).
+        let mut draws = vec![self.pass_draw(Pass::Present, u, &color, None)];
         for o in overlays {
             let img = self.resident.as_ref()?.images.get(&o.key)?.0.clone();
             let q = overlay_uniforms(size, o, u[7]);
-            self.run_pass(
-                &mut enc,
-                Pass::Overlay,
-                q,
-                &color,
-                &present,
-                true,
-                Some(&img),
-            );
+            draws.push(self.pass_draw(Pass::Overlay, q, &color, Some(&img)));
         }
+        self.run_draws(&mut enc, &present, false, &draws);
         let index = crate::gpu::gate::submit(|| queue.submit([enc.finish()]));
         let r = self.resident();
         r.present = Some(present.clone());

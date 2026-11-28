@@ -334,7 +334,9 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
     sources: Option<ResMut<Assets<GameAudio>>>,
 ) {
-    commands.spawn(Camera2d);
+    // One sprite, axis-aligned: Bevy's default of four samples a pixel (a multisampled target
+    // the window's size, drawn and resolved every frame) adds nothing to it.
+    commands.spawn((Camera2d, bevy::render::view::Msaa::Off));
     let image = images.add(new_image(640, 480));
     let sprite = commands
         .spawn(Sprite {
