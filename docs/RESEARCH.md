@@ -201,7 +201,10 @@ format needs a host service **(open)**.
   menus, inventory, map). The game never clears the depth buffer while playing: the frame's first primitives,
   four Gouraud quads of a dark gradient over 0 to 640 in bucket `0x3ff`, set it, so a wider picture needs them
   wider, or what lies beyond 640 keeps old depth and stays hidden. Widened, their gradient would show beside
-  rooms whose black surroundings end before the wider picture's edge, so widescreen draws them black. The options panel's table has room for a
+  rooms whose black surroundings end before the wider picture's edge, so widescreen draws them black. Over the middle 640
+  pixels a copy in their own colours follows (chained before them: the renderer draws a run from its far end): the
+  world has holes the gradient shows through (under the crystal's pedestal in Dreamertown, which adds light to it),
+  and black there made the crystal blue rather than green. The options panel's table has room for a
   fifth entry: the 36 bytes after its end (`0x564d34`) are zeros up to the next data. Videos: the handle of the
   one playing is at `0x808ce8` (width and height first), centred in 640×480 by `0x53c8d0`; the cut scenes are
   640×368, the logos and visions 640×480. The videos (German CD, all 16 measured over every frame) are of two

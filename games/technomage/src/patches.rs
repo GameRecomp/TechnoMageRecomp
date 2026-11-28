@@ -1399,21 +1399,48 @@ fn draw_split(c: &mut Cpu) {
         m.st8(a, v);
     };
     let span = POINTER_SPAN.lock().expect("pointer span").take();
+    // Copies of the background's primitives in their own colours over the middle 640 pixels
+    // (see below), in a buffer of ours.
+    let copies = background_copies(m);
+    let mut copied = 0;
     let mut node = m.ld32(last);
+    // The node before (its link is the one to `node`).
+    let mut prev = last;
     let mut bucket = 0x3ff;
     let mut guard = 0;
     while node != 0 && guard < 1 << 20 {
         if (first..=last).contains(&node) {
             bucket = (node - first) / 16;
+        } else if (copies..copies + BACKGROUND_COPIES * PRIM_SIZE).contains(&node) {
+            // One of our copies (below): as it is.
         } else if bucket == 0x3ff {
             // The background: quads of a dark gradient over the 640 pixels, drawn first and
             // setting the depth (the game clears it no other way). Over the whole width, and
             // black: beyond the 640 pixels it would show where the game never shows anything
-            // (beside a room's black surroundings).
+            // (beside a room's black surroundings). Over the middle 640 pixels a copy in its
+            // own colours after it: through holes in the world (under a crystal's pedestal,
+            // which it adds light to) the game shows the gradient, and black there changed
+            // what such things look like.
             let code = m.ld8(node + 0xf);
             let offsets = vertex_offsets(code);
             let xs: Vec<i16> = offsets.iter().map(|&o| m.ld16(node + o) as i16).collect();
             if xs.iter().all(|x| (0..=gw as i16).contains(x)) {
+                if copied < BACKGROUND_COPIES {
+                    let copy = copies + copied * PRIM_SIZE;
+                    copied += 1;
+                    let mut bytes = vec![0u8; PRIM_SIZE as usize];
+                    m.read(node, &mut bytes);
+                    m.write(copy, &bytes);
+                    for (&o, &x) in offsets.iter().zip(&xs) {
+                        m.st16(copy + o, (i32::from(x) + ox as i32) as u16);
+                    }
+                    // Chained before it (the renderer draws a run from its far end, so the copy
+                    // comes after the black one): its link to it, the one before it to the copy.
+                    m.st32(copy, node);
+                    for (b, v) in copy.to_le_bytes().into_iter().enumerate() {
+                        set(prev + b as u32, v);
+                    }
+                }
                 // A rectangle (the input page's dark tile) by its width too: otherwise what
                 // lies beyond it is never cleared and keeps old pictures.
                 if let Some((at, w)) = rect_width(m, node, code) {
@@ -1438,6 +1465,7 @@ fn draw_split(c: &mut Cpu) {
             // is already (`draw_object`): moved as the interface, it lay a margin off, or two
             // in the split character menu.
             if span.is_some_and(|(a, b)| (a..b).contains(&node)) {
+                prev = node;
                 node = m.ld32(node);
                 guard += 1;
                 continue;
@@ -1445,6 +1473,7 @@ fn draw_split(c: &mut Cpu) {
             let code = m.ld8(node + 0xf);
             let offsets = vertex_offsets(code);
             if offsets.is_empty() {
+                prev = node;
                 node = m.ld32(node);
                 guard += 1;
                 continue;
@@ -1503,6 +1532,7 @@ fn draw_split(c: &mut Cpu) {
                 }
             }
         }
+        prev = node;
         node = m.ld32(node);
         guard += 1;
     }
@@ -1618,6 +1648,22 @@ fn pointer_screen_x(x: i32) -> i32 {
 
 /// The interface's width in the game's pixels.
 const GAME_W: i32 = 640;
+
+/// A primitive's room in the game's arena (`PRIM_NEXT`).
+const PRIM_SIZE: u32 = 0x3c;
+
+/// How many of the background's primitives `draw_split` copies at most (four quads seen).
+const BACKGROUND_COPIES: u32 = 16;
+
+/// Our buffer for the background's copies.
+fn background_copies(m: Mem) -> u32 {
+    static AT: Mutex<u32> = Mutex::new(0);
+    let mut at = AT.lock().expect("background copies");
+    if *at == 0 {
+        *at = rc_runtime::vm::heap_alloc(m, BACKGROUND_COPIES * PRIM_SIZE, true);
+    }
+    *at
+}
 
 /// Two empty nodes of ours for the pointer's chain.
 fn pointer_chain(m: Mem) -> u32 {
