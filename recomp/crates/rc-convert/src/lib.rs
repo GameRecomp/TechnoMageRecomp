@@ -121,11 +121,37 @@ pub fn make_template(
             .map_err(io)?;
         z.file(&format!("{root}{id}.svg"), 0o644, a.icon_svg)
             .map_err(io)?;
+    } else if system == "macos" {
+        // An app bundle: the shell in Contents/MacOS/, data/ beside it (where it looks).
+        let app = format!("{}.app/", stem(game));
+        z.dir(&app).map_err(io)?;
+        z.dir(&format!("{app}Contents/")).map_err(io)?;
+        z.file(
+            &format!("{app}Contents/Info.plist"),
+            0o644,
+            info_plist(game, shell_name).as_bytes(),
+        )
+        .map_err(io)?;
+        let macos = format!("{app}Contents/MacOS/");
+        z.dir(&macos).map_err(io)?;
+        z.file(&format!("{macos}{shell_name}"), 0o755, shell)
+            .map_err(io)?;
+        return finish_data(z, &macos, targets);
     } else {
         z.dir(&root).map_err(io)?;
         z.file(&format!("{root}{shell_name}"), 0o755, shell)
             .map_err(io)?;
     }
+    finish_data(z, &root, targets)
+}
+
+/// A template's `data/` below `root`, with the targets it runs.
+fn finish_data(
+    mut z: zip::ZipWriter<Vec<u8>>,
+    root: &str,
+    targets: &[&str],
+) -> Result<Vec<u8>, Error> {
+    let io = |e: std::io::Error| e.to_string();
     z.dir(&format!("{root}data/")).map_err(io)?;
     z.file(
         &format!("{root}data/targets"),
@@ -134,6 +160,33 @@ pub fn make_template(
     )
     .map_err(io)?;
     z.finish().map_err(io)
+}
+
+/// A macOS app bundle's `Info.plist`: the program to start and the game's name.
+fn info_plist(game: &str, program: &str) -> String {
+    let name = stem(game);
+    let id = name.to_ascii_lowercase();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>{program}</string>
+  <key>CFBundleIdentifier</key><string>io.github.gamerecomp.{id}</string>
+  <key>CFBundleName</key><string>{name}</string>
+  <key>CFBundleDisplayName</key><string>{name}</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>{version}</string>
+  <key>CFBundleVersion</key><string>{version}</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+"#,
+        version = env!("CARGO_PKG_VERSION"),
+    )
 }
 
 /// A read template.
@@ -525,4 +578,32 @@ pub fn folder_files(root: &std::path::Path, sink: &mut dyn rc_media::Sink) -> Re
         Ok(())
     }
     walk(root, "", sink)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_macos_template_is_an_app() {
+        let zip = make_template("technomage", "macos", "technomage", b"shell", None).unwrap();
+        let t = template(&zip).unwrap();
+        assert_eq!(t.data, "TechnoMage.app/Contents/MacOS/data/");
+        assert_eq!(t.targets.len(), 2);
+        let names: Vec<&str> = t.entries.iter().map(|e| e.name.as_str()).collect();
+        assert!(names.contains(&"TechnoMage.app/Contents/Info.plist"));
+        let shell = t
+            .entries
+            .iter()
+            .find(|e| e.name == "TechnoMage.app/Contents/MacOS/technomage")
+            .unwrap();
+        assert_eq!(shell.mode & 0o777, 0o755);
+        let plist = t
+            .entries
+            .iter()
+            .find(|e| e.name.ends_with("Info.plist"))
+            .unwrap();
+        let plist = String::from_utf8_lossy(&plist.data);
+        assert!(plist.contains("<key>CFBundleExecutable</key><string>technomage</string>"));
+    }
 }

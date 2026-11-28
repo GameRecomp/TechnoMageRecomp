@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# On a version tag: the converter for Linux and Windows, on x86-64 and ARM64 (recomp plus the game's
+# On a version tag: the converter for Linux and Windows, on x86-64 and ARM64, and macOS (recomp plus the game's
 # shell template for that system), as release assets, each built on a runner of its machine. The shell is built without lifted code; the converter adds the
 # user's game, compiled to native code with Cranelift, on the user's machine.
 name: release
@@ -58,6 +58,12 @@ jobs:
             system: windows-arm64
             asset: windows-arm64
             exe: ".exe"
+          # One app for Apple silicon and Intel Macs (a universal shell, see below); the converter
+          # itself for Apple silicon.
+          - os: macos-latest
+            system: macos
+            asset: macos-arm64
+            exe: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +76,16 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
       - run: cargo build --profile dist -p technomage -p rc-cli
+      - name: Universal shell (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --profile dist -p technomage --target x86_64-apple-darwin
+          lipo -create -output target/dist/technomage-universal \
+            target/dist/technomage target/x86_64-apple-darwin/dist/technomage
+          mv target/dist/technomage-universal target/dist/technomage
+          # Apple silicon runs only signed code: ad hoc, as the linker signs a thin program.
+          codesign --force --sign - target/dist/technomage
       - uses: actions/download-artifact@v4
         with:
           name: template-android

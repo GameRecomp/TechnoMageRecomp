@@ -7,9 +7,8 @@
    archived on archive.org (see [TARGETS.md](TARGETS.md)), each at the **newest official patch level** of its
    language (see "Patches" below); since 2026-11-27 also French, Italian and Spanish, the other CDs archived
    there (decision log).
-2. **Platforms: Windows, Linux, Android and the browser (WebAssembly).** macOS is built in CI but not offered
-   (`platforms.json`, as in the sister projects). Android since 2026-11-26, Windows and Linux on ARM64 since
-   2026-11-27 (decision log).
+2. **Platforms: Windows, Linux, macOS, Android and the browser (WebAssembly).** Android since 2026-11-26,
+   Windows and Linux on ARM64 since 2026-11-27, macOS since 2026-11-28 (decision log).
 3. **Rust only.** The recompiler, the runtime, the HLE layer, the platform layer, the converter **and the lifted
    game code** are Rust. No C, no C++, no assembly sources, no C compiler in any build. `tools/audit.sh` refuses C
    sources.
@@ -452,3 +451,4 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-11-28 | **The window draws when the game hands over a frame**: Bevy drew continuously, at every refresh of the display, each drawing waiting on the GPU for a free image of the window (vsync), and the game's work on the same device queued behind it waited too: a Galaxy S23 at 50 to 90 frames a second even at the game's size. Its loop is reactive now (`WinitSettings`), woken for each frame handed over (`rc_platform::set_wake`) and by input; at least every quarter second, so the gamepads are read. |
 | 2026-11-28 | **A frame rate limit** (the maintainer's call: unlimited by default, 30, 60, 90, 120, vsync): `frame_limit` on the graphics page; a number holds the game at its flip (`rc_platform::pace`: a frame's time after the last one's turn, a late frame not making the next come sooner), vsync is the window's FIFO present mode, otherwise Mailbox (no waiting, no tearing; Immediate or FIFO where it is missing). The page's five entries are switches now; the render resolution moved to the information page, whose lines close up when there are more than the frame's six. |
 | 2026-11-28 | **A developer menu** (the maintainer's call: an entry of its own, switched on first on the information page): with `dev_menu` the pause menu gets "developer menu" (our page: "full equipment", through the game's own item adding) and the game's developer entries at its end, which its developer flag (`0x59cc24`) puts in: the player's mortality and a start in any of 37 levels. Off by default. |
+| 2026-11-28 | **macOS offered** (the maintainer's call; `platforms.json`): the template is an app bundle, `TechnoMage.app/Contents/MacOS/` holding the shell and `data/` beside it (where the shell looks), with an `Info.plist`; the shell is universal (Apple silicon and Intel: built for both on the macOS runner, joined with `lipo`, signed ad hoc), so packages carry code for `arm64-apple` and `x86_64-sysv`. Not signed with a developer ID: the first start goes through right-click → Open. The converter download for macOS is for Apple silicon. |

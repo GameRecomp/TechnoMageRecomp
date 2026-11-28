@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The converter page on GitHub Pages (tools/build-web): the converter as WebAssembly and the
-# shell templates it fills, one per system (Windows and Linux on x86-64 and ARM64, Android), built
-# here without lifted code, each on a runner of its own machine.
+# shell templates it fills, one per system (Windows and Linux on x86-64 and ARM64, macOS, Android),
+# built here without lifted code, each on a runner of its own machine.
 name: pages
 on:
   push:
@@ -41,6 +41,10 @@ jobs:
           - os: windows-11-arm
             system: windows-arm64
             exe: ".exe"
+          # One app for Apple silicon and Intel Macs (a universal shell, see below).
+          - os: macos-latest
+            system: macos
+            exe: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +57,16 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
       - run: cargo build --profile dist -p technomage -p rc-cli
+      - name: Universal shell (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --profile dist -p technomage --target x86_64-apple-darwin
+          lipo -create -output target/dist/technomage-universal \
+            target/dist/technomage target/x86_64-apple-darwin/dist/technomage
+          mv target/dist/technomage-universal target/dist/technomage
+          # Apple silicon runs only signed code: ad hoc, as the linker signs a thin program.
+          codesign --force --sign - target/dist/technomage
       - name: Template
         shell: bash
         run: |
