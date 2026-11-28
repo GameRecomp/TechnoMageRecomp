@@ -277,8 +277,16 @@ fn coverage(font: &ab_glyph::FontRef<'_>, ch: char, w: usize, h: usize) -> Optio
     let (bottom, top) = (b.min.y.min(b.max.y), b.min.y.max(b.max.y));
     let sy = h as f32 / (top - bottom).max(1.0);
     let sx = (w as f32 / (right - left).max(1.0)).min(sy);
-    let ox = (w as f32 - (right - left) * sx) / 2.0;
-    let to = |p: &Point| point(ox + (p.x - left) * sx, (top - p.y) * sy);
+    // Within the box: the rasterizer fills wrongly from a point outside it (a squeezed glyph's
+    // offset may come out a hair below zero, and `W` came out inverted).
+    let ox = ((w as f32 - (right - left) * sx) / 2.0).max(0.0);
+    let (fw, fh) = (w as f32, h as f32);
+    let to = |p: &Point| {
+        point(
+            (ox + (p.x - left) * sx).clamp(0.0, fw),
+            ((top - p.y) * sy).clamp(0.0, fh),
+        )
+    };
     let mut r = ab_glyph_rasterizer::Rasterizer::new(w, h);
     for c in &outline.curves {
         match c {
@@ -410,6 +418,33 @@ mod tests {
             let mut page = vec![[9u8; 4]; k * k * w * h];
             refine(&sets, &src, w, h, k, &mut page);
             assert!(page.contains(&[255, 255, 255, 255]), "{k}");
+        }
+    }
+
+    #[test]
+    fn squeezed_glyphs_are_not_inverted() {
+        let font = ab_glyph::FontRef::try_from_slice(FACE).expect("font");
+        // Boxes of many sizes, narrower than the glyphs' own proportions (squeezed) and wider
+        // (centred): W's bottom corners and i's sides stay empty, and neither fills its box
+        // (inverted, as a squeezed offset a hair below zero made a W).
+        for w in 6..40 {
+            for h in [9, 11, 13, 17, 23, 31] {
+                for (ch, empty) in [
+                    ('W', [(0, h - 1), (w - 1, h - 1)]),
+                    ('i', [(0, h / 2), (w - 1, h / 2)]),
+                ] {
+                    let c = coverage(&font, ch, w, h).expect("covered");
+                    let ink = c.iter().filter(|&&v| v >= 0.5).count();
+                    assert!(ink < w * h * 3 / 4, "{ch} {w}x{h}: {ink} of {}", w * h);
+                    for (x, y) in empty {
+                        assert!(
+                            c[y * w + x] < 0.5,
+                            "{ch} {w}x{h} at {x},{y}: {}",
+                            c[y * w + x]
+                        );
+                    }
+                }
+            }
         }
     }
 
