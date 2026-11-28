@@ -266,6 +266,9 @@ struct Target {
     color: wgpu::Texture,
     depth: wgpu::Texture,
     msaa: Option<wgpu::Texture>,
+    /// With several samples, a second colour the samples are resolved into, which then becomes
+    /// the target's (one pass cannot read the colour and resolve into it).
+    spare: Option<wgpu::Texture>,
 }
 
 /// The renderer: a wgpu device of its own and the caches.
@@ -511,7 +514,8 @@ impl Renderer {
         })
     }
 
-    /// The pipeline that copies the target's pixels into its multisampled colour.
+    /// The pipeline that copies the target's pixels into its multisampled colour, as the first
+    /// thing in the draws' pass (beside the depth, which it leaves).
     fn blit_pipeline(&mut self) -> &wgpu::RenderPipeline {
         let (device, blit_layout) = (&self.device, &self.blit_layout);
         self.blit.get_or_insert_with(|| {
@@ -534,7 +538,13 @@ impl Renderer {
                     buffers: &[],
                 },
                 primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(false),
+                    depth_compare: Some(wgpu::CompareFunction::Always),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
                 multisample: wgpu::MultisampleState {
                     count: MSAA,
                     ..Default::default()
@@ -715,6 +725,17 @@ impl Renderer {
                     samples,
                 )
             });
+            let spare = (samples > 1).then(|| {
+                mk(
+                    "target",
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_DST
+                        | wgpu::TextureUsages::COPY_SRC,
+                    1,
+                )
+            });
             self.target = Some(Target {
                 width,
                 height,
@@ -722,11 +743,17 @@ impl Renderer {
                 color,
                 depth,
                 msaa,
+                spare,
             });
         }
-        let (color, depth, msaa) = {
+        let (color, depth, msaa, spare) = {
             let t = self.target.as_ref().expect("target");
-            (t.color.clone(), t.depth.clone(), t.msaa.clone())
+            (
+                t.color.clone(),
+                t.depth.clone(),
+                t.msaa.clone(),
+                t.spare.clone(),
+            )
         };
         if let Some(rgba) = background {
             self.queue.write_texture(
@@ -752,6 +779,13 @@ impl Renderer {
         let color_view = color.create_view(&wgpu::TextureViewDescriptor::default());
         let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
         let msaa_view = msaa
+            .as_ref()
+            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+        // Multisampled, the samples are resolved into the spare colour, which then becomes the
+        // target's: the copy into the samples, the draws and the resolve are one pass (on a GPU
+        // that draws in tiles the samples then never leave the chip; as separate passes they went
+        // through memory three times, a frame's worth of bandwidth at a tablet's resolution).
+        let resolve_view = spare
             .as_ref()
             .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
 
@@ -906,9 +940,8 @@ impl Renderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("frame"),
             });
-        // Multisampled: the target's pixels into every sample first; each pass below resolves
-        // into the target again.
-        if let Some(view) = &msaa_view {
+        // Multisampled: the target's pixels into every sample first, in the first pass.
+        let blit = msaa_view.as_ref().map(|_| {
             let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("blit"),
                 layout: &self.blit_layout,
@@ -917,27 +950,9 @@ impl Renderer {
                     resource: wgpu::BindingResource::TextureView(&color_view),
                 }],
             });
-            let pipeline = self.blit_pipeline().clone();
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("blit"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&pipeline);
-            pass.set_bind_group(0, &bind, &[]);
-            pass.draw(0..3, 0..1);
-        }
+            (self.blit_pipeline().clone(), bind)
+        });
+        let mut first = true;
         // A render pass per run of draws between depth clears.
         let mut k = 0;
         let mut i = 0;
@@ -949,15 +964,25 @@ impl Renderer {
                 .map_or(commands.len(), |p| i + p);
             let n = commands[i..run_end].len();
             if n > 0 || matches!(depth_load, wgpu::LoadOp::Clear(_)) {
+                // The samples are kept for a later pass of this batch, else only resolved.
+                let last = run_end == commands.len();
                 let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("draws"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: msaa_view.as_ref().unwrap_or(&color_view),
                         depth_slice: None,
-                        resolve_target: msaa_view.as_ref().map(|_| &color_view),
+                        resolve_target: resolve_view.as_ref(),
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Store,
+                            load: if first && blit.is_some() {
+                                wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: if last && msaa_view.is_some() {
+                                wgpu::StoreOp::Discard
+                            } else {
+                                wgpu::StoreOp::Store
+                            },
                         },
                     })],
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -972,6 +997,12 @@ impl Renderer {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
+                if let Some((pipeline, bind)) = blit.as_ref().filter(|_| first) {
+                    pass.set_pipeline(pipeline);
+                    pass.set_bind_group(0, bind, &[]);
+                    pass.draw(0..3, 0..1);
+                }
+                first = false;
                 pass.set_vertex_buffer(0, vbuf.slice(..));
                 for _ in 0..n {
                     let (key, bind) = &per_draw[k];
@@ -995,6 +1026,16 @@ impl Renderer {
             }
             i = run_end + 1;
         }
+        // Resolved into the spare colour: that is the target's now, the old one the spare.
+        let color = match (&spare, first) {
+            (Some(spare), false) => {
+                if let Some(t) = self.target.as_mut() {
+                    t.spare = Some(std::mem::replace(&mut t.color, spare.clone()));
+                }
+                spare.clone()
+            }
+            _ => color,
+        };
         if !read {
             let prepared = started.elapsed();
             crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
