@@ -134,7 +134,12 @@ fn fastest_mode(
         )?
         .l()?;
     let display = env
-        .call_method(&manager, "getDefaultDisplay", "()Landroid/view/Display;", &[])?
+        .call_method(
+            &manager,
+            "getDefaultDisplay",
+            "()Landroid/view/Display;",
+            &[],
+        )?
         .l()?;
     let size = |env: &mut jni::JNIEnv, m: &JObject| -> jni::errors::Result<(i32, i32)> {
         Ok((
