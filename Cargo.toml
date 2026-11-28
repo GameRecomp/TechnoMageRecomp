@@ -123,3 +123,6 @@ opt-level = 0
 [profile.dev.package.technomage-shard-15]
 opt-level = 0
 
+# Bevy's log on iOS without C (platform/oslog).
+[patch.crates-io]
+tracing-oslog = { path = "platform/oslog" }

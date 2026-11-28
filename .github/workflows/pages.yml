@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The converter page on GitHub Pages (tools/build-web): the converter as WebAssembly and the
-# shell templates it fills, one per system (Windows and Linux on x86-64 and ARM64, macOS, Android),
-# built here without lifted code, each on a runner of its own machine.
+# shell templates it fills, one per system (Windows and Linux on x86-64 and ARM64, macOS, Android,
+# iOS), built here without lifted code, each on a runner of its own machine.
 name: pages
 on:
   push:
@@ -109,8 +109,32 @@ jobs:
         with:
           name: template-android
           path: build/templates
+  ios:
+    # The iOS shell (a program with the section the converter writes the game's code into,
+    # rc_convert::macho), built with Xcode's iOS SDK on the macOS runner.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ios
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --profile dist -p technomage --target aarch64-apple-ios
+      - run: cargo build --profile dist -p rc-cli
+      - name: Template
+        run: |
+          mkdir -p build/templates
+          target/dist/recomp template --game technomage --system ios \
+            --shell target/aarch64-apple-ios/dist/technomage -o build/templates/TechnoMage-ios.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-ios
+          path: build/templates
   site:
-    needs: [shell, android]
+    needs: [shell, android, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

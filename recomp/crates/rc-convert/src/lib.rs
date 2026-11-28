@@ -8,7 +8,7 @@
 //! - [`package`]: the template's files, `data/code-<target>-<exe>.bin` for each program and target,
 //!   and the game's files under `data/game/`: a zip, an APK (Android) or an AppImage (Linux, one
 //!   file holding everything: the AppImage runtime, then a SquashFS image of the program, the
-//!   code and the game's files).
+//!   code and the game's files) or an IPA (iOS: the code in the program itself, [`macho`]).
 //!
 //! Nothing here touches the file system: the caller reads and writes, so the crate can run in a
 //! browser later as TropicoRecomp's does.
@@ -16,6 +16,7 @@
 pub mod apk;
 pub mod install;
 pub mod lift;
+pub mod macho;
 pub mod squashfs;
 pub mod zip;
 
@@ -41,6 +42,8 @@ pub fn default_targets(system: &str) -> Option<&'static [&'static str]> {
         "linux" => Some(&["x86_64-sysv"]),
         "linux-arm64" => Some(&["arm64-linux"]),
         "macos" => Some(&["arm64-apple", "x86_64-sysv"]),
+        // iOS has Apple's ARM64 ABI too: the same code as a Mac's.
+        "ios" => Some(&["arm64-apple"]),
         "android" => Some(&["arm64-linux", "x86_64-sysv"]),
         _ => None,
     }
@@ -121,6 +124,24 @@ pub fn make_template(
             .map_err(io)?;
         z.file(&format!("{root}{id}.svg"), 0o644, a.icon_svg)
             .map_err(io)?;
+    } else if system == "ios" {
+        // An IPA: Payload/<stem>.app with the shell, its Info.plist and data/ beside it. The
+        // shell must have the section the code goes into.
+        if macho::find_section(shell, macho::SEGMENT, macho::SECTION).is_none() {
+            return Err("an iOS shell needs its code section (__TEXT,__rcode)".into());
+        }
+        let app = format!("Payload/{}.app/", stem(game));
+        z.dir("Payload/").map_err(io)?;
+        z.dir(&app).map_err(io)?;
+        z.file(
+            &format!("{app}Info.plist"),
+            0o644,
+            ios_info_plist(game, shell_name).as_bytes(),
+        )
+        .map_err(io)?;
+        z.file(&format!("{app}{shell_name}"), 0o755, shell)
+            .map_err(io)?;
+        return finish_data(z, &app, targets);
     } else if system == "macos" {
         // An app bundle: the shell in Contents/MacOS/, data/ beside it (where it looks).
         let app = format!("{}.app/", stem(game));
@@ -189,6 +210,46 @@ fn info_plist(game: &str, program: &str) -> String {
     )
 }
 
+/// An iOS app's `Info.plist`: full screen in landscape on iPhone and iPad, the saved games
+/// (Documents) shown in the Files app.
+fn ios_info_plist(game: &str, program: &str) -> String {
+    let name = stem(game);
+    let id = name.to_ascii_lowercase();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>{program}</string>
+  <key>CFBundleIdentifier</key><string>io.github.gamerecomp.{id}</string>
+  <key>CFBundleName</key><string>{name}</string>
+  <key>CFBundleDisplayName</key><string>{name}</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>{version}</string>
+  <key>CFBundleVersion</key><string>{version}</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+  <key>LSRequiresIPhoneOS</key><true/>
+  <key>MinimumOSVersion</key><string>14.0</string>
+  <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+  <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
+  <key>UILaunchScreen</key><dict/>
+  <key>UIRequiresFullScreen</key><true/>
+  <key>UIStatusBarHidden</key><true/>
+  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+  <key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+  <key>GCSupportsControllerUserInteraction</key><true/>
+  <key>GCSupportedGameControllers</key><array><dict><key>ProfileName</key><string>ExtendedGamepad</string></dict></array>
+  <key>UIFileSharingEnabled</key><true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+</dict>
+</plist>
+"#,
+        version = env!("CARGO_PKG_VERSION"),
+    )
+}
+
 /// A read template.
 #[derive(Debug)]
 pub struct Template<'a> {
@@ -200,6 +261,8 @@ pub struct Template<'a> {
     pub apk: bool,
     /// An AppImage template (it holds the runtime the package starts with).
     pub appimage: bool,
+    /// An iOS template: the package is an IPA, the code goes into the program (`macho`).
+    pub ios: bool,
 }
 
 /// A target by its name in a template's `targets`.
@@ -227,12 +290,14 @@ pub fn template(bytes: &[u8]) -> Result<Template<'_>, Error> {
     }
     let apk = entries.iter().any(|e| e.name == "AndroidManifest.xml");
     let appimage = entries.iter().any(|e| e.name == APPIMAGE_RUNTIME);
+    let ios = data.starts_with("Payload/") && data.ends_with(".app/data/");
     Ok(Template {
         entries,
         data,
         targets,
         apk,
         appimage,
+        ios,
     })
 }
 
@@ -345,8 +410,26 @@ fn write_contents<W: Write>(
 ) -> Result<String, Error> {
     let io = |e: std::io::Error| e.to_string();
     let apk = align > 1;
+    // iOS: the code into the program (the executable beside data/), not beside it.
+    let app = tpl.data.strip_suffix("data/").unwrap_or(&tpl.data);
+    let program = |e: &zip::StoredEntry<'_>| {
+        tpl.ios
+            && !e.is_dir
+            && e.mode & 0o111 != 0
+            && e.name.strip_prefix(app).is_some_and(|n| !n.contains('/'))
+    };
     for e in &tpl.entries {
         if e.name == format!("{}targets", tpl.data) || (apk && e.is_dir) {
+            continue;
+        }
+        if program(e) {
+            let code: Vec<(String, &[u8])> = blobs
+                .iter()
+                .map(|(_, exe, blob)| (exe.clone(), blob.as_slice()))
+                .collect();
+            let filled = macho::fill(&e.data, &code)?;
+            z.file_aligned(&e.name, e.mode, &filled, align)
+                .map_err(io)?;
             continue;
         }
         if e.is_dir {
@@ -362,7 +445,7 @@ fn write_contents<W: Write>(
         }
     }
     let mut list = String::new();
-    for (t, exe, blob) in blobs {
+    for (t, exe, blob) in blobs.iter().filter(|_| !tpl.ios) {
         let name = format!("code-{}-{exe}.bin", t.name());
         z.file_aligned(&format!("{}{name}", tpl.data), 0o644, blob, align)
             .map_err(io)?;
@@ -583,6 +666,39 @@ pub fn folder_files(root: &std::path::Path, sink: &mut dyn rc_media::Sink) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_ios_package_has_the_code_in_its_program() {
+        let shell = macho::tests::program(1 << 16);
+        let zip = make_template("technomage", "ios", "technomage", &shell, None).unwrap();
+        let t = template(&zip).unwrap();
+        assert!(t.ios);
+        assert_eq!(t.data, "Payload/TechnoMage.app/data/");
+        assert_eq!(t.targets.len(), 1);
+        let blob = vec![9u8; 3000];
+        let blobs = vec![(t.targets[0], "technomage.exe".to_string(), blob.clone())];
+        let out = package(
+            Vec::new(),
+            &t,
+            &blobs,
+            None,
+            &mut |_| Ok(()),
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+        let entries = zip::read_stored(&out).unwrap();
+        assert!(!entries.iter().any(|e| e.name.contains("code-")));
+        let program = entries
+            .iter()
+            .find(|e| e.name == "Payload/TechnoMage.app/technomage")
+            .unwrap();
+        let (off, _) = macho::find_section(&program.data, macho::SEGMENT, macho::SECTION).unwrap();
+        assert_eq!(&program.data[off..off + 8], b"RCCODES\0");
+        assert!(program.data.windows(blob.len()).any(|w| w == &blob[..]));
+        // A shell without the section is no iOS shell.
+        assert!(make_template("technomage", "ios", "technomage", b"shell", None).is_err());
+    }
 
     #[test]
     fn a_macos_template_is_an_app() {

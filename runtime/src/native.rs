@@ -306,6 +306,54 @@ pub fn load(b: &[u8]) -> Result<Loaded, String> {
     Ok(loaded)
 }
 
+/// The blob of program `exe` (its lower-case file name) in a section of the program that the
+/// converter wrote the game's code into (iOS, `load_in_place`): `RCCODES\0`, the number of
+/// blobs (u32), an entry for each (the name, 64 bytes padded with zeros; the blob's offset in the
+/// section and its length, u32 each), the blobs. `None` while the section is empty (a shell
+/// without the game) or holds no such program.
+pub fn section_blob(section: &'static [u8], exe: &str) -> Option<&'static [u8]> {
+    if section.len() < 12 || &section[..8] != SECTION_MAGIC {
+        return None;
+    }
+    let count = rd32(section, 8) as usize;
+    (0..count).find_map(|i| {
+        let e = 12 + i * SECTION_ENTRY;
+        let entry = section.get(e..e + SECTION_ENTRY)?;
+        let name = &entry[..64];
+        let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(64)];
+        if name != exe.as_bytes() {
+            return None;
+        }
+        let (at, len) = (rd32(entry, 64) as usize, rd32(entry, 68) as usize);
+        section.get(at..at.checked_add(len)?)
+    })
+}
+
+/// The code section's magic and the size of an entry of its directory (`section_blob`).
+pub const SECTION_MAGIC: &[u8; 8] = b"RCCODES\0";
+pub const SECTION_ENTRY: usize = 72;
+
+/// A blob that is already in executable memory, for good: run in place, nothing copied or
+/// mapped. iOS runs no code the program was not signed with, so there the converter writes the
+/// blob into a section of the program (`__TEXT,__rcode`, which a sideloading tool signs with it).
+/// The blob's code is position independent (`rc-emit-native`).
+#[cfg(not(target_family = "wasm"))]
+pub fn load_in_place(b: &'static [u8]) -> Result<Loaded, String> {
+    if b.len() < 48 {
+        return Err("not native code from recomp".into());
+    }
+    let (code_at, csize) = (rd32(b, 36) as usize, rd32(b, 40) as usize);
+    if code_at.saturating_add(csize) > b.len() {
+        return Err("native code is damaged (sizes)".into());
+    }
+    let base = b[code_at..].as_ptr();
+    read_tables(b, csize, &mut |off| {
+        // SAFETY: `off` lies inside the blob's code, which is executable and stays for the
+        // process (static), and the converter put a function of this signature there.
+        unsafe { std::mem::transmute::<*const u8, NativeFn>(base.add(off)) }
+    })
+}
+
 /// Make freshly written code visible to instruction fetch. Windows on ARM64 asks for it
 /// explicitly; Linux does it when the pages become executable, and x86 keeps the caches coherent.
 #[cfg(not(target_family = "wasm"))]
@@ -416,4 +464,29 @@ fn read_tables(
     let functions = table.len();
     dispatch::add_native(Box::leak(table.into_boxed_slice()));
     Ok(Loaded { modules, functions })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The layout `rc_convert::macho::fill` writes.
+    #[test]
+    fn a_section_names_its_blobs() {
+        let mut sec = Vec::new();
+        sec.extend_from_slice(SECTION_MAGIC);
+        sec.extend_from_slice(&1u32.to_le_bytes());
+        let mut entry = [0u8; SECTION_ENTRY];
+        entry[..14].copy_from_slice(b"technomage.exe");
+        entry[64..68].copy_from_slice(&128u32.to_le_bytes());
+        entry[68..72].copy_from_slice(&5u32.to_le_bytes());
+        sec.extend_from_slice(&entry);
+        sec.resize(128, 0);
+        sec.extend_from_slice(b"hello");
+        sec.resize(4096, 0);
+        let sec: &'static [u8] = Box::leak(sec.into_boxed_slice());
+        assert_eq!(section_blob(sec, "technomage.exe"), Some(&b"hello"[..]));
+        assert_eq!(section_blob(sec, "binkw32.dll"), None);
+        assert_eq!(section_blob(&[0u8; 64], "technomage.exe"), None);
+    }
 }

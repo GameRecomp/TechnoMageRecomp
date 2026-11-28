@@ -111,9 +111,11 @@ pub fn package(
     Ok(ExitCode::SUCCESS)
 }
 
-/// A package's file extension: an APK, an AppImage or a zip.
+/// A package's file extension: an APK, an AppImage, an IPA or a zip.
 fn extension(tpl: &rc_convert::Template<'_>) -> &'static str {
-    if tpl.apk {
+    if tpl.ios {
+        "ipa"
+    } else if tpl.apk {
         "apk"
     } else if tpl.appimage {
         "AppImage"
@@ -135,13 +137,14 @@ fn executable(out: &Path, tpl: &rc_convert::Template<'_>) -> Result<(), String> 
 }
 
 /// The systems a converter makes builds for.
-const SYSTEMS: [&str; 6] = [
+const SYSTEMS: [&str; 7] = [
     "windows",
     "windows-arm64",
     "linux",
     "linux-arm64",
     "macos",
     "android",
+    "ios",
 ];
 
 /// The templates folder beside the running program (a converter download's).

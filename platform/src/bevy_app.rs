@@ -116,8 +116,8 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
                 primary_window: Some(Window {
                     title: title.to_string(),
                     resolution: (1280u32, 960u32).into(),
-                    // A phone's screen is the window.
-                    mode: if cfg!(target_os = "android") {
+                    // A phone's or tablet's screen is the window.
+                    mode: if cfg!(any(target_os = "android", target_os = "ios")) {
                         WindowMode::BorderlessFullscreen(MonitorSelection::Current)
                     } else {
                         WindowMode::Windowed
@@ -195,8 +195,8 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
                 .after(RenderSystems::PrepareAssets),
         );
     }
-    // Without a mouse (Android) the game draws its pointer itself, where the finger is.
-    crate::cursor::set_enabled(!cfg!(target_os = "android"));
+    // Without a mouse (Android, iOS) the game draws its pointer itself, where the finger is.
+    crate::cursor::set_enabled(!cfg!(any(target_os = "android", target_os = "ios")));
     app.run();
     std::process::exit(0);
 }
@@ -685,10 +685,10 @@ fn render_error(
 ) -> bevy::render::error_handler::RenderErrorPolicy {
     use bevy::render::error_handler::RenderErrorPolicy;
     if error.description.contains("reconfiguring the Surface") {
-        warn!("the window's surface: {}; tried again", error.description);
+        eprintln!("the window's surface: {}; tried again", error.description);
         return RenderErrorPolicy::Ignore;
     }
-    error!("Quitting the application due to {:?} RenderError", error.ty);
+    eprintln!("Quitting the application due to {:?} RenderError", error.ty);
     main.write_message(AppExit::error());
     RenderErrorPolicy::StopRendering
 }
@@ -814,8 +814,13 @@ fn vibrate(
 }
 
 /// The gamepads as one PlayStation pad (their buttons together, the first one's direction that
-/// is pushed), sent when it changes.
-fn gamepad(pads: Query<&Gamepad>, mut last: Local<Option<(u16, i16, i16)>>) {
+/// is pushed), sent when it changes. On the main thread (`NonSendMarker`): iOS's GameController
+/// framework is read there.
+fn gamepad(
+    pads: Query<&Gamepad>,
+    mut last: Local<Option<(u16, i16, i16)>>,
+    _main: bevy::ecs::system::NonSendMarker,
+) {
     use crate::pad;
     const BUTTONS: [(GamepadButton, u16); 12] = [
         (GamepadButton::West, pad::SQUARE),
@@ -851,6 +856,15 @@ fn gamepad(pads: Query<&Gamepad>, mut last: Local<Option<(u16, i16, i16)>>) {
         let v = if d != Vec2::ZERO { d } else { g.left_stick() };
         if dir == Vec2::ZERO {
             dir = v;
+        }
+    }
+    // iOS: the GameController framework's (Bevy's gamepads have no iOS backend).
+    #[cfg(target_os = "ios")]
+    {
+        let (b, x, y) = crate::ios::pads();
+        buttons |= b;
+        if dir == Vec2::ZERO {
+            dir = Vec2::new(x, y);
         }
     }
     let axis = |v: f32| (v.clamp(-1.0, 1.0) * 32767.0) as i16;

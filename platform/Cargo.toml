@@ -23,7 +23,6 @@ bevy = { version = "0.20.1", optional = true, default-features = false, features
   "async_executor",
   "multi_threaded",
   "bevy_asset",
-  "bevy_log",
   "bevy_winit",
   "bevy_window",
   "bevy_render",
@@ -62,6 +61,15 @@ pollster = { version = "0.4", optional = true }
 # Linux: PulseAudio (and PipeWire's server for its clients) loaded at run time (`pulse`).
 [target.'cfg(all(target_os = "linux", not(target_os = "android")))'.dependencies]
 libloading = { version = "0.8", optional = true }
+
+# Bevy's log (tracing to the console), but on iOS, where it goes to the system log through
+# tracing-oslog, which builds a C wrapper (Rust only, docs/PLAN.md).
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+bevy = { version = "0.20.1", optional = true, default-features = false, features = ["bevy_log"] }
+
+# iOS: the gamepads through Apple's GameController framework (`ios`; gilrs has no iOS backend).
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-game-controller = "0.3.2"
 
 # Android (tools/build-android): Bevy in a NativeActivity (no Java), the app's assets through the
 # NDK.

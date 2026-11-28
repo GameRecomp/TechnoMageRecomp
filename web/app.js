@@ -39,6 +39,13 @@ function systems() {
       after: `Unzip it and open ${app}.app. It is not signed: the first time, right-click it and choose Open, `
         + 'or allow it under System Settings → Privacy & Security.',
     },
+    ios: {
+      label: 'iOS',
+      file: `${app}.ipa`,
+      type: { description: 'iOS app', accept: { 'application/octet-stream': ['.ipa'] } },
+      after: `${app}.ipa is not signed: install it with a sideloading tool such as AltStore or Sideloadly, `
+        + 'which signs it with your Apple ID. A finger is the mouse: tap to click, a second finger is the right button.',
+    },
     web: {
       label: 'Browser',
       web: true,
@@ -80,7 +87,8 @@ function guessSystem() {
   const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent;
   if (/android/i.test(p) || /android/i.test(navigator.userAgent)) return 'android';
   if (/win/i.test(p)) return 'windows';
-  if (/mac|iphone|ipad/i.test(p)) return 'macos';
+  if (/iphone|ipad/i.test(p) || /iphone|ipad/i.test(navigator.userAgent)) return 'ios';
+  if (/mac/i.test(p)) return 'macos';
   return 'linux';
 }
 
@@ -665,7 +673,7 @@ fetch('platforms.json', { cache: 'no-cache' })
   .then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({}))
   .then((on) => {
-    for (const system of ['windows', 'linux', 'macos', 'android', 'web']) {
+    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'web']) {
       if (on[system] === false) offAlways.set(system, 'disabled on this site for now');
     }
     // ARM64 builds of Windows and Linux (windows-arm64, linux-arm64).

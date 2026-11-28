@@ -34,8 +34,31 @@ jobs:
         with:
           name: template-android
           path: build/templates
+  ios:
+    # The iOS shell's template (a program with the section the converter writes the game's code
+    # into), for every converter (`recomp convert --system ios`).
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ios
+          save-if: false
+      - run: cargo build --profile dist -p technomage --target aarch64-apple-ios
+      - run: cargo build --profile dist -p rc-cli
+      - run: |
+          mkdir -p build/templates
+          target/dist/recomp template --game technomage --system ios \
+            --shell target/aarch64-apple-ios/dist/technomage -o build/templates/TechnoMage-ios.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-ios
+          path: build/templates
   converter:
-    needs: android
+    needs: [android, ios]
     strategy:
       fail-fast: false
       matrix:
@@ -89,6 +112,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: template-android
+          path: dist/templates
+      - uses: actions/download-artifact@v4
+        with:
+          name: template-ios
           path: dist/templates
       - name: Shell template
         shell: bash

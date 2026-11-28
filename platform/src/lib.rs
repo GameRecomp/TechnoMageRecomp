@@ -19,6 +19,8 @@ pub mod android;
 pub mod bevy_app;
 #[cfg(feature = "gpu")]
 pub mod gpu;
+#[cfg(all(feature = "bevy", target_os = "ios"))]
+pub mod ios;
 pub mod overlay;
 #[cfg(all(feature = "bevy", target_os = "linux", not(target_os = "android")))]
 mod pulse;

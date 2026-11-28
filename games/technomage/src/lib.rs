@@ -105,6 +105,39 @@ fn data_dir() -> Option<PathBuf> {
         .map(|d| d.join("data"))
 }
 
+/// iOS runs only code the program was signed with: the converter writes the game's code into
+/// this section of the program (`rc_runtime::native::section_blob` has its layout), and a
+/// sideloading tool signs the program with it. Zeros in the shell: 32 MiB, page aligned
+/// (TechnoMage's code for ARM64 is about 9 MB).
+#[cfg(target_os = "ios")]
+#[repr(C, align(16384))]
+struct CodeSection([u8; 32 << 20]);
+
+#[cfg(target_os = "ios")]
+#[used]
+#[link_section = "__TEXT,__rcode,regular,pure_instructions"]
+static CODE_SECTION: CodeSection = CodeSection([0; 32 << 20]);
+
+/// The game's code the converter put into the program (iOS), if any.
+fn code_in_program(exe: &str) -> Option<&'static [u8]> {
+    #[cfg(target_os = "ios")]
+    {
+        // Read through a volatile pointer: the compiler sees zeros in the static, the program
+        // file holds what the converter wrote.
+        let section: &'static [u8] = {
+            let p = std::ptr::addr_of!(CODE_SECTION.0);
+            // SAFETY: the static lives for the program; reading it is all that happens.
+            unsafe { &*std::ptr::read_volatile(&p) }
+        };
+        rc_runtime::native::section_blob(section, exe)
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = exe;
+        None
+    }
+}
+
 /// Where the lifted code comes from: compiled in (Rust) or a converter package's native blob.
 enum Code {
     Rust(&'static rc_runtime::lifted::GeneratedBinary),
@@ -127,6 +160,18 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     let sha = sha256_hex(&exe);
     let code = match lifted().iter().find(|b| b.sha256 == sha) {
         Some(b) => Code::Rust(b),
+        None if code_in_program("technomage.exe").is_some() => {
+            // An iOS package: the code in the program itself.
+            let blob = code_in_program("technomage.exe").expect("checked");
+            let l = rc_runtime::native::load_in_place(blob)
+                .map_err(|e| format!("the program's code: {e}"))?;
+            eprintln!(
+                "technomage: native code in the program, {} functions (modules {})",
+                l.functions,
+                l.modules.join(", ")
+            );
+            Code::Native
+        }
         None => {
             // A package: data/code-<target>-technomage.exe.bin beside the program.
             let target =
@@ -250,6 +295,13 @@ fn user_dir() -> Option<PathBuf> {
     let app = rc_platform::android::internal_dir();
     #[cfg(not(all(target_os = "android", feature = "window")))]
     let app: Option<PathBuf> = None;
+    // iOS: the app's Documents (its container's only place to keep files that the Files app
+    // shows).
+    let app = app.or_else(|| {
+        cfg!(target_os = "ios")
+            .then(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Documents")))
+            .flatten()
+    });
     let base = std::env::var_os("RC_USER_DIR")
         .map(PathBuf::from)
         .or(app)

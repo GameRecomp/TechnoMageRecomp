@@ -135,8 +135,11 @@ files are mostly compressed already, and a browser needs no compressor): `AppRun
 tables are laid out from the file list first, so the files stream straight in. It needs FUSE to start;
 without it `--appimage-extract-and-run`. A template made without `--runtime` gives a zip as before.
 
-The systems are `windows`, `linux` (x86-64), `windows-arm64`, `linux-arm64`, `macos` and `android` (macOS: an
-app bundle, `TechnoMage.app`, its shell universal and signed ad hoc on the macOS runner). A template is
+The systems are `windows`, `linux` (x86-64), `windows-arm64`, `linux-arm64`, `macos`, `android` and `ios` (macOS: an
+app bundle, `TechnoMage.app`, its shell universal and signed ad hoc on the macOS runner; iOS: an unsigned IPA, the
+game's code written into the shell program's section `__TEXT,__rcode` (`rc_convert::macho`), for a sideloading
+tool such as AltStore or Sideloadly to sign and install; the iOS shell is built with
+`cargo build --profile dist -p technomage --target aarch64-apple-ios` on a Mac with Xcode). A template is
 the shell built on that machine (CI builds the ARM64 ones on GitHub's `ubuntu-22.04-arm` and `windows-11-arm`
 runners); the converter itself compiles the code for any of them on any machine (Cranelift's targets
 `x86_64-sysv`, `x86_64-windows`, `arm64-linux`, `arm64-windows`, `arm64-apple`).
