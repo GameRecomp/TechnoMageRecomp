@@ -163,6 +163,8 @@ const KEY_FPS120: &str = "RC_FPS120";
 const KEY_VSYNC: &str = "RC_VSYNC";
 const KEY_DEV_MENU: &str = "RC_DEV_MENU";
 const KEY_FULL_EQUIPMENT: &str = "RC_FULL_EQUIP";
+const KEY_CHEAT: &str = "RC_CHEAT";
+const KEY_ENTER_LEVEL: &str = "RC_ENTER_LEVEL";
 const KEY_APPLY: &str = "RC_APPLY";
 const KEY_REFINE: &str = "RC_REFINE";
 const KEY_SMOOTH_TEXTURES: &str = "RC_SMOOTH_TEX";
@@ -311,6 +313,28 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Equipaggiamento completo",
             "Equipo completo",
             "Volledige uitrusting",
+        ],
+    ),
+    (
+        KEY_CHEAT,
+        [
+            "Spieler ist",
+            "Player is",
+            "Le joueur est",
+            "Il giocatore è",
+            "El jugador es",
+            "Speler is",
+        ],
+    ),
+    (
+        KEY_ENTER_LEVEL,
+        [
+            "Starte in Level",
+            "Start in level",
+            "Commencer au niveau",
+            "Inizia nel livello",
+            "Empezar en el nivel",
+            "Start in level",
         ],
     ),
     (
@@ -776,9 +800,9 @@ fn show_page(c: &mut Cpu, page: Page) {
             m.st16(k + 6, (top + line_step(m, page) * row) as u16);
             m.st16(k + 8, (-60i16) as u16);
             m.st16(k + 0xc, 2);
-            m.st16(k + 0xe, u16::from(sw.levels - 1));
+            m.st16(k + 0xe, 1);
             m.st16(k + 0x10, u16::from((sw.get)()));
-            m.st16(k + 0x12, 1);
+            m.st16(k + 0x12, u16::from(sw.levels - 1));
             m.st16(k + 0x20, 0xffff);
         }
         selected = switch_entry(page, 0);
@@ -854,8 +878,13 @@ struct Switch {
     levels: u8,
     /// Its values' texts (none: off, on, extended).
     values: &'static [&'static str],
-    /// An action instead of a setting: done when chosen (no value, not kept).
-    act: Option<fn(&mut Cpu)>,
+    /// Done when chosen (Enter, a click) with its value, instead of turning it (the panel's
+    /// left and right keys still do): an action, or a choice to act on.
+    act: Option<fn(&mut Cpu, u8)>,
+    /// Done when its value changes, instead of keeping it in the settings.
+    changed: Option<fn(&mut Cpu, u8)>,
+    /// Its value's text, if not one of `values` (the text's address).
+    text: Option<fn(Mem, u8) -> u32>,
 }
 
 /// The graphics page's switches, the options panel's entries (the table has room for five
@@ -869,6 +898,8 @@ const GRAPHICS: [Switch; 5] = [
         levels: 2,
         values: &[],
         act: None,
+        changed: None,
+        text: None,
     },
     Switch {
         key: KEY_WIDESCREEN,
@@ -878,6 +909,8 @@ const GRAPHICS: [Switch; 5] = [
         levels: 2,
         values: &[],
         act: None,
+        changed: None,
+        text: None,
     },
     Switch {
         key: KEY_ANTIALIAS,
@@ -887,6 +920,8 @@ const GRAPHICS: [Switch; 5] = [
         levels: 2,
         values: &[],
         act: None,
+        changed: None,
+        text: None,
     },
     Switch {
         key: KEY_SHOW_FPS,
@@ -897,6 +932,8 @@ const GRAPHICS: [Switch; 5] = [
         levels: 3,
         values: &[],
         act: None,
+        changed: None,
+        text: None,
     },
     Switch {
         key: KEY_FRAME_LIMIT,
@@ -913,6 +950,8 @@ const GRAPHICS: [Switch; 5] = [
             KEY_VSYNC,
         ],
         act: None,
+        changed: None,
+        text: None,
     },
 ];
 
@@ -926,6 +965,8 @@ const REFINE: [Switch; 2] = [
         levels: 2,
         values: &[],
         act: None,
+        changed: None,
+        text: None,
     },
     Switch {
         key: KEY_SMOOTH_FONTS,
@@ -935,6 +976,8 @@ const REFINE: [Switch; 2] = [
         levels: 2,
         values: &[],
         act: None,
+        changed: None,
+        text: None,
     },
 ];
 
@@ -954,24 +997,94 @@ const INFO: [Switch; 1] = [Switch {
     levels: 2,
     values: &[],
     act: None,
+    changed: None,
+    text: None,
 }];
 
-/// Whether the pause menu shows the game's developer entries: whether the player is mortal, and
-/// a start in any of 37 levels of all worlds. The game puts them in when the flag `DEV_FLAG` is
-/// set (its pause menu's setup reads it nowhere else).
+/// Whether the pause menu has our developer menu.
 static DEV_MENU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-const DEV_FLAG: u32 = 0x0059_cc24;
 
-/// The developer page's actions.
-const DEV: [Switch; 1] = [Switch {
-    key: KEY_FULL_EQUIPMENT,
-    name: "",
-    get: || 0,
-    set: |_| {},
-    levels: 1,
-    values: &[KEY_APPLY],
-    act: Some(full_equipment),
-}];
+/// The game's developer entries in its pause menu (after its end, shown with its developer flag
+/// `0x59cc24`, which we leave off): the cheat mode and the level to start in, by their index
+/// for its callbacks.
+const PAUSE_CHEAT: u32 = 6;
+const PAUSE_LEVEL: u32 = 7;
+/// The cheat mode (0 mortal, 1 invincible, 2 god), as the game has it.
+const CHEAT_MODE: u32 = 0x0059_cb00;
+static CHEAT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// The levels to start in: (name, world | stage << 8) each, the names the game's own (English).
+const LEVEL_NAMES: u32 = 0x0056_3c90;
+const LEVELS: u8 = 37;
+static LEVEL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Start in level `v` as the game's developer entry does: its value, then its callback (the
+/// panel's entries back first: the level sets the panel up again).
+fn start_level(c: &mut Cpu, v: u8) {
+    let m = c.mem();
+    m.st32(PAUSE_TABLE + MENU_ENTRY * PAUSE_LEVEL + 8, u32::from(v));
+    restore_options(m);
+    // The panel closed again (as `pause_chosen` opened it): the game's entry is chosen from the
+    // menu, which closes before.
+    m.st32(PAUSE_STATE, m.ld32(PAUSE_STATE) & !2);
+    m.st32(MENU_FLAGS, m.ld32(MENU_FLAGS) & !2);
+    call_unhooked(c, PAUSE_CHOSEN, &[PAUSE_LEVEL]);
+}
+
+/// Call the game's function at `addr` past a hook of ours (cdecl, `args` pushed).
+fn call_unhooked(c: &mut Cpu, addr: u32, args: &[u32]) -> u32 {
+    let saved = c.r;
+    for &a in args.iter().rev() {
+        c.push32(a);
+    }
+    c.push32(rc_runtime::dispatch::CALLBACK_RETURN);
+    call_original(c, addr);
+    let eax = c.r[EAX];
+    c.r = saved;
+    c.r[EAX] = eax;
+    eax
+}
+
+/// The developer page: full equipment, the game's own cheat mode (mortal, invincible, god) and
+/// its start in any of 37 levels, which its pause menu shows with its developer flag.
+const DEV: [Switch; 3] = [
+    Switch {
+        key: KEY_FULL_EQUIPMENT,
+        name: "",
+        get: || 0,
+        set: |_| {},
+        // Two values of one text: the panel's own keys move past an entry without a range.
+        levels: 2,
+        values: &[KEY_APPLY, KEY_APPLY],
+        act: Some(full_equipment),
+        changed: None,
+        text: None,
+    },
+    Switch {
+        key: KEY_CHEAT,
+        name: "",
+        get: || CHEAT.load(std::sync::atomic::Ordering::Relaxed),
+        set: |v| CHEAT.store(v, std::sync::atomic::Ordering::Relaxed),
+        levels: 3,
+        values: &["OPT_CHEAT_NONE", "OPT_CHEAT_INV", "OPT_CHEAT_GOD"],
+        act: None,
+        changed: Some(|c, v| {
+            // The game's own: its value text callback sets the mode as the menu turns it.
+            call_unhooked(c, PAUSE_VALUE, &[PAUSE_CHEAT, u32::from(v)]);
+        }),
+        text: None,
+    },
+    Switch {
+        key: KEY_ENTER_LEVEL,
+        name: "",
+        get: || LEVEL.load(std::sync::atomic::Ordering::Relaxed),
+        set: |v| LEVEL.store(v, std::sync::atomic::Ordering::Relaxed),
+        levels: LEVELS,
+        values: &[],
+        act: Some(start_level),
+        changed: Some(|_, _| {}),
+        text: Some(|m, v| m.ld32(LEVEL_NAMES + 8 * u32::from(v))),
+    },
+];
 const _: () = assert!((1 + DEV.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
 
 /// The game's item table: 12 bytes an entry (its name, …, the count at +8), in the order of a
@@ -983,7 +1096,7 @@ const ADD_ITEM: u32 = 0x0040_130c;
 
 /// Every weapon, spell, defence item and tool, the ammunition, potions, torches and chalk full,
 /// a compass and gold; no keys, crystals or quest items (they steer the story).
-fn full_equipment(c: &mut Cpu) {
+fn full_equipment(c: &mut Cpu, _: u8) {
     let m = c.mem();
     // (first index, last index, count): weapons, spells, defence, tools; ammunition, potions
     // and antidotes; unlit torches; the compass; chalk.
@@ -1151,7 +1264,8 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
     {
         CHECKBOX_QUIET.store(frame + 8, Ordering::Relaxed);
         if let Some(act) = sw.act {
-            act(c);
+            let v = (m.ld16(k + 0x10) as u8).min(sw.levels - 1);
+            act(c, v);
         } else {
             let next = (m.ld16(k + 0x10) + 1) % u16::from(sw.levels);
             m.st16(k + 0x10, next);
@@ -1160,7 +1274,10 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
     let value = (m.ld16(k + 0x10) as u8).min(sw.levels - 1);
     if value != (sw.get)() {
         (sw.set)(value);
-        save_settings();
+        match sw.changed {
+            Some(f) => f(c, value),
+            None => save_settings(),
+        }
     }
     let b = blocks(m);
     let label = our_text(m, sw.key.as_bytes()).unwrap_or(0);
@@ -1175,7 +1292,10 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
             (None, _) => KEY_EXTENDED.as_bytes(),
         },
     );
-    let value = call_guest(c, TEXT, &[key]);
+    let value = match sw.text {
+        Some(t) => t(m, value),
+        None => call_guest(c, TEXT, &[key]),
+    };
     draw_line(c, label, value, place);
 }
 
@@ -1481,9 +1601,9 @@ fn asks_640_2(c: &mut Cpu) {
 /// The input read with the hero's place on the screen in the game's pixels, as the pointer is.
 fn read_input(c: &mut Cpu) {
     let m = c.mem();
-    m.st32(
-        DEV_FLAG,
-        u32::from(DEV_MENU.load(std::sync::atomic::Ordering::Relaxed)),
+    CHEAT.store(
+        (m.ld32(CHEAT_MODE) as u8).min(2),
+        std::sync::atomic::Ordering::Relaxed,
     );
     let ox = rc_hle::ddraw::margin() as i16;
     let hero = m.ld32(HERO);

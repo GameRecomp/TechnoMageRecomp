@@ -140,15 +140,19 @@ format needs a host service **(open)**.
   in by writing the end entry's key. The game reads some of the table's values by absolute address (the
   animation's choice), so entries cannot be moved in place. The developer flag is the dword at `0x59cc24`, read
   only by the pause menu's setup: set, the end entry's key becomes the debug line's (`0x59de40`) and the entries
-  follow (the player's mortality, and a start in one of 37 levels of all worlds, each at its start). Our
-  "developer menu" switch sets it.
+  follow (entry 6: the cheat mode, `OPT_CHEAT_NONE`/`INV`/`GOD`, mortal, invincible, god, kept at `0x59cb00`
+  and set by the value callback `0x450a60` (index, value); entry 7: a start in one of 37 levels of all worlds,
+  each at its start, their names and world/stage at `0x563c90`, 8 bytes each, started by the chosen callback
+  `0x450b80` with the entry's value). We leave the flag off and show both on our developer page, calling those
+  callbacks.
 - **Items at run time**: the item table `0x558f30` has 12 bytes an entry, its name first and the count at +8, in
   the order of a saved game's counts; the rucksack grid is at `0x97f7a0` (27 × i16). Loading adds each item
   through `0x40130c` (cdecl: the entry, the count; it puts the item into its ring or the rucksack and shows the
   hints) and then sets the count; the developer page's "full equipment" does the same.
 - **The options panel** is not a menu of that engine but its own panel with 36-byte entries at `0x564c80` (sound,
   music and speech volume, gamma): position, label offset, a type (1: label, number and slider; other types draw
-  nothing), selectable, value and maximum, a callback on change, the label text and a 4-byte number buffer. It is
+  nothing), flags (+0xe; bit 0: the up and down keys stop at it), value (+0x10) and maximum (+0x12, which the left
+  and right keys keep to), a callback on change, the label text and a 4-byte number buffer. It is
   set up once per level (behind the thunk at `0x4025f9`) and drawn in every frame of the pause (`0x4011b8`),
   sliding in while bit 1 of the pause state is set; entries are drawn by `0x460a30`. Its title is the text of
   `OPT_OPTIONS` (pointer at `0x59fb80`). Escape in the panel resumes the game.

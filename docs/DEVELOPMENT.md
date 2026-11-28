@@ -83,8 +83,8 @@ user directory; `rc_platform::render`, the HLE's shadows of the screen's surface
 screen's surfaces in `ddraw.rs` with the patches' world on the wider screen, multisampling in the GPU renderer,
 `rc_platform::fps`) and "Show information" (the render resolution, this program's version, build time and commit, the
 platform, the game's version and language, and the switch "developer menu": with it the pause menu gets an entry
-"developer menu" of ours, its page an action "full equipment", and the game's own developer entries at its end,
-"player is mortal" and "start in level" with 37 levels of all worlds). Their texts are in a table in the game's six languages. The build time
+"developer menu" of ours, its page "full equipment" and the game's own developer entries, the cheat mode (mortal,
+invincible, god) and "start in level" with 37 levels of all worlds). Their texts are in a table in the game's six languages. The build time
 and commit come from `games/technomage/build_info.rs`, which both build scripts include (`SOURCE_DATE_EPOCH` fixes
 the time; `-dirty` marks uncommitted changes). With a window the mouse pointer is a hardware cursor (RESEARCH.md,
 "The mouse pointer", "The ordering table"; `rc_platform::cursor`): `RC_TRACE=cursor` counts its images (and how far the
