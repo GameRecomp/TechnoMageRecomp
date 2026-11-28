@@ -83,10 +83,22 @@ static STATE: Mutex<State> = Mutex::new(State {
     out: None,
 });
 
-/// Whether the profiler runs.
-pub fn on() -> bool {
+/// Whether the profile is written (`RC_TRACE=profile`).
+fn traced() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| rc_runtime::host::env("RC_TRACE").is_some_and(|v| v.contains("profile")))
+}
+
+/// Whether the profiler runs: written, or shown with the frame rate (its details). Switched
+/// only between frames (`frame_end`), so that no section is begun and not ended.
+pub fn on() -> bool {
+    ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn wanted() -> bool {
+    traced() || rc_platform::render::show_fps() >= 2
 }
 
 /// Run `f` as section `s`.
@@ -128,7 +140,21 @@ pub fn end() {
 
 /// A frame shown (frame `n`): its line written, the next one begins.
 pub fn frame_end(n: u64) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let want = wanted();
     if !on() {
+        if want {
+            let mut st = STATE.lock().expect("profile");
+            st.own = [0; NAMES.len()];
+            st.calls = [0; NAMES.len()];
+            st.open.clear();
+            st.frame_start = Some(Stamp::now());
+            ACTIVE.store(true, Relaxed);
+        }
+        return;
+    }
+    if !want {
+        ACTIVE.store(false, Relaxed);
         return;
     }
     use std::io::Write;
@@ -136,6 +162,13 @@ pub fn frame_end(n: u64) {
     let now = Stamp::now();
     if let Some(start) = st.frame_start {
         let total = start.elapsed_ns();
+        details(&st.own, total);
+        if !traced() {
+            st.own = [0; NAMES.len()];
+            st.calls = [0; NAMES.len()];
+            st.frame_start = Some(now);
+            return;
+        }
         if st.out.is_none() {
             let path = rc_runtime::host::env("RC_PROFILE").unwrap_or_else(|| "profile.csv".into());
             let mut f = std::fs::File::create(&path).ok();
@@ -182,4 +215,56 @@ pub fn shift(from: Section, to: Section, ns: u64) {
     st.own[from as usize] -= ns;
     st.own[to as usize] += ns;
     st.calls[to as usize] += 1;
+}
+
+/// With the frame rate's details shown: where the frames' time went, averaged over half a
+/// second (as the frame rate is), in lines for `rc_platform::fps`: the frame, the game's own
+/// code, Direct3D on the CPU (recorded, prepared, encoded), the GPU waited for, the frame shown,
+/// and the game's sleeps and other threads' turns.
+fn details(own: &[u64; NAMES.len()], total: u64) {
+    use Section as S;
+    static SUM: Mutex<([u64; 6], u32, Option<Stamp>)> = Mutex::new(([0; 6], 0, None));
+    if rc_platform::render::show_fps() < 2 {
+        return;
+    }
+    let t = |s: S| own[s as usize];
+    let measured: u64 = own.iter().sum();
+    let parts = [
+        total,
+        total.saturating_sub(measured),
+        t(S::OtWalk)
+            + t(S::Record)
+            + t(S::FlushRead)
+            + t(S::FlushRender)
+            + t(S::FlushWrite)
+            + t(S::GpuPrepare)
+            + t(S::GpuUnpack),
+        t(S::GpuWait),
+        t(S::Picture)
+            + t(S::ToRgba)
+            + t(S::Overlay)
+            + t(S::Submit)
+            + t(S::FrontCopy)
+            + t(S::ClearMargins),
+        t(S::Sleep) + t(S::Yield),
+    ];
+    let mut sum = SUM.lock().expect("details");
+    for (a, p) in sum.0.iter_mut().zip(parts) {
+        *a += p;
+    }
+    sum.1 += 1;
+    let since = *sum.2.get_or_insert_with(Stamp::now);
+    if since.elapsed_ns() < 500_000_000 {
+        return;
+    }
+    let n = u64::from(sum.1.max(1));
+    let ms = |v: u64| v as f64 / n as f64 / 1e6;
+    let names = ["FRAME", "GAME", "DRAW", "GPU", "SHOW", "WAIT"];
+    let lines = names
+        .iter()
+        .zip(sum.0)
+        .map(|(name, v)| format!("{name} {:.1}", ms(v)))
+        .collect();
+    rc_platform::fps::set_details(lines);
+    *sum = ([0; 6], 0, Some(Stamp::now()));
 }

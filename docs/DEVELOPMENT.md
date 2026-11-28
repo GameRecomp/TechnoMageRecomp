@@ -73,7 +73,9 @@ RC_HEADLESS=1 RC_INPUT="20:esc 60:esc 100:esc 140:esc 180:esc 220:esc 300:enter 
 (`rc_manifest::stale_lifts`), and the CMake build lifts again by itself. What the hooks touch is in RESEARCH.md ("The pause
 menu, the options panel and the texts"). So far two entries in the pause menu (its box grows by their lines), each
 opening the options panel with lines of its own: "Configure graphics" (the render resolution and the switches
-"native resolution", "widescreen", "antialiasing" and "show frame rate", kept in `TechnoMageRecomp.cfg` in the
+"native resolution", "widescreen", "antialiasing" and "show frame rate" (off, on, extended: with where a frame's
+time goes, in ms averaged over half a second: the frame, the game's code, Direct3D on the CPU, the GPU waited for,
+showing the frame, the game's sleeps; `hle::profile`), kept in `TechnoMageRecomp.cfg` in the
 user directory; `rc_platform::render`, the HLE's shadows of the screen's surfaces in `d3d.rs`, the margins of the
 screen's surfaces in `ddraw.rs` with the patches' world on the wider screen, multisampling in the GPU renderer,
 `rc_platform::fps`) and "Show information" (this program's version, build time and commit, the

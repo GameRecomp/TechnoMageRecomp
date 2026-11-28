@@ -480,6 +480,13 @@ mod batch {
         }) else {
             return false;
         };
+        // Its wait for the frame before on the GPU is the GPU's time.
+        #[cfg(not(target_family = "wasm"))]
+        crate::profile::shift(
+            S::Picture,
+            S::GpuWait,
+            rc_platform::gpu::LAST_PRESENT_WAIT.load(std::sync::atomic::Ordering::Relaxed),
+        );
         r.clear_margins(&state.guest);
         state.fresh = false;
         if rc_runtime::host::env("RC_GPU_SYNC").is_some() {

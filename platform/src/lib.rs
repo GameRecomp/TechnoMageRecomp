@@ -375,7 +375,7 @@ pub mod render {
     }
 
     static ANTIALIAS: AtomicBool = AtomicBool::new(false);
-    static SHOW_FPS: AtomicBool = AtomicBool::new(false);
+    static SHOW_FPS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
     static SMOOTH_TEXTURES: AtomicBool = AtomicBool::new(false);
 
     /// Textures enlarged and smoothed before the GPU draws them (an edge-directed scaler).
@@ -407,12 +407,13 @@ pub mod render {
         ANTIALIAS.load(Ordering::Relaxed)
     }
 
-    /// The frame rate shown in a corner of the picture.
-    pub fn set_show_fps(on: bool) {
-        SHOW_FPS.store(on, Ordering::Relaxed);
+    /// The frame rate shown in a corner of the picture: 0 not, 1 the frame rate, 2 with where a
+    /// frame's time goes below it (`fps::set_details`).
+    pub fn set_show_fps(mode: u8) {
+        SHOW_FPS.store(mode.min(2), Ordering::Relaxed);
     }
 
-    pub fn show_fps() -> bool {
+    pub fn show_fps() -> u8 {
         SHOW_FPS.load(Ordering::Relaxed)
     }
 
@@ -487,6 +488,23 @@ pub mod fps {
         f32::from_bits(FPS.load(Ordering::Relaxed))
     }
 
+    /// Where a frame's time goes, as lines under the frame rate with `render::show_fps` 2 (the
+    /// HLE measures it).
+    static DETAILS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+    pub fn set_details(lines: Vec<String>) {
+        *DETAILS.lock().expect("fps details") = lines;
+    }
+
+    /// The lines shown: the frame rate, and with mode 2 the details.
+    fn lines() -> Vec<String> {
+        let mut out = vec![format!("{:.0} FPS", get())];
+        if crate::render::show_fps() >= 2 {
+            out.extend(DETAILS.lock().expect("fps details").iter().cloned());
+        }
+        out
+    }
+
     /// 3 × 5 glyphs, a row per byte, the high of three bits left.
     fn glyph(ch: u8) -> [u8; 5] {
         match ch {
@@ -500,9 +518,24 @@ pub mod fps {
             b'7' => [7, 1, 2, 2, 2],
             b'8' => [7, 5, 7, 5, 7],
             b'9' => [7, 5, 7, 1, 7],
+            b'.' => [0, 0, 0, 0, 2],
+            b'A' => [2, 5, 7, 5, 5],
+            b'C' => [7, 4, 4, 4, 7],
+            b'D' => [6, 5, 5, 5, 6],
+            b'E' => [7, 4, 6, 4, 7],
             b'F' => [7, 4, 6, 4, 4],
+            b'G' => [7, 4, 5, 5, 7],
+            b'H' => [5, 5, 7, 5, 5],
+            b'I' => [7, 2, 2, 2, 7],
+            b'M' => [5, 7, 7, 5, 5],
+            b'N' => [6, 5, 5, 5, 5],
+            b'O' => [7, 5, 5, 5, 7],
             b'P' => [7, 5, 7, 4, 4],
+            b'R' => [6, 5, 6, 5, 5],
             b'S' => [7, 4, 7, 1, 7],
+            b'T' => [7, 2, 2, 2, 2],
+            b'U' => [5, 5, 5, 5, 7],
+            b'W' => [5, 5, 7, 7, 5],
             _ => [0; 5],
         }
     }
@@ -510,18 +543,24 @@ pub mod fps {
     /// The text into the top right corner of a `width` × `height` RGBA8 picture: white on a
     /// dark box, a glyph pixel as large as the picture is tall in multiples of 240.
     pub fn draw_text(rgba: &mut [u8], width: u32, height: u32, text: &str) {
-        draw_text_px(rgba, width, height, text, (height / 240).max(1) as usize);
+        draw_lines(
+            rgba,
+            width,
+            height,
+            &[text.to_string()],
+            (height / 240).max(1) as usize,
+        );
     }
 
-    /// [`draw_text`] with glyph pixels `px` large.
-    fn draw_text_px(rgba: &mut [u8], width: u32, height: u32, text: &str, px: usize) {
+    /// Lines into the top right corner, one under another, glyph pixels `px` large.
+    fn draw_lines(rgba: &mut [u8], width: u32, height: u32, lines: &[String], px: usize) {
         let (w, h) = (width as usize, height as usize);
-        if rgba.len() < 4 * w * h {
+        if rgba.len() < 4 * w * h || lines.is_empty() {
             return;
         }
-        let n = text.len();
+        let n = lines.iter().map(String::len).max().unwrap_or(0);
         let box_w = (4 * n + 1) * px;
-        let box_h = 7 * px;
+        let box_h = (6 * lines.len() + 1) * px;
         let (x0, y0) = (w.saturating_sub(box_w + 2 * px), 2 * px);
         let mut put = |x: usize, y: usize, c: [u8; 3], keep: u32| {
             if x < w && y < h {
@@ -537,18 +576,22 @@ pub mod fps {
                 put(x0 + x, y0 + y, [0, 0, 0], 80);
             }
         }
-        for (k, ch) in text.bytes().enumerate() {
-            let g = glyph(ch);
-            for (row, bits) in g.iter().enumerate() {
-                for col in 0..3 {
-                    if bits >> (2 - col) & 1 == 0 {
-                        continue;
-                    }
-                    for dy in 0..px {
-                        for dx in 0..px {
-                            let x = x0 + (1 + 4 * k + col) * px + dx;
-                            let y = y0 + (1 + row) * px + dy;
-                            put(x, y, [255, 255, 255], 0);
+        for (l, text) in lines.iter().enumerate() {
+            // Right-aligned, as the frame rate alone always was.
+            let pad = n - text.len();
+            for (k, ch) in text.bytes().enumerate() {
+                let g = glyph(ch);
+                for (row, bits) in g.iter().enumerate() {
+                    for col in 0..3 {
+                        if bits >> (2 - col) & 1 == 0 {
+                            continue;
+                        }
+                        for dy in 0..px {
+                            for dx in 0..px {
+                                let x = x0 + (1 + 4 * (pad + k) + col) * px + dx;
+                                let y = y0 + (1 + 6 * l + row) * px + dy;
+                                put(x, y, [255, 255, 255], 0);
+                            }
                         }
                     }
                 }
@@ -558,24 +601,31 @@ pub mod fps {
 
     /// The frame rate into a frame, if it is to be shown.
     pub(crate) fn overlay(rgba: &mut [u8], width: u32, height: u32) {
-        if crate::render::show_fps() {
-            draw_text(rgba, width, height, &format!("{:.0} FPS", get()));
+        if crate::render::show_fps() > 0 {
+            draw_lines(
+                rgba,
+                width,
+                height,
+                &lines(),
+                (height / 240).max(1) as usize,
+            );
         }
     }
 
     /// The frame rate as a picture over a `width` × `height` frame (the GPU's), if shown.
     pub fn overlay_image(width: u32, height: u32) -> Option<crate::overlay::OverlayImage> {
-        if !crate::render::show_fps() {
+        if crate::render::show_fps() == 0 {
             return None;
         }
-        let text = format!("{:.0} FPS", get());
+        let lines = lines();
         let px = (height / 240).max(1) as usize;
-        let (bw, bh) = ((4 * text.len() + 3) * px, 9 * px);
+        let n = lines.iter().map(String::len).max().unwrap_or(0);
+        let (bw, bh) = ((4 * n + 3) * px, (6 * lines.len() + 3) * px);
         let x = width as i32 - bw as i32;
         let key = {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
-            ("fps", &text, px).hash(&mut h);
+            ("fps", &lines, px).hash(&mut h);
             h.finish()
         };
         Some(crate::overlay::OverlayImage::make(
@@ -583,7 +633,7 @@ pub mod fps {
             (x, 0),
             (bw as u32, bh as u32),
             None,
-            |rgba, w, h| draw_text_px(rgba, w, h, &text, px),
+            |rgba, w, h| draw_lines(rgba, w, h, &lines, px),
         ))
     }
 }

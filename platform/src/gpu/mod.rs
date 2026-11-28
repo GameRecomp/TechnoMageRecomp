@@ -23,6 +23,10 @@ use std::sync::Arc;
 /// (drawing and the copy back), the rows unpacked, the edges filled (for profiling).
 pub static LAST_RENDER: std::sync::Mutex<[u64; 4]> = std::sync::Mutex::new([0; 4]);
 
+/// How long the last frame shown waited for the one before it on the GPU (ns; for profiling:
+/// the GPU's share of a frame).
+pub static LAST_PRESENT_WAIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 mod guest;
 pub use guest::Guest;
 #[cfg(not(target_family = "wasm"))]

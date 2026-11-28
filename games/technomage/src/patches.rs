@@ -151,6 +151,8 @@ const KEY_NATIVE: &str = "RC_NATIVE";
 const KEY_WIDESCREEN: &str = "RC_WIDESCREEN";
 const KEY_ANTIALIAS: &str = "RC_ANTIALIAS";
 const KEY_SHOW_FPS: &str = "RC_SHOW_FPS";
+/// A switch's third value: the frame rate with where a frame's time goes.
+const KEY_EXTENDED: &str = "RC_EXTENDED";
 const KEY_REFINE: &str = "RC_REFINE";
 const KEY_SMOOTH_TEXTURES: &str = "RC_SMOOTH_TEX";
 const KEY_SMOOTH_FONTS: &str = "RC_SMOOTH_FONT";
@@ -238,6 +240,17 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Mostra fotogrammi al secondo",
             "Mostrar fotogramas por segundo",
             "Framerate tonen",
+        ],
+    ),
+    (
+        KEY_EXTENDED,
+        [
+            "Erweitert",
+            "Extended",
+            "Détaillé",
+            "Esteso",
+            "Ampliado",
+            "Uitgebreid",
         ],
     ),
     (
@@ -674,7 +687,7 @@ fn show_page(c: &mut Cpu, page: Page) {
             m.st16(k + 6, (top + ROW_STEP * (i as i32 + first as i32)) as u16);
             m.st16(k + 8, (-60i16) as u16);
             m.st16(k + 0xc, 2);
-            m.st16(k + 0xe, 1);
+            m.st16(k + 0xe, u16::from(sw.levels - 1));
             m.st16(k + 0x10, u16::from((sw.get)()));
             m.st16(k + 0x12, 1);
             m.st16(k + 0x20, 0xffff);
@@ -729,8 +742,10 @@ struct Switch {
     key: &'static str,
     /// Its name in the settings file.
     name: &'static str,
-    get: fn() -> bool,
-    set: fn(bool),
+    /// Its value, 0 to `levels - 1` (off and on for most).
+    get: fn() -> u8,
+    set: fn(u8),
+    levels: u8,
 }
 
 /// The graphics page's switches, the options panel's entries from the second on (the table
@@ -739,26 +754,31 @@ const GRAPHICS: [Switch; 4] = [
     Switch {
         key: KEY_NATIVE,
         name: "native_resolution",
-        get: rc_platform::render::native,
-        set: rc_platform::render::set_native,
+        get: || u8::from(rc_platform::render::native()),
+        set: |v| rc_platform::render::set_native(v != 0),
+        levels: 2,
     },
     Switch {
         key: KEY_WIDESCREEN,
         name: "widescreen",
-        get: rc_platform::render::widescreen,
-        set: rc_platform::render::set_widescreen,
+        get: || u8::from(rc_platform::render::widescreen()),
+        set: |v| rc_platform::render::set_widescreen(v != 0),
+        levels: 2,
     },
     Switch {
         key: KEY_ANTIALIAS,
         name: "antialiasing",
-        get: rc_platform::render::antialias,
-        set: rc_platform::render::set_antialias,
+        get: || u8::from(rc_platform::render::antialias()),
+        set: |v| rc_platform::render::set_antialias(v != 0),
+        levels: 2,
     },
     Switch {
         key: KEY_SHOW_FPS,
         name: "show_fps",
         get: rc_platform::render::show_fps,
         set: rc_platform::render::set_show_fps,
+        // Off, the frame rate, and with where a frame's time goes.
+        levels: 3,
     },
 ];
 
@@ -767,14 +787,16 @@ const REFINE: [Switch; 2] = [
     Switch {
         key: KEY_SMOOTH_TEXTURES,
         name: "smooth_textures",
-        get: rc_platform::render::smooth_textures,
-        set: rc_platform::render::set_smooth_textures,
+        get: || u8::from(rc_platform::render::smooth_textures()),
+        set: |v| rc_platform::render::set_smooth_textures(v != 0),
+        levels: 2,
     },
     Switch {
         key: KEY_SMOOTH_FONTS,
         name: "smooth_fonts",
-        get: rc_platform::render::smooth_fonts,
-        set: rc_platform::render::set_smooth_fonts,
+        get: || u8::from(rc_platform::render::smooth_fonts()),
+        set: |v| rc_platform::render::set_smooth_fonts(v != 0),
+        levels: 2,
     },
 ];
 
@@ -925,11 +947,12 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
         && frame >= CHECKBOX_QUIET.load(Ordering::Relaxed)
     {
         CHECKBOX_QUIET.store(frame + 8, Ordering::Relaxed);
-        m.st16(k + 0x10, 1 - m.ld16(k + 0x10).min(1));
+        let next = (m.ld16(k + 0x10) + 1) % u16::from(sw.levels);
+        m.st16(k + 0x10, next);
     }
-    let on = m.ld16(k + 0x10) != 0;
-    if on != (sw.get)() {
-        (sw.set)(on);
+    let value = (m.ld16(k + 0x10) as u8).min(sw.levels - 1);
+    if value != (sw.get)() {
+        (sw.set)(value);
         save_settings();
     }
     let b = blocks(m);
@@ -938,7 +961,11 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
         m,
         b.strings + STR_VALUES + STR_VALUE_SIZE * (ROWS_MAX - 1),
         STR_VALUE_SIZE,
-        if on { b"OPT_ON" } else { b"OPT_OFF" },
+        match value {
+            0 => b"OPT_OFF".as_slice(),
+            1 => b"OPT_ON",
+            _ => KEY_EXTENDED.as_bytes(),
+        },
     );
     let value = call_guest(c, TEXT, &[key]);
     draw_line(c, label, value, place);
@@ -1029,7 +1056,8 @@ fn load_settings() {
     for line in text.unwrap_or_default().lines() {
         if let Some((k, v)) = line.split_once('=') {
             if let Some(sw) = all_switches().find(|sw| sw.name == k.trim()) {
-                (sw.set)(v.trim() == "1");
+                let v = v.trim().parse::<u8>().unwrap_or(0);
+                (sw.set)(v.min(sw.levels - 1));
             } else if k.trim() == crate::controls::SETTING {
                 crate::controls::set_setting(v.trim());
             }
@@ -1045,7 +1073,7 @@ pub(crate) fn save_settings() {
         rc_runtime::host::create_dir_all(dir);
     }
     let mut text: String = all_switches()
-        .map(|sw| format!("{}={}\n", sw.name, u8::from((sw.get)())))
+        .map(|sw| format!("{}={}\n", sw.name, (sw.get)()))
         .collect();
     text += &format!(
         "{}={}\n",

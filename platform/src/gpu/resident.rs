@@ -662,12 +662,17 @@ impl Renderer {
         let device = self.device.clone();
         let queue = self.queue.clone();
         let r = self.resident();
+        let waited = std::time::Instant::now();
         if let Some(last) = r.last.take() {
             let _ = device.poll(wgpu::PollType::Wait {
                 submission_index: Some(last),
                 timeout: None,
             });
         }
+        crate::gpu::LAST_PRESENT_WAIT.store(
+            waited.elapsed().as_nanos() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         r.frame += 1;
         if r.lut_of.as_deref() != gamma {
             if let Some(g) = gamma {
