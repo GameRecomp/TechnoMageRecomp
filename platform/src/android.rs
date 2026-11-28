@@ -48,7 +48,7 @@ fn try_immersive(app: &AndroidApp) -> jni::errors::Result<()> {
     // SAFETY: the activity's Java VM, which lives as long as the process.
     let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast())? };
     let mut env = vm.attach_current_thread_permanently()?;
-    let result = env.with_local_frame(16, |env| -> jni::errors::Result<()> {
+    let result = env.with_local_frame(64, |env| -> jni::errors::Result<()> {
         // SAFETY: the activity's global reference, valid while the app runs.
         let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
         let window = env
@@ -69,18 +69,39 @@ fn try_immersive(app: &AndroidApp) -> jni::errors::Result<()> {
                 "I",
                 JValue::Int(SHORT_EDGES),
             )
-            .is_ok()
+            .is_err()
+            && env.exception_check()?
         {
-            env.call_method(
-                &window,
-                "setAttributes",
-                "(Landroid/view/WindowManager$LayoutParams;)V",
-                &[JValue::Object(&attrs)],
-            )?;
-        } else if env.exception_check()? {
             // Before Android 9: no such field.
             env.exception_clear()?;
         }
+        // The display's fastest mode at its size, asked for: with an adaptive refresh rate the
+        // display falls back to 60 Hz while nothing touches it (a gamepad does not count), and
+        // the frames wait for it (a tablet at 57 frames a second instead of 120).
+        match fastest_mode(env, &activity) {
+            Ok(Some(id)) => {
+                if env
+                    .set_field(&attrs, "preferredDisplayModeId", "I", JValue::Int(id))
+                    .is_err()
+                    && env.exception_check()?
+                {
+                    env.exception_clear()?;
+                }
+            }
+            Ok(None) => {}
+            Err(_) => {
+                // Before Android 6: no display modes.
+                if env.exception_check()? {
+                    env.exception_clear()?;
+                }
+            }
+        }
+        env.call_method(
+            &window,
+            "setAttributes",
+            "(Landroid/view/WindowManager$LayoutParams;)V",
+            &[JValue::Object(&attrs)],
+        )?;
         let view = env
             .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
             .l()?;
@@ -96,6 +117,57 @@ fn try_immersive(app: &AndroidApp) -> jni::errors::Result<()> {
         let _ = env.exception_clear();
     }
     result
+}
+
+/// The id of the display's mode with the highest refresh rate at the size it has now.
+fn fastest_mode(
+    env: &mut jni::JNIEnv,
+    activity: &jni::objects::JObject,
+) -> jni::errors::Result<Option<i32>> {
+    use jni::objects::{JObject, JObjectArray};
+    let manager = env
+        .call_method(
+            activity,
+            "getWindowManager",
+            "()Landroid/view/WindowManager;",
+            &[],
+        )?
+        .l()?;
+    let display = env
+        .call_method(&manager, "getDefaultDisplay", "()Landroid/view/Display;", &[])?
+        .l()?;
+    let size = |env: &mut jni::JNIEnv, m: &JObject| -> jni::errors::Result<(i32, i32)> {
+        Ok((
+            env.call_method(m, "getPhysicalWidth", "()I", &[])?.i()?,
+            env.call_method(m, "getPhysicalHeight", "()I", &[])?.i()?,
+        ))
+    };
+    let current = env
+        .call_method(&display, "getMode", "()Landroid/view/Display$Mode;", &[])?
+        .l()?;
+    let want = size(env, &current)?;
+    let modes = JObjectArray::from(
+        env.call_method(
+            &display,
+            "getSupportedModes",
+            "()[Landroid/view/Display$Mode;",
+            &[],
+        )?
+        .l()?,
+    );
+    let mut best: Option<(f32, i32)> = None;
+    for i in 0..env.get_array_length(&modes)? {
+        let m = env.get_object_array_element(&modes, i)?;
+        if size(env, &m)? == want {
+            let rate = env.call_method(&m, "getRefreshRate", "()F", &[])?.f()?;
+            let id = env.call_method(&m, "getModeId", "()I", &[])?.i()?;
+            if best.is_none_or(|b| rate > b.0) {
+                best = Some((rate, id));
+            }
+        }
+        env.delete_local_ref(m)?;
+    }
+    Ok(best.map(|b| b.1))
 }
 
 fn app() -> Option<&'static AndroidApp> {
