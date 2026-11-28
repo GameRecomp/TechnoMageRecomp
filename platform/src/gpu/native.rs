@@ -234,6 +234,9 @@ fn compare_fn(f: u32) -> wgpu::CompareFunction {
     }
 }
 
+/// A texture bind group's textures (none: white) and their samplers (bilinear, clamp u, v).
+type BindKey = [(Option<(u32, u32, u32)>, (bool, bool, bool)); 2];
+
 /// Blend factors, depth test and write, the target's samples per pixel, and whether it draws
 /// rims (see [`rims`]: depth pushed back).
 type PipelineKey = (Option<(u32, u32)>, Option<(u32, bool)>, u32, bool);
@@ -291,6 +294,14 @@ pub struct Renderer {
     blit: Option<wgpu::RenderPipeline>,
     /// The buffer results are read back through, kept while its size fits.
     readback: Option<(u64, wgpu::Buffer)>,
+    /// The batches' uniforms (with their bind group) and vertices, kept and written anew each
+    /// batch, made larger when a batch needs more (a buffer made per batch cost much of a
+    /// frame's time on the CPU, the more so on the window's device).
+    uniform_buffer: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    vertex_buffer: Option<wgpu::Buffer>,
+    /// Texture bind groups by the textures and samplers they hold, and the frame each was last
+    /// used in (one made per draw before).
+    binds: HashMap<BindKey, (wgpu::BindGroup, u64)>,
     /// The target kept on the GPU (see `resident`).
     resident: Option<resident::Resident>,
 }
@@ -438,6 +449,9 @@ impl Renderer {
             texture_layout,
             pipelines: HashMap::new(),
             textures: HashMap::new(),
+            uniform_buffer: None,
+            vertex_buffer: None,
+            binds: HashMap::new(),
             samplers: HashMap::new(),
             white,
             target: None,
@@ -865,74 +879,117 @@ impl Renderer {
         if vbytes.is_empty() {
             vbytes.resize(std::mem::size_of::<Vertex>(), 0);
         }
-        let ubuf = self
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        // Into the kept buffers (larger ones when these are too small).
+        let grow = |have: Option<u64>, need: usize| -> Option<u64> {
+            let need = (need as u64).next_power_of_two().max(4096);
+            have.is_none_or(|h| h < need).then_some(need)
+        };
+        if let Some(size) = grow(
+            self.uniform_buffer.as_ref().map(|u| u.0.size()),
+            ubytes.len(),
+        ) {
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("uniforms"),
-                contents: &ubytes,
-                usage: wgpu::BufferUsages::UNIFORM,
+                size,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
             });
-        let vbuf = self
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("uniforms"),
+                layout: &self.uniform_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &buffer,
+                        offset: 0,
+                        size: std::num::NonZeroU64::new(std::mem::size_of::<Uniforms>() as u64),
+                    }),
+                }],
+            });
+            self.uniform_buffer = Some((buffer, bind));
+        }
+        if let Some(size) = grow(
+            self.vertex_buffer.as_ref().map(wgpu::Buffer::size),
+            vbytes.len(),
+        ) {
+            self.vertex_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("vertices"),
-                contents: &vbytes,
-                usage: wgpu::BufferUsages::VERTEX,
-            });
-        let ubind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("uniforms"),
-            layout: &self.uniform_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &ubuf,
-                    offset: 0,
-                    size: std::num::NonZeroU64::new(std::mem::size_of::<Uniforms>() as u64),
-                }),
-            }],
-        });
+                size,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        let (ubuf, ubind) = self.uniform_buffer.clone().expect("made above");
+        let vbuf = self.vertex_buffer.clone().expect("made above");
+        self.queue.write_buffer(&ubuf, 0, &ubytes);
+        self.queue.write_buffer(&vbuf, 0, &vbytes);
         // Per draw: its pipeline and texture bind group (made before the pass borrows them).
         let mut per_draw = Vec::new();
         for d in &draws {
             let key: PipelineKey = (d.blend, d.depth, samples, false);
             self.pipeline(key);
             self.pipeline((d.blend, d.depth, samples, true));
-            let mut views = Vec::new();
-            let mut samplers = Vec::new();
-            for t in &d.textures {
-                match t {
-                    Some(t) => {
-                        views.push(self.texture_view(t));
-                        samplers.push(self.sampler(t.bilinear, t.clamp));
+            let bkey: BindKey = [0, 1].map(|i| match &d.textures[i] {
+                Some(t) => (Some(t.key), (t.bilinear, t.clamp.0, t.clamp.1)),
+                None => (None, (false, false, false)),
+            });
+            let frame = self.frame;
+            let bind = match self.binds.get_mut(&bkey) {
+                Some(b) => {
+                    b.1 = frame;
+                    b.0.clone()
+                }
+                None => {
+                    let mut views = Vec::new();
+                    let mut samplers = Vec::new();
+                    for t in &d.textures {
+                        match t {
+                            Some(t) => {
+                                views.push(self.texture_view(t));
+                                samplers.push(self.sampler(t.bilinear, t.clamp));
+                            }
+                            None => {
+                                views.push(self.white.clone());
+                                samplers.push(self.sampler(false, (false, false)));
+                            }
+                        }
                     }
-                    None => {
-                        views.push(self.white.clone());
-                        samplers.push(self.sampler(false, (false, false)));
+                    let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("textures"),
+                        layout: &self.texture_layout,
+                        entries: &[
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(&views[0]),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 1,
+                                resource: wgpu::BindingResource::Sampler(&samplers[0]),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 2,
+                                resource: wgpu::BindingResource::TextureView(&views[1]),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 3,
+                                resource: wgpu::BindingResource::Sampler(&samplers[1]),
+                            },
+                        ],
+                    });
+                    if self.binds.len() > 2048 {
+                        // Drop what was not used for a while (as the textures).
+                        self.binds.retain(|_, b| frame.saturating_sub(b.1) < 600);
                     }
+                    self.binds.insert(bkey, (bind.clone(), frame));
+                    bind
+                }
+            };
+            // Its textures stay in use (they are dropped by age).
+            for t in d.textures.iter().flatten() {
+                if let Some(v) = self.textures.get_mut(&t.key) {
+                    v.1 = frame;
                 }
             }
-            let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("textures"),
-                layout: &self.texture_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&views[0]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&samplers[0]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&views[1]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::Sampler(&samplers[1]),
-                    },
-                ],
-            });
             per_draw.push((key, bind));
         }
         let mut enc = self

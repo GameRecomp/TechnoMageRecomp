@@ -258,10 +258,11 @@ pub enum Command {
 
 /// Rims around `tris`, `d` screen pixels wide. The games place their vertices on whole screen
 /// pixels, so meshes that meet do not quite: at the screen's size the gaps between them hit a
-/// pixel centre now and then (black lines between a level's tiles where the background is black,
-/// as widescreen draws it), drawn larger they are lines through which what lies behind shows. A rim continues its triangle (depth, texture coordinates and colours
-/// along their planes, within the triangle's own ranges) and is drawn with its depth pushed
-/// back: it fills a gap, but loses against any surface drawn there itself.
+/// pixel centre now and then (black lines between a level's tiles where the background is
+/// black, as widescreen draws it), drawn larger they are lines through which what lies behind
+/// shows. A rim is the triangle grown by `d` (depth, texture coordinates and colours along its
+/// planes, within the triangle's own ranges), drawn after it with its depth pushed back: it
+/// fills a gap, but loses against any surface drawn there itself, the triangle too.
 pub(crate) fn rims(tris: &[Vertex], d: f32) -> Vec<Vertex> {
     let cross = |a: [f32; 2], b: [f32; 2]| a[0] * b[1] - a[1] * b[0];
     let sub = |a: [f32; 2], b: [f32; 2]| [a[0] - b[0], a[1] - b[1]];
@@ -275,6 +276,35 @@ pub(crate) fn rims(tris: &[Vertex], d: f32) -> Vec<Vertex> {
         if area.abs() < 1e-3 {
             continue;
         }
+        // The corners' attributes (colours, coordinates, eye distance) and their ranges, and
+        // the least rhw, once a triangle (not once an attribute and grown corner).
+        let attrs = |v: &Vertex| -> [f32; 13] {
+            [
+                v.diffuse[0],
+                v.diffuse[1],
+                v.diffuse[2],
+                v.diffuse[3],
+                v.specular[0],
+                v.specular[1],
+                v.specular[2],
+                v.specular[3],
+                v.uv0[0],
+                v.uv0[1],
+                v.uv1[0],
+                v.uv1[1],
+                v.eye,
+            ]
+        };
+        let a = [attrs(&t[0]), attrs(&t[1]), attrs(&t[2])];
+        let mut lo = [f32::INFINITY; 13];
+        let mut hi = [f32::NEG_INFINITY; 13];
+        for corner in &a {
+            for k in 0..13 {
+                lo[k] = lo[k].min(corner[k]);
+                hi[k] = hi[k].max(corner[k]);
+            }
+        }
+        let least = t.iter().map(|v| v.pos[3]).fold(f32::INFINITY, f32::min);
         // The edge's normal facing away from the third corner.
         let normal = |from: [f32; 2], to: [f32; 2], other: [f32; 2]| {
             let e = sub(to, from);
@@ -287,11 +317,17 @@ pub(crate) fn rims(tris: &[Vertex], d: f32) -> Vec<Vertex> {
                 n
             }
         };
+        // Each edge's normal once (edge i from corner i to the next); a corner lies between
+        // its own edge and the one before.
+        let normals = [
+            normal(p[0], p[1], p[2]),
+            normal(p[1], p[2], p[0]),
+            normal(p[2], p[0], p[1]),
+        ];
         let mut grown = [t[0]; 3];
         for i in 0..3 {
             let (j, k) = ((i + 1) % 3, (i + 2) % 3);
-            let n1 = normal(p[i], p[j], p[k]);
-            let n2 = normal(p[k], p[i], p[j]);
+            let (n1, n2) = (normals[i], normals[k]);
             let dot = n1[0] * n2[0] + n1[1] * n2[1];
             // Where the two moved edges meet, at most two rim widths out.
             let mut o = if dot > -0.99 {
@@ -319,17 +355,20 @@ pub(crate) fn rims(tris: &[Vertex], d: f32) -> Vec<Vertex> {
             let lb = cross(sub(p[2], q), sub(p[0], q)) / area;
             let l = [la, lb, 1.0 - la - lb];
             let rhw: f32 = (0..3).map(|c| l[c] * t[c].pos[3]).sum();
-            let least = t.iter().map(|v| v.pos[3]).fold(f32::INFINITY, f32::min);
             if rhw.is_nan() || rhw <= 0.5 * least {
                 continue 'tri;
             }
-            // An attribute along the triangle (perspective-correct), within its corners' range.
-            let along = |get: &dyn Fn(&Vertex) -> f32| {
-                let v: f32 = (0..3).map(|c| l[c] * t[c].pos[3] * get(&t[c])).sum::<f32>() / rhw;
-                let lo = t.iter().map(get).fold(f32::INFINITY, f32::min);
-                let hi = t.iter().map(get).fold(f32::NEG_INFINITY, f32::max);
-                v.clamp(lo, hi)
-            };
+            // The attributes along the triangle (perspective-correct), within their corners'
+            // range.
+            let lw = [0, 1, 2].map(|c| l[c] * t[c].pos[3]);
+            let mut along = [0f32; 13];
+            for k in 0..13 {
+                let mut sum = -0.0f32;
+                for c in 0..3 {
+                    sum += lw[c] * a[c][k];
+                }
+                along[k] = (sum / rhw).clamp(lo[k], hi[k]);
+            }
             let mut v = t[i];
             v.pos = [
                 q[0],
@@ -340,22 +379,16 @@ pub(crate) fn rims(tris: &[Vertex], d: f32) -> Vec<Vertex> {
                     .clamp(0.0, 1.0),
                 rhw,
             ];
-            for c in 0..4 {
-                v.diffuse[c] = along(&|v: &Vertex| v.diffuse[c]);
-                v.specular[c] = along(&|v: &Vertex| v.specular[c]);
-            }
-            for c in 0..2 {
-                v.uv0[c] = along(&|v: &Vertex| v.uv0[c]);
-                v.uv1[c] = along(&|v: &Vertex| v.uv1[c]);
-            }
-            v.eye = along(&|v: &Vertex| v.eye);
+            v.diffuse.copy_from_slice(&along[0..4]);
+            v.specular.copy_from_slice(&along[4..8]);
+            v.uv0.copy_from_slice(&along[8..10]);
+            v.uv1.copy_from_slice(&along[10..12]);
+            v.eye = along[12];
             grown[i] = v;
         }
-        // A band along each edge, from the triangle to its grown edge.
-        for i in 0..3 {
-            let j = (i + 1) % 3;
-            out.extend([t[i], t[j], grown[j], t[i], grown[j], grown[i]]);
-        }
+        // The grown triangle (drawn after, its depth pushed back: where the triangle itself is
+        // it loses, so only its rim shows; a band along each edge was six times the vertices).
+        out.extend(grown);
     }
     out
 }

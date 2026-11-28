@@ -70,27 +70,10 @@ fn in_margin(lx: u32) -> bool {
     return p.b.x > 0u && (lx < p.b.x || lx >= p.a.z - p.b.x);
 }
 
-// The target's edge strips (a picture drawn larger: the pixels before the first screen pixel's
-// centre) as the first pixel after them.
-@fragment
-fn edges(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
-    let x = max(u32(f.x), p.b.y);
-    let y = max(u32(f.y), p.b.z);
-    return out(fetch(src, x, y));
-}
-
 // As written into the guest surface and read again.
 @fragment
 fn quantize(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
     return out(quant(fetch(src, u32(f.x), u32(f.y))));
-}
-
-// The margins black (the guest's zero pixel) after a flip.
-@fragment
-fn margins(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
-    let x = u32(f.x);
-    if (in_margin(low(x, p.a.x, p.a.z))) { return out(p.d); }
-    return out(fetch(src, x, u32(f.y)));
 }
 
 // Scaled: what the guest holds (the centre pixel of each of its pixels, rounded), enlarged.
@@ -169,9 +152,7 @@ fn overlay(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
 /// The passes' entry points.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Pass {
-    Edges,
     Quantize,
-    Margins,
     Reduce,
     Guest,
     Present,
@@ -181,9 +162,7 @@ enum Pass {
 impl Pass {
     fn entry(self) -> &'static str {
         match self {
-            Pass::Edges => "edges",
             Pass::Quantize => "quantize",
-            Pass::Margins => "margins",
             Pass::Reduce => "reduce",
             Pass::Guest => "guest",
             Pass::Present => "present",
@@ -213,6 +192,9 @@ pub(crate) struct Resident {
     /// The last frame shown's work: the next waits for it, so the game is at most a frame
     /// ahead of the GPU.
     last: Option<wgpu::SubmissionIndex>,
+    /// Rows of the margins' colour to copy into them (`clear_margins`): the colour, the row
+    /// pitch, the rows.
+    margin_fill: Option<([u8; 4], u32, u32, wgpu::Buffer)>,
 }
 
 fn texture(
@@ -291,6 +273,7 @@ impl Resident {
             pipeline_layout,
             pipelines: std::collections::HashMap::new(),
             scratch: None,
+            margin_fill: None,
             lut: texture(device, "gamma", (256, 1), ALL),
             lut_of: None,
             present: None,
@@ -473,24 +456,121 @@ impl Renderer {
         } else {
             let st = (strip(size.0, view.0), strip(size.1, view.1));
             if st != (0, 0) {
-                self.target_pass(&mut enc, Pass::Edges, uniforms(size, guest, 0, st));
+                self.fill_edges(&mut enc, st);
             }
         }
         crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
     }
 
-    /// After a flip: the margins black, as the HLE clears them in guest memory.
-    pub fn clear_margins(&mut self, guest: &Guest) {
-        let Some(size) = self.target.as_ref().map(|t| (t.width, t.height)) else {
+    /// The edge strips (`strip` columns and rows before the first screen pixel's centre) as
+    /// the column and row after them, as the `edges` pass makes them, by copies: the pass went
+    /// over the whole target for a pixel or two at its edges.
+    fn fill_edges(&mut self, enc: &mut wgpu::CommandEncoder, (sx, sy): (u32, u32)) {
+        let Some(color) = self.target.as_ref().map(|t| t.color.clone()) else {
             return;
         };
-        if guest.margin == 0 {
+        let (w, h) = size_of(&color);
+        let scratch = match self.resident().scratch.take() {
+            Some(s) if size_of(&s) == (w, h) => s,
+            _ => texture(&self.device, "scratch", (w, h), ALL),
+        };
+        fn at(t: &wgpu::Texture, x: u32, y: u32) -> wgpu::TexelCopyTextureInfo<'_> {
+            wgpu::TexelCopyTextureInfo {
+                texture: t,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x, y, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            }
+        }
+        let extent = |width: u32, height: u32| wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        // The columns first, then the rows (with the columns' corner as it now is).
+        if sx > 0 && sx < w {
+            enc.copy_texture_to_texture(at(&color, sx, 0), at(&scratch, 0, 0), extent(1, h));
+            for x in 0..sx {
+                enc.copy_texture_to_texture(at(&scratch, 0, 0), at(&color, x, 0), extent(1, h));
+            }
+        }
+        if sy > 0 && sy < h {
+            enc.copy_texture_to_texture(at(&color, 0, sy), at(&scratch, 0, 0), extent(w, 1));
+            for y in 0..sy {
+                enc.copy_texture_to_texture(at(&scratch, 0, 0), at(&color, 0, y), extent(w, 1));
+            }
+        }
+        self.resident().scratch = Some(scratch);
+    }
+
+    /// After a flip: the margins black, as the HLE clears them in guest memory. Copied into
+    /// the margins' columns alone from rows of their colour: a pass went over the whole target.
+    pub fn clear_margins(&mut self, guest: &Guest) {
+        let Some(color) = self.target.as_ref().map(|t| t.color.clone()) else {
+            return;
+        };
+        let (size_w, size_h) = size_of(&color);
+        let (m, gw) = (guest.margin, guest.width);
+        if m == 0 || gw == 0 || 2 * m >= gw {
             return;
         }
+        // The target's columns whose guest pixel is a margin's (as `low` and `in_margin` have
+        // it): left of `left`, and from `right` on.
+        let left = (m * size_w).div_ceil(gw).min(size_w);
+        let right = ((gw - m) * size_w).div_ceil(gw).min(size_w);
+        let widest = left.max(size_w - right);
+        if widest == 0 {
+            return;
+        }
+        // The guest's zero pixel: zero in its channels, full in those it has no bits for.
+        let u = uniforms((size_w, size_h), guest, 0, (0, 0));
+        let colour = [u[12] as u8, u[13] as u8, u[14] as u8, u[15] as u8];
+        let pitch = (4 * widest).div_ceil(256) * 256;
+        let fill = match self.resident().margin_fill.take() {
+            Some(f) if f.0 == colour && f.1 >= pitch && f.2 >= size_h => f,
+            _ => {
+                let bytes: Vec<u8> = (0..pitch * size_h / 4).flat_map(|_| colour).collect();
+                use wgpu::util::DeviceExt;
+                let buffer = self
+                    .device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("margins"),
+                        contents: &bytes,
+                        usage: wgpu::BufferUsages::COPY_SRC,
+                    });
+                (colour, pitch, size_h, buffer)
+            }
+        };
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.target_pass(&mut enc, Pass::Margins, uniforms(size, guest, 0, (0, 0)));
+        for (x, width) in [(0, left), (right, size_w - right)] {
+            if width == 0 {
+                continue;
+            }
+            enc.copy_buffer_to_texture(
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &fill.3,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(fill.1),
+                        rows_per_image: Some(size_h),
+                    },
+                },
+                wgpu::TexelCopyTextureInfo {
+                    texture: &color,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x, y: 0, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d {
+                    width,
+                    height: size_h,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        self.resident().margin_fill = Some(fill);
         crate::gpu::gate::submit(|| self.queue.submit([enc.finish()]));
     }
 
@@ -745,9 +825,7 @@ mod tests {
         let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let mut res = Resident::new(&r.device);
         for p in [
-            Pass::Edges,
             Pass::Quantize,
-            Pass::Margins,
             Pass::Reduce,
             Pass::Guest,
             Pass::Present,
