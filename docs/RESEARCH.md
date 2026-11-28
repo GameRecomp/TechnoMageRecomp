@@ -253,7 +253,11 @@ format needs a host service **(open)**.
   `tmsave`): complete at 16:9 and 21:9, at 21:9 the square's fade shows in a far corner. The tubes' buckets 12 to 15 also hold the pause menu's title and the load and save book's
   question (the book draws no world): only what lies in the bottom left corner keeps to the edge, and only
   while the world is drawn. The coins (their icon and digits, shown in the menus and when gold changes) lie in
-  the same buckets in the top left corner (top above y 60) and keep to that edge too. A rectangle in the
+  the same buckets in the top left corner (top above y 60) and keep to that edge too. So do the four boxes of
+  the selected weapon, spell, defence item and tool down the left side (buckets 9 and 10). The compass (shown with
+  the item, top right) is a model drawn right before the camera: it has the world's first buckets (`0x80` to
+  `0x8f`) to itself and stays at its place on the 640 pixels whatever the projection, so `draw_split` moves it two
+  margins right, into the corner. A rectangle in the
   background bucket (the input page's dark tile over the 640 pixels) is widened by its width as well: beyond
   it nothing clears the screen, and the keyboard tab's long names stayed beside the gamepad tab's. A level opens with
   a fade from black, an iris in bucket 0: a textured opening in the middle and four black rectangles around it

@@ -1893,6 +1893,30 @@ fn draw_split(c: &mut Cpu) {
                     set(node + o + 1, (v >> 8) as u8);
                 }
             }
+        } else if bucket < COMPASS_BUCKETS {
+            // The compass (with the item, in the top right corner): a model drawn so near that it
+            // has the world's first buckets to itself, at its place on the 640 pixels (the
+            // widened projection does not move it): to the right edge, as the interface's corner.
+            let code = m.ld8(node + 0xf);
+            let offsets = vertex_offsets(code);
+            let at = |o: u32| {
+                (
+                    i32::from(m.ld16(node + o) as i16),
+                    i32::from(m.ld16(node + o + 2) as i16),
+                )
+            };
+            if !offsets.is_empty()
+                && offsets.iter().all(|&o| {
+                    let (x, y) = at(o);
+                    (GAME_W * 3 / 4..=GAME_W).contains(&x) && y < COMPASS_BOTTOM
+                })
+            {
+                for &o in &offsets {
+                    let v = (at(o).0 + 2 * ox as i32) as u16;
+                    set(node + o, v as u8);
+                    set(node + o + 1, (v >> 8) as u8);
+                }
+            }
         }
         prev = node;
         node = m.ld32(node);
@@ -1934,6 +1958,15 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
     if (12..=15).contains(&bucket)
         && centre < 140
         && !(60..=300).contains(&top)
+        && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return 0;
+    }
+    // The selected weapon, spell, defence item and tool (four boxes down the left side, buckets
+    // 9 and 10) keep to the left edge as well.
+    if (8..=11).contains(&bucket)
+        && centre < 140
+        && (120..=340).contains(&top)
         && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
     {
         return 0;
@@ -2011,6 +2044,11 @@ fn pointer_screen_x(x: i32) -> i32 {
 
 /// The interface's width in the game's pixels.
 const GAME_W: i32 = 640;
+
+/// The world's buckets the compass's model falls in (it is drawn right before the camera) and
+/// the bottom of its corner (`draw_split`).
+const COMPASS_BUCKETS: u32 = 0x90;
+const COMPASS_BOTTOM: i32 = 130;
 
 /// A primitive's room in the game's arena (`PRIM_NEXT`).
 const PRIM_SIZE: u32 = 0x3c;
