@@ -276,12 +276,19 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 .ok_or("template needs --system SYSTEM")?;
             let shell = o.shell.as_deref().ok_or("template needs --shell PROGRAM")?;
             let out = o.out.as_deref().ok_or("template needs --out FILE")?;
-            let appimage = match (o.runtime.as_deref(), o.icon.as_deref()) {
-                (Some(r), Some(i)) => Some((r, i)),
-                (None, None) => None,
-                _ => return Err("an AppImage template needs --runtime and --icon".into()),
+            // --icon: with --runtime an AppImage's (Linux), for iOS the app's icons.
+            let (appimage, ios_icon) = match (o.runtime.as_deref(), o.icon.as_deref()) {
+                (Some(r), Some(i)) => (Some((r, i)), None),
+                (None, Some(i)) if system == "ios" => (None, Some(i)),
+                (None, None) => (None, None),
+                _ => {
+                    return Err(
+                        "an AppImage template needs --runtime and --icon (--icon alone: ios)"
+                            .into(),
+                    )
+                }
             };
-            package::template(game, system, shell, appimage, out)
+            package::template(game, system, shell, appimage, ios_icon, out)
         }
         "package" => {
             let o = parse_opts(rest)?;

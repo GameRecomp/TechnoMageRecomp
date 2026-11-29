@@ -25,6 +25,8 @@ rc-emit-native.workspace = true
 rc-emit-wasm.workspace = true
 rc-convert.workspace = true
 serde_json.workspace = true
+# The iOS template's icons from the game's SVG (pure Rust).
+resvg = { version = "0.50", default-features = false }
 
 [lints]
 workspace = true

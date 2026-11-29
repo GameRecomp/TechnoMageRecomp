@@ -78,6 +78,7 @@ pub fn make_template(
     shell_name: &str,
     shell: &[u8],
     appimage: Option<AppImageParts<'_>>,
+    icons: &[(String, Vec<u8>)],
 ) -> Result<Vec<u8>, Error> {
     let targets = default_targets(system).ok_or_else(|| format!("unknown system {system:?}"))?;
     let io = |e: std::io::Error| e.to_string();
@@ -136,11 +137,14 @@ pub fn make_template(
         z.file(
             &format!("{app}Info.plist"),
             0o644,
-            ios_info_plist(game, shell_name).as_bytes(),
+            ios_info_plist(game, shell_name, !icons.is_empty()).as_bytes(),
         )
         .map_err(io)?;
         z.file(&format!("{app}{shell_name}"), 0o755, shell)
             .map_err(io)?;
+        for (name, png) in icons {
+            z.file(&format!("{app}{name}"), 0o644, png).map_err(io)?;
+        }
         return finish_data(z, &app, targets);
     } else if system == "macos" {
         // An app bundle: the shell in Contents/MacOS/, data/ beside it (where it looks).
@@ -210,11 +214,30 @@ fn info_plist(game: &str, program: &str) -> String {
     )
 }
 
+/// The iOS app's icons (PNG, with `IOS_ICON_SIZES`' names): the iPhone's 60 points at 2x and 3x,
+/// the iPad's 76 and 83.5 points at 2x.
+pub const IOS_ICON_SIZES: [(&str, u32); 4] = [
+    ("AppIcon60x60@2x.png", 120),
+    ("AppIcon60x60@3x.png", 180),
+    ("AppIcon76x76@2x~ipad.png", 152),
+    ("AppIcon83.5x83.5@2x~ipad.png", 167),
+];
+
 /// An iOS app's `Info.plist`: full screen in landscape on iPhone and iPad, the saved games
-/// (Documents) shown in the Files app.
-fn ios_info_plist(game: &str, program: &str) -> String {
+/// (Documents) shown in the Files app, the icons (`IOS_ICON_SIZES`) if the template has them.
+fn ios_info_plist(game: &str, program: &str, icons: bool) -> String {
     let name = stem(game);
     let id = name.to_ascii_lowercase();
+    let icons = if icons {
+        "  <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict>\
+         <key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array>\
+         </dict></dict>\n  <key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict>\
+         <key>CFBundleIconFiles</key><array><string>AppIcon60x60</string>\
+         <string>AppIcon76x76</string><string>AppIcon83.5x83.5</string></array>\
+         </dict></dict>\n"
+    } else {
+        ""
+    };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -243,7 +266,7 @@ fn ios_info_plist(game: &str, program: &str) -> String {
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
-</dict>
+{icons}</dict>
 </plist>
 "#,
         version = env!("CARGO_PKG_VERSION"),
@@ -670,7 +693,7 @@ mod tests {
     #[test]
     fn an_ios_package_has_the_code_in_its_program() {
         let shell = macho::tests::program(1 << 16);
-        let zip = make_template("technomage", "ios", "technomage", &shell, None).unwrap();
+        let zip = make_template("technomage", "ios", "technomage", &shell, None, &[]).unwrap();
         let t = template(&zip).unwrap();
         assert!(t.ios);
         assert_eq!(t.data, "Payload/TechnoMage.app/data/");
@@ -697,12 +720,36 @@ mod tests {
         assert_eq!(&program.data[off..off + 8], b"RCCODES\0");
         assert!(program.data.windows(blob.len()).any(|w| w == &blob[..]));
         // A shell without the section is no iOS shell.
-        assert!(make_template("technomage", "ios", "technomage", b"shell", None).is_err());
+        assert!(make_template("technomage", "ios", "technomage", b"shell", None, &[]).is_err());
+        // With icons: in the app, named in its Info.plist.
+        let icons: Vec<(String, Vec<u8>)> = IOS_ICON_SIZES
+            .iter()
+            .map(|(n, _)| (n.to_string(), b"png".to_vec()))
+            .collect();
+        let zip = make_template("technomage", "ios", "technomage", &shell, None, &icons).unwrap();
+        let entries = zip::read_stored(&zip).unwrap();
+        for (n, _) in IOS_ICON_SIZES {
+            assert!(
+                entries
+                    .iter()
+                    .any(|e| e.name == format!("Payload/TechnoMage.app/{n}"))
+            );
+        }
+        let plist = entries
+            .iter()
+            .find(|e| e.name.ends_with("Info.plist"))
+            .unwrap();
+        let plist = String::from_utf8_lossy(&plist.data);
+        assert!(plist.contains("<string>AppIcon60x60</string>"));
+        assert_eq!(
+            plist.matches("<dict>").count(),
+            plist.matches("</dict>").count()
+        );
     }
 
     #[test]
     fn a_macos_template_is_an_app() {
-        let zip = make_template("technomage", "macos", "technomage", b"shell", None).unwrap();
+        let zip = make_template("technomage", "macos", "technomage", b"shell", None, &[]).unwrap();
         let t = template(&zip).unwrap();
         assert_eq!(t.data, "TechnoMage.app/Contents/MacOS/data/");
         assert_eq!(t.targets.len(), 2);

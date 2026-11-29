@@ -52,7 +52,8 @@ jobs:
       - run: |
           mkdir -p build/templates
           target/dist/recomp template --game technomage --system ios \
-            --shell target/aarch64-apple-ios/dist/technomage -o build/templates/TechnoMage-ios.zip
+            --shell target/aarch64-apple-ios/dist/technomage --icon tools/icons/technomage.svg \
+            -o build/templates/TechnoMage-ios.zip
       - uses: actions/upload-artifact@v4
         with:
           name: template-ios

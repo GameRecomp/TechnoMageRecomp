@@ -15,10 +15,15 @@ pub fn template(
     system: &str,
     shell: &Path,
     appimage: Option<(&Path, &Path)>,
+    ios_icon: Option<&Path>,
     out: &Path,
 ) -> Result<ExitCode, String> {
     let read = |p: &Path| fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
     let bytes = read(shell)?;
+    let icons = match ios_icon {
+        Some(svg) => ios_icons(&read(svg)?)?,
+        None => Vec::new(),
+    };
     let name = shell
         .file_name()
         .and_then(|n| n.to_str())
@@ -36,10 +41,41 @@ pub fn template(
             runtime: r,
             icon_svg: i,
         }),
+        &icons,
     )?;
     fs::write(out, zip).map_err(|e| format!("{}: {e}", out.display()))?;
     println!("template    {game} for {system}: {}", out.display());
     Ok(ExitCode::SUCCESS)
+}
+
+/// The iOS app's icons (`rc_convert::IOS_ICON_SIZES`) from the game's SVG: drawn on a dark
+/// square (iOS shows transparency black and rounds the corners itself), the emblem filling most
+/// of it.
+fn ios_icons(svg: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_data(svg, &usvg::Options::default())
+        .map_err(|e| format!("the icon: {e}"))?;
+    let size = tree.size();
+    rc_convert::IOS_ICON_SIZES
+        .iter()
+        .map(|&(name, px)| {
+            let mut pixmap =
+                tiny_skia::Pixmap::new(px, px).ok_or_else(|| format!("{name}: no pixmap"))?;
+            pixmap.fill(tiny_skia::Color::from_rgba8(0x1b, 0x1d, 0x1f, 0xff));
+            let scale = px as f32 * 0.86 / size.width().max(size.height());
+            let (tx, ty) = (
+                (px as f32 - size.width() * scale) / 2.0,
+                (px as f32 - size.height() * scale) / 2.0,
+            );
+            resvg::render(
+                &tree,
+                tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, tx, ty),
+                &mut pixmap.as_mut(),
+            );
+            let png = pixmap.encode_png().map_err(|e| format!("{name}: {e}"))?;
+            Ok((name.to_string(), png))
+        })
+        .collect()
 }
 
 /// `recomp package --template T.zip [-o OUT.zip] INSTALL`: the install's programs compiled for the
@@ -305,4 +341,26 @@ pub fn convert_package(
         t0.elapsed().as_secs_f64()
     );
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ios_icons_have_their_sizes() {
+        let svg = include_bytes!("../../../../tools/icons/technomage.svg");
+        let icons = ios_icons(svg).unwrap();
+        assert_eq!(icons.len(), rc_convert::IOS_ICON_SIZES.len());
+        for ((name, png), (want, px)) in icons.iter().zip(rc_convert::IOS_ICON_SIZES) {
+            assert_eq!(name, want);
+            assert_eq!(&png[1..4], b"PNG");
+            // IHDR: width and height, big-endian, at 16 and 20.
+            assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), px);
+            assert_eq!(u32::from_be_bytes(png[20..24].try_into().unwrap()), px);
+            if let Ok(dir) = std::env::var("RC_ICON_OUT") {
+                std::fs::write(std::path::Path::new(&dir).join(name), png).unwrap();
+            }
+        }
+    }
 }
