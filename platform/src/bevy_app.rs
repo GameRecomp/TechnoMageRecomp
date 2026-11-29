@@ -783,9 +783,22 @@ fn render_error(
 
 fn keyboard(
     mut keys: MessageReader<KeyboardInput>,
+    mut focus: MessageReader<bevy::window::WindowFocused>,
     held: Res<ButtonInput<KeyCode>>,
     mut windows: Query<&mut Window>,
+    mut down: Local<std::collections::HashSet<(u8, u32)>>,
 ) {
+    // The window lost the focus: the keys held let go (their release goes to another window,
+    // and the hero walked on).
+    if focus.read().any(|f| !f.focused) {
+        for (scan, vk) in down.drain() {
+            input(Input::Key {
+                scan,
+                vk,
+                down: false,
+            });
+        }
+    }
     let toggle = |windows: &mut Query<&mut Window>| {
         if let Ok(mut w) = windows.single_mut() {
             w.mode = match w.mode {
@@ -816,10 +829,16 @@ fn keyboard(
         }
         let code = if back { KeyCode::Escape } else { k.key_code };
         if let Some((scan, vk)) = key_codes(code) {
+            let pressed = k.state == ButtonState::Pressed;
+            if pressed {
+                down.insert((scan, vk));
+            } else {
+                down.remove(&(scan, vk));
+            }
             input(Input::Key {
                 scan,
                 vk,
-                down: k.state == ButtonState::Pressed,
+                down: pressed,
             });
         }
     }
