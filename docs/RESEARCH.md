@@ -479,8 +479,10 @@ words (drills, turtles).
   with VMware's SVGA3D OpenGL driver and Mesa's lavapipe (software Vulkan) it chose OpenGL, whose surface for the
   X11 window offered no present modes, and Bevy panicked creating it ("Fallback system failed to choose present
   mode"); lavapipe works. The platform layer therefore takes the primary backends (Vulkan, Direct3D 12, Metal)
-  when one of them has an adapter, OpenGL only otherwise, and `WGPU_BACKEND` overrides it. Whether Bevy's OpenGL
-  window works on real hardware under X11 is **(open)**. The Direct3D renderer (`rc_platform::gpu`) had a wgpu
+  when one of them has an adapter, OpenGL only otherwise, and `WGPU_BACKEND` overrides it. The cause (2026-11-29):
+  Bevy makes wgpu's instance without the window system's display, and OpenGL (EGL) needs it for a window's
+  surface. On OpenGL the platform now makes the renderer itself with winit's display (`GlRender`, Bevy's
+  `RenderCreation::Manual`), and the window draws there too (with `WGPU_BACKEND=gl` in that virtual machine). The Direct3D renderer (`rc_platform::gpu`) had a wgpu
   instance of its own, on all backends and deliberately deaf to `WGPU_BACKEND`: in that virtual machine it took
   OpenGL, about three times as fast as lavapipe there (60 against 20 frames a second in the first room), also when
   the window needs `WGPU_BACKEND=vulkan`. With a window it now draws on the window's device (the frame shown

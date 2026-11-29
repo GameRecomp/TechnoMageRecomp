@@ -14,7 +14,7 @@ use bevy::input::touch::{TouchInput, TouchPhase};
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy::render::settings::{Backends, WgpuSettings};
+use bevy::render::settings::{Backends, RenderCreation, WgpuSettings};
 use bevy::render::RenderPlugin;
 use bevy::window::{
     CursorIcon, CursorMoved, CursorOptions, CustomCursor, CustomCursorImage, MonitorSelection,
@@ -113,64 +113,69 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
         plugins = plugins.disable::<bevy::audio::AudioPlugin>();
     }
     let mut app = App::new();
-    app.add_plugins(
-        plugins
-            .set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: title.to_string(),
-                    resolution: (1280u32, 960u32).into(),
-                    // A phone's or tablet's screen is the window.
-                    mode: if cfg!(any(target_os = "android", target_os = "ios")) {
-                        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
-                    } else {
-                        WindowMode::Windowed
-                    },
-                    ..default()
-                }),
-                ..default()
-            })
-            .set(ImagePlugin::default_nearest())
-            .set(RenderPlugin {
-                render_creation: WgpuSettings {
-                    backends: Some(window_backends()),
-                    ..default()
-                }
-                .into(),
+    let mut plugins = plugins
+        .set(WindowPlugin {
+            primary_window: Some(Window {
+                title: title.to_string(),
+                resolution: (1280u32, 960u32).into(),
+                // A phone's or tablet's screen is the window.
+                mode: if cfg!(any(target_os = "android", target_os = "ios")) {
+                    WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+                } else {
+                    WindowMode::Windowed
+                },
                 ..default()
             }),
-    )
-    .insert_resource(ClearColor(Color::BLACK))
-    // Drawn when the game hands over a frame (`wake_on_frames`) or input comes, not on every
-    // refresh of the display: each drawing waits on the GPU for a free image of the window
-    // (with vsync), and the game's work, on the same device, queued behind it waited too (a
-    // phone at 50 to 90 frames a second even at the game's size). A frame at least every
-    // quarter second keeps the gamepads read.
-    .insert_resource(bevy::winit::WinitSettings {
-        focused_mode: bevy::winit::UpdateMode::reactive(std::time::Duration::from_millis(250)),
-        unfocused_mode: bevy::winit::UpdateMode::reactive_low_power(
-            std::time::Duration::from_millis(250),
-        ),
-    })
-    .insert_resource(bevy::render::error_handler::RenderErrorHandler(
-        render_error,
-    ))
-    .init_resource::<HardwareCursor>()
-    .init_resource::<Fingers>()
-    .add_systems(Startup, (setup, wake_on_frames))
-    .add_systems(
-        Update,
-        (
-            show_frame,
-            present_mode,
-            keyboard,
-            mouse,
-            gamepad,
-            vibrate,
-            touch,
-            close,
-            hardware_cursor,
-        ),
-    );
+            ..default()
+        })
+        .set(ImagePlugin::default_nearest())
+        .set(RenderPlugin {
+            render_creation: WgpuSettings {
+                backends: Some(window_backends()),
+                ..default()
+            }
+            .into(),
+            ..default()
+        });
+    // OpenGL: Bevy's renderer made with the window's display (`GlRender`).
+    if window_backends() == Backends::GL {
+        plugins = plugins
+            .disable::<RenderPlugin>()
+            .add_after::<RenderPlugin>(GlRender::default());
+    }
+    app.add_plugins(plugins)
+        .insert_resource(ClearColor(Color::BLACK))
+        // Drawn when the game hands over a frame (`wake_on_frames`) or input comes, not on every
+        // refresh of the display: each drawing waits on the GPU for a free image of the window
+        // (with vsync), and the game's work, on the same device, queued behind it waited too (a
+        // phone at 50 to 90 frames a second even at the game's size). A frame at least every
+        // quarter second keeps the gamepads read.
+        .insert_resource(bevy::winit::WinitSettings {
+            focused_mode: bevy::winit::UpdateMode::reactive(std::time::Duration::from_millis(250)),
+            unfocused_mode: bevy::winit::UpdateMode::reactive_low_power(
+                std::time::Duration::from_millis(250),
+            ),
+        })
+        .insert_resource(bevy::render::error_handler::RenderErrorHandler(
+            render_error,
+        ))
+        .init_resource::<HardwareCursor>()
+        .init_resource::<Fingers>()
+        .add_systems(Startup, (setup, wake_on_frames))
+        .add_systems(
+            Update,
+            (
+                show_frame,
+                present_mode,
+                keyboard,
+                mouse,
+                gamepad,
+                vibrate,
+                touch,
+                close,
+                hardware_cursor,
+            ),
+        );
     if !pulse {
         app.add_audio_source::<GameAudio>();
     }
@@ -223,6 +228,82 @@ fn window_backends() -> Backends {
         Backends::all()
     } else {
         Backends::PRIMARY
+    }
+}
+
+/// Bevy's `RenderPlugin` on OpenGL, its renderer made here: Bevy makes wgpu's instance without
+/// the window system's display, and OpenGL (EGL) needs it to draw into a window: its surface
+/// for an X11 window offered no present modes, and Bevy stopped ("Fallback system failed to
+/// choose present mode", docs/RESEARCH.md). Made when the plugin is built, after Bevy's winit
+/// made the event loop (its display handle), and handed to `RenderPlugin` (`RenderCreation::
+/// Manual`), which it then is.
+#[derive(Default)]
+struct GlRender {
+    inner: std::sync::OnceLock<RenderPlugin>,
+}
+
+impl GlRender {
+    fn renderer(app: &App) -> RenderCreation {
+        use bevy::render::renderer::{
+            RenderAdapter, RenderAdapterInfo, RenderDevice, RenderInstance, RenderQueue,
+        };
+        let display = app
+            .world()
+            .get_resource::<bevy::winit::DisplayHandleWrapper>()
+            .map(|d| d.0.clone())
+            .expect("winit's display (WinitPlugin before RenderPlugin)");
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: Backends::GL,
+            ..wgpu::InstanceDescriptor::new_with_display_handle(Box::new(display))
+        });
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            ..default()
+        }))
+        .expect("an OpenGL adapter");
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("window (OpenGL)"),
+            required_features: wgpu::Features::empty(),
+            required_limits: adapter.limits(),
+            ..default()
+        }))
+        .expect("an OpenGL device");
+        let info = adapter.get_info();
+        eprintln!("[gpu] the window on OpenGL with its display: {}", info.name);
+        RenderCreation::manual(
+            RenderDevice::new(device),
+            RenderQueue::new(queue),
+            RenderAdapterInfo::new(info),
+            RenderAdapter::new(adapter),
+            RenderInstance::new(instance),
+        )
+    }
+
+    fn inner(&self) -> &RenderPlugin {
+        self.inner.get().expect("built")
+    }
+}
+
+impl Plugin for GlRender {
+    fn build(&self, app: &mut App) {
+        let plugin = RenderPlugin {
+            render_creation: Self::renderer(app),
+            ..default()
+        };
+        plugin.build(app);
+        let _ = self.inner.set(plugin);
+    }
+
+    fn ready(&self, app: &App) -> bool {
+        self.inner().ready(app)
+    }
+
+    fn finish(&self, app: &mut App) {
+        self.inner().finish(app);
+    }
+
+    fn cleanup(&self, app: &mut App) {
+        self.inner().cleanup(app);
     }
 }
 
