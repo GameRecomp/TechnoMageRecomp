@@ -918,6 +918,10 @@ pub mod fps {
 
     /// Lines into the top left corner (the right one has the touch screen's buttons), one under
     /// another, glyph pixels `px` large.
+    /// The frame rate's distance from the top left corner (in its font's pixels): clear of a
+    /// phone screen's rounded corner.
+    const INSET: usize = 5;
+
     fn draw_lines(rgba: &mut [u8], width: u32, height: u32, lines: &[String], px: usize) {
         let (w, h) = (width as usize, height as usize);
         if rgba.len() < 4 * w * h || lines.is_empty() {
@@ -926,7 +930,7 @@ pub mod fps {
         let n = lines.iter().map(String::len).max().unwrap_or(0);
         let box_w = (4 * n + 1) * px;
         let box_h = (6 * lines.len() + 1) * px;
-        let (x0, y0) = (2 * px, 2 * px);
+        let (x0, y0) = (INSET * px, INSET * px);
         let mut put = |x: usize, y: usize, c: [u8; 3], keep: u32| {
             if x < w && y < h {
                 let i = 4 * (y * w + x);
@@ -985,7 +989,7 @@ pub mod fps {
         let lines = lines();
         let px = (height / 240).max(1) as usize;
         let n = lines.iter().map(String::len).max().unwrap_or(0);
-        let (bw, bh) = ((4 * n + 3) * px, (6 * lines.len() + 3) * px);
+        let (bw, bh) = ((4 * n + 1 + INSET) * px, (6 * lines.len() + 1 + INSET) * px);
         let x = 0;
         let key = {
             use std::hash::{Hash, Hasher};
