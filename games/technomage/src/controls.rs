@@ -254,6 +254,30 @@ pub fn note_key_pictures(m: Mem, last: u32, ox: i32) {
 /// Over the frame, while the gamepad is in use: in each key picture's place the gamepad's
 /// button that does its action now (the set-up's), drawn as its maker does.
 pub fn overlay(_m: Mem, out: &mut Vec<OverlayImage>, w: u32, h: u32, scale: f32) {
+    // Without widescreen, margins beside the 4:3 picture for the touch screen's buttons
+    // (`rc_platform::render::margin_for`): black under them, as the screen's edge was (what the
+    // game draws a little past its 640 pixels showed there).
+    let ox = rc_hle::ddraw::margin() as f32 * scale;
+    if ox > 0.0 && !rc_platform::render::widescreen() {
+        for x in [0.0, w as f32 - ox] {
+            out.push(picture(
+                ("margin", x as i32, ox as i32, h),
+                (x, 0.0, ox, h as f32),
+                None,
+                |f, fw, fh, (px, py, pw, ph)| {
+                    let (x0, y0) = (px.floor().max(0.0) as u32, py.floor().max(0.0) as u32);
+                    let x1 = ((px + pw).ceil() as u32).min(fw);
+                    let y1 = ((py + ph).ceil() as u32).min(fh);
+                    for yy in y0..y1 {
+                        for xx in x0..x1 {
+                            let at = ((yy * fw + xx) * 4) as usize;
+                            f[at..at + 3].fill(0);
+                        }
+                    }
+                },
+            ));
+        }
+    }
     let shown = std::mem::take(&mut *TOUCH_SHOWN.lock().expect("touch buttons"));
     let held = rc_platform::touch::held();
     for (k, [x, y, bw, bh]) in shown.into_iter().enumerate() {
@@ -276,7 +300,7 @@ pub fn overlay(_m: Mem, out: &mut Vec<OverlayImage>, w: u32, h: u32, scale: f32)
                 let far = (dx * dx + dy * dy).sqrt().max(r);
                 (d.origin, d.dir, (dx / far, dy / far), false)
             }
-            None => (DPAD_IDLE, 0, (0.0, 0.0), true),
+            None => (*DPAD_AT.lock().expect("touch pad"), 0, (0.0, 0.0), true),
         };
         let place = (
             (centre.0 - r) * scale,
@@ -370,9 +394,9 @@ fn picture(
 
 // --- The touch screen's on-screen buttons -----------------------------------------------------
 
-/// The on-screen buttons (our pictures, all alike) and their actions (pad bits): down the right
-/// edge the camera (left, right), the tool, the spell and the jump; at the top on the right the
-/// quest log, the map, the rucksack and the pause menu. Walking is the directional pad on the
+/// The on-screen buttons (our pictures, all alike) and their actions (pad bits): the camera (left,
+/// right), the tool, the spell, the jump, the quest log, the map, the rucksack and the pause
+/// menu; placed by `touch_bar` (`TOP_BUTTONS`, `ACTION_BUTTONS`). Walking is the directional pad on the
 /// left half, the action the right half's free part (`rc_platform::touch::finger`).
 const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 9] = {
     use crate::icons::Glyph;
@@ -398,8 +422,15 @@ static TOUCH_SHOWN: Mutex<Vec<[f32; 4]>> = Mutex::new(Vec::new());
 static TOUCH_DPAD: AtomicBool = AtomicBool::new(false);
 
 /// Where the directional pad shows while no finger holds it (the game's screen): low on the
-/// left, right of the life and mana tubes.
+/// left, right of the life and mana tubes; without widescreen in the left margin (`touch_bar`).
 const DPAD_IDLE: (f32, f32) = (170.0, 404.0);
+static DPAD_AT: Mutex<(f32, f32)> = Mutex::new(DPAD_IDLE);
+
+/// The buttons at the top right, left to right (`TOUCH_BUTTONS`' indices): the camera (left,
+/// right), the quest log, the map, the rucksack, the menu; and the actions down the right edge,
+/// top to bottom: the tool, the spell, the jump.
+const TOP_BUTTONS: [usize; 6] = [0, 1, 5, 6, 7, 8];
+const ACTION_BUTTONS: [usize; 3] = [2, 3, 4];
 
 /// The game's state while it is played (no menu, map, rucksack or dialogue open).
 const PLAYING_STATE: u32 = 0x800;
@@ -421,34 +452,57 @@ pub fn touch_bar(c: &mut Cpu) {
     let pad = rc_platform::touch::pad_layout();
     TOUCH_DPAD.store(pad, Ordering::Relaxed);
     // About an eighth of the screen's height: a finger's width on a phone (the 34 pixels before
-    // were 4 to 5 mm there); the actions' larger.
+    // were 4 to 5 mm there); the actions' larger, further apart.
     const SIZE: i32 = 52;
-    const BIG: i32 = 66;
     const GAP: i32 = 8;
+    const BIG: i32 = 76;
+    const BIG_GAP: i32 = 16;
     const EDGE: i32 = 10;
     let w = m.ld32(SCREEN_W) as i32;
-    // At the right edge of a wider screen (the interface's primitives are moved by one margin
-    // into the middle; ours by one more).
+    // At the right edge of the screen, margins included (the interface's primitives are moved
+    // by one margin into the middle; ours by one more). Without widescreen the margins are
+    // beside the 4:3 picture, black, and the buttons go there (as many in a row as fit).
     let ox = rc_hle::ddraw::margin() as i32;
-    let mut places = Vec::new();
-    for k in 0..TOUCH_BUTTONS.len() {
-        // The five actions down the right edge (the jump at the bottom), four along the top
-        // right (the menu in the corner); the same with either layout.
-        let (x, y, size) = if k < 5 {
-            (
-                w - EDGE - BIG,
-                480 - EDGE - (5 - k as i32) * BIG - (4 - k as i32) * GAP,
-                BIG,
-            )
-        } else {
-            (
-                w - EDGE - (9 - k as i32) * SIZE - (8 - k as i32) * GAP,
-                EDGE,
-                SIZE,
-            )
-        };
-        places.push([(x + 2 * ox) as f32, y as f32, size as f32, size as f32]);
+    let right = w + 2 * ox - EDGE;
+    let room = if rc_platform::render::widescreen() || ox == 0 {
+        right
+    } else {
+        ox - EDGE
+    };
+    let per_row = ((room + GAP) / (SIZE + GAP)).clamp(1, TOP_BUTTONS.len() as i32);
+    let mut places = vec![[0f32; 4]; TOUCH_BUTTONS.len()];
+    // The six at the top right, the menu in the corner.
+    for (i, &k) in TOP_BUTTONS.iter().enumerate() {
+        let j = (TOP_BUTTONS.len() - 1 - i) as i32;
+        let (row, col) = (j / per_row, j % per_row);
+        places[k] = [
+            (right - (col + 1) * SIZE - col * GAP) as f32,
+            (EDGE + row * (SIZE + GAP)) as f32,
+            SIZE as f32,
+            SIZE as f32,
+        ];
     }
+    // The actions down the right edge, the jump at the bottom.
+    for (a, &k) in ACTION_BUTTONS.iter().enumerate() {
+        let below = (ACTION_BUTTONS.len() - a) as i32;
+        places[k] = [
+            (right - BIG) as f32,
+            (480 - EDGE - below * BIG - (below - 1) * BIG_GAP) as f32,
+            BIG as f32,
+            BIG as f32,
+        ];
+    }
+    *DPAD_AT.lock().expect("touch pad") = if rc_platform::render::widescreen() || ox == 0 {
+        DPAD_IDLE
+    } else {
+        // In the left margin if it is wide enough, else as on a wide screen.
+        let r = rc_platform::touch::DPAD_RADIUS;
+        if ox as f32 >= 2.0 * r + 8.0 {
+            (ox as f32 / 2.0, 480.0 - EDGE as f32 - r)
+        } else {
+            DPAD_IDLE
+        }
+    };
     rc_platform::touch::set_buttons(places.clone());
     *TOUCH_SHOWN.lock().expect("touch buttons") = places;
 }
@@ -626,12 +680,12 @@ const T_BOTTOM: Text = [
     "Knoppen rechts",
 ];
 const T_BOTTOM_DOES: Text = [
-    "Kamera, Tool, Zauber, Sprung",
-    "Camera, tool, spell, jump",
-    "Caméra, outil, sort, saut",
-    "Visuale, attrezzo, magia, salto",
-    "Cámara, herramienta, hechizo, salto",
-    "Camera, gereedschap, spreuk, sprong",
+    "Tool, Zauber, Sprung",
+    "Tool, spell, jump",
+    "Outil, sort, saut",
+    "Attrezzo, magia, salto",
+    "Herramienta, hechizo, salto",
+    "Gereedschap, spreuk, sprong",
 ];
 const T_TOP: Text = [
     "Knöpfe oben rechts",
@@ -642,12 +696,12 @@ const T_TOP: Text = [
     "Knoppen boven",
 ];
 const T_TOP_DOES: Text = [
-    "Questlog, Karte, Rucksack",
-    "Quest log, map, rucksack",
-    "Journal, carte, sac",
-    "Diario, mappa, zaino",
-    "Diario, mapa, mochila",
-    "Logboek, kaart, rugzak",
+    "Kamera, Questlog, Karte, Rucksack",
+    "Camera, quest log, map, rucksack",
+    "Caméra, journal, carte, sac",
+    "Visuale, diario, mappa, zaino",
+    "Cámara, diario, mapa, mochila",
+    "Camera, logboek, kaart, rugzak",
 ];
 const T_SQUARE: Text = [
     "Quadrat", "Square", "Carré", "Quadrato", "Cuadrado", "Vierkant",

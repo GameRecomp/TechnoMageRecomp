@@ -560,11 +560,14 @@ pub mod render {
         WIDESCREEN.load(Ordering::Relaxed)
     }
 
-    /// The margin on each side of a `width` × `height` screen with widescreen on (0 off, or
-    /// without an output): even, so the picture stays on whole pixels when it is halved.
+    /// The margin on each side of a `width` × `height` screen with widescreen on, or while the
+    /// touch screen is used (its buttons go into the margins beside the 4:3 picture, which the
+    /// game then leaves black); 0 otherwise or without an output: even, so the picture stays on
+    /// whole pixels when it is halved.
     pub fn margin_for(width: u32, height: u32) -> u32 {
         let (ow, oh) = output();
-        if !widescreen() || width == 0 || height == 0 || ow == 0 || oh == 0 {
+        let wanted = widescreen() || crate::touch::in_use();
+        if !wanted || width == 0 || height == 0 || ow == 0 || oh == 0 {
             return 0;
         }
         let wide = (u64::from(height) * u64::from(ow) / u64::from(oh))

@@ -1544,7 +1544,7 @@ fn draw_object(c: &mut Cpu) {
         // the hero as the screen has it meanwhile, or it turned about a point a margin left of
         // the hero.
         let hero = m.ld32(HERO);
-        let ox = rc_hle::ddraw::margin() as i16;
+        let ox = wide_margin() as i16;
         let hx = (hero != 0).then(|| m.ld16(hero + 0x38));
         if let Some(hx) = hx {
             m.st16(hero + 0x38, (hx as i16).wrapping_add(ox) as u16);
@@ -1659,7 +1659,7 @@ fn draw_ot(c: &mut Cpu) {
 /// resized later keeps it until the next level).
 fn set_tile_radius(c: &mut Cpu) {
     let r = arg(c, 0);
-    let ox = rc_hle::ddraw::margin();
+    let ox = wide_margin();
     if ox > 0 && (1..=24).contains(&r) {
         let wide = (r * (640 + 2 * ox))
             .div_ceil(640)
@@ -1709,7 +1709,7 @@ fn read_input(c: &mut Cpu) {
         (m.ld32(CHEAT_MODE) as u8).min(2),
         std::sync::atomic::Ordering::Relaxed,
     );
-    let ox = rc_hle::ddraw::margin() as i16;
+    let ox = wide_margin() as i16;
     let hero = m.ld32(HERO);
     if ox == 0 || hero == 0 {
         return call_original(c, READ_INPUT);
@@ -1723,9 +1723,20 @@ fn read_input(c: &mut Cpu) {
     }
 }
 
+/// The margin the game's world and interface are widened to (`ddraw::margin` with widescreen
+/// on); 0 without widescreen, where a margin only puts the touch screen's buttons beside the 4:3
+/// picture (`rc_platform::render::margin_for`) and the HLE draws the game in the middle.
+fn wide_margin() -> u32 {
+    if rc_platform::render::widescreen() {
+        rc_hle::ddraw::margin()
+    } else {
+        0
+    }
+}
+
 fn wide_screen<R>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> R) -> R {
     let m = c.mem();
-    let ox = rc_hle::ddraw::margin();
+    let ox = wide_margin();
     if ox == 0 {
         return f(c);
     }
@@ -1874,7 +1885,7 @@ fn vertex_offsets(code: u8) -> Vec<u32> {
 fn draw_split(c: &mut Cpu) {
     let m = c.mem();
     let last = arg(c, 0);
-    let ox = rc_hle::ddraw::margin();
+    let ox = wide_margin();
     let sparkles = box_sparkles(m, last);
     if ox == 0 {
         let undo = cover_background(m, last);
@@ -2270,6 +2281,10 @@ fn rect_width(m: Mem, node: u32, code: u8) -> Option<(u32, i32)> {
 /// (with the key pictures in its text), a dialogue, the pause menu, the map stay in the middle
 /// (RESEARCH.md, "Widescreen").
 pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: i32) -> i32 {
+    // Without widescreen (a margin for the touch screen's buttons) the interface stays whole.
+    if !rc_platform::render::widescreen() {
+        return ox;
+    }
     // The tubes and the coins: their buckets' bottom and top left corners (the pause menu's
     // title shares them).
     if (12..=15).contains(&bucket)
@@ -2345,7 +2360,7 @@ static SPLIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 
 /// How far a point of the interface at the game's `x` is moved on the wider screen.
 fn game_to_screen_shift(x: i32) -> i32 {
-    let ox = rc_hle::ddraw::margin() as i32;
+    let ox = wide_margin() as i32;
     if !SPLIT.load(std::sync::atomic::Ordering::Relaxed) {
         return ox;
     }
@@ -2361,7 +2376,11 @@ fn game_to_screen_shift(x: i32) -> i32 {
 /// game's middle, which is the world there too: one margin off it would be over a half's panel
 /// (its slots answer) while the pointer is over the world.
 fn screen_to_game(x: i32) -> i32 {
-    let ox = rc_hle::ddraw::margin() as i32;
+    let ox = wide_margin() as i32;
+    if ox == 0 {
+        // Without widescreen the game in the middle of any margin.
+        return x - rc_hle::ddraw::margin() as i32;
+    }
     let game = if !SPLIT.load(std::sync::atomic::Ordering::Relaxed) {
         x - ox
     } else if x < GAME_W / 2 {
@@ -2387,6 +2406,10 @@ static LAST_MAPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 /// interface around it. The game keeps its mouse within its 640 pixels: a point in a margin
 /// comes to it as the edge, and the pointer stopped there, a margin short of the finger.
 fn pointer_screen_x(x: i32) -> i32 {
+    if wide_margin() == 0 {
+        // Drawn in the game's pixels; the HLE puts the game in the middle.
+        return x;
+    }
     let v = LAST_MAPPED.load(std::sync::atomic::Ordering::Relaxed);
     if v != u64::MAX && ((v as u32) as i32).clamp(0, GAME_W - 1) == x {
         return (v >> 32) as u32 as i32;
