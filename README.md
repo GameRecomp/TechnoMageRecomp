@@ -7,6 +7,9 @@ Linux (x86-64 and ARM64) and Android, or right in your browser.** The game by Su
 converter downloads the release in the language you choose (German, English, French, Italian or Spanish) and builds
 the game from it, on your machine.
 
+**→ [Open the converter in your browser](https://gamerecomp.github.io/TechnoMageRecomp/)**: it builds the game for
+your system, or lets you play it right there.
+
 TechnoMageRecomp is an unofficial project that rebuilds the game as a native program for today's systems: no
 emulator, no Wine. The game's own code is translated ahead of time ("static recompilation") into Rust and runs on a
 small replacement for the parts of Windows, DirectX (including Direct3D 7, drawn with Bevy and wgpu) and Miles it uses. It is the
