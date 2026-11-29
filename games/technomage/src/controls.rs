@@ -469,7 +469,13 @@ pub fn touch_bar(c: &mut Cpu) {
     } else {
         ox - EDGE
     };
-    let per_row = ((room + GAP) / (SIZE + GAP)).clamp(1, TOP_BUTTONS.len() as i32);
+    // As many rows as end above the actions (three), so they never cover one: at least that
+    // many in a row; in a narrow margin they reach into the picture instead.
+    let n = ACTION_BUTTONS.len() as i32;
+    let actions_top = 480 - EDGE - n * BIG - (n - 1) * BIG_GAP;
+    let rows = ((actions_top - EDGE + GAP) / (SIZE + GAP)).max(1);
+    let top = TOP_BUTTONS.len() as i32;
+    let per_row = ((room + GAP) / (SIZE + GAP)).clamp((top + rows - 1) / rows, top);
     let mut places = vec![[0f32; 4]; TOUCH_BUTTONS.len()];
     // The six at the top right, the menu in the corner.
     for (i, &k) in TOP_BUTTONS.iter().enumerate() {
