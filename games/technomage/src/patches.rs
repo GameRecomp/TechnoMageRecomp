@@ -1577,6 +1577,21 @@ fn draw_ot(c: &mut Cpu) {
     // is chained backwards: the pointer, some 600 primitives in a few such runs, takes one call
     // a run, not one a primitive (that took 15 to 25 ms a frame), and looks the same.
     let m = c.mem();
+    // Drawn in the middle of the screen, the cursor's picture whole: the game keeps its pointer
+    // within its 640 pixels, at the edge while the mouse is in a widescreen margin, and there the
+    // box around it (`render_pointer`) was cut at the screen's edge (its shape, turned from the
+    // hero, is made already).
+    let (dx, dy) = (GAME_W / 2 - x, GAME_H / 2 - y);
+    let shift = |by: i32| {
+        for &p in &prims {
+            for o in vertex_offsets(m.ld8(p + 0xf)) {
+                for (at, d) in [(p + o, dx), (p + o + 2, dy)] {
+                    m.st16(at, (i32::from(m.ld16(at) as i16) + by * d) as u16);
+                }
+            }
+        }
+    };
+    shift(1);
     let ends = pointer_chain(m);
     let (head, tail) = (ends, ends + 16);
     DRAWING_POINTER.store(true, Ordering::Relaxed);
@@ -1592,7 +1607,8 @@ fn draw_ot(c: &mut Cpu) {
         }
     });
     DRAWING_POINTER.store(false, Ordering::Relaxed);
-    if let Some(image) = render_pointer(m, &draws, x, y) {
+    shift(-1);
+    if let Some(image) = render_pointer(m, &draws, GAME_W / 2, GAME_H / 2) {
         rc_platform::cursor::show(smooth_pointer(image));
     }
 }
