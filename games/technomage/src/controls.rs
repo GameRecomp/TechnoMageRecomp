@@ -331,8 +331,8 @@ fn picture(
 
 /// The on-screen buttons (our pictures, all alike) and their actions (pad bits): along the
 /// bottom on the right the camera (left, right), the tool, the spell and the jump; at the top on
-/// the right the quest log, the map and the rucksack. Pointing, the action and walking stay the
-/// fingers' (as the mouse).
+/// the right the quest log, the map, the rucksack and the pause menu. Pointing, the action and
+/// walking stay the fingers' (as the mouse).
 const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 9] = {
     use crate::icons::Glyph;
     [
@@ -380,17 +380,17 @@ pub fn touch_bar(c: &mut Cpu) {
     let ox = rc_hle::ddraw::margin() as i32;
     let mut places = Vec::new();
     for k in 0..TOUCH_BUTTONS.len() {
-        // Five along the bottom right, three above them, the menu in the top right corner.
-        let (x, y) = match k {
-            0..5 => (
+        // Five along the bottom right, four along the top right (the menu in the corner).
+        let (x, y) = if k < 5 {
+            (
                 w - EDGE - (5 - k as i32) * SIZE - (4 - k as i32) * GAP,
                 480 - EDGE - SIZE,
-            ),
-            5..8 => (
-                w - EDGE - (8 - k as i32) * SIZE - (7 - k as i32) * GAP,
-                480 - EDGE - 2 * SIZE - GAP,
-            ),
-            _ => (w - EDGE - SIZE, EDGE),
+            )
+        } else {
+            (
+                w - EDGE - (9 - k as i32) * SIZE - (8 - k as i32) * GAP,
+                EDGE,
+            )
         };
         places.push([(x + 2 * ox) as f32, y as f32, SIZE as f32, SIZE as f32]);
     }
