@@ -272,12 +272,17 @@ pub fn overlay(_m: Mem, out: &mut Vec<OverlayImage>, w: u32, h: u32, scale: f32)
     // Without widescreen, margins beside the 4:3 picture for the touch screen's buttons
     // (`rc_platform::render::margin_for`): black under them, as the screen's edge was (what the
     // game draws a little past its 640 pixels showed there).
+    // Half a game's pixel into the picture: Direct3D's pixel centres are on whole coordinates,
+    // so what the game draws from its edge on (a cut scene's black bars) begins half a pixel in,
+    // and the world it draws a little past its edge showed in that column (a line of colour
+    // between the margins and the bars).
     let ox = rc_hle::ddraw::margin() as f32 * scale;
     if ox > 0.0 && !rc_platform::render::widescreen() {
-        for x in [0.0, w as f32 - ox] {
+        let wide = (ox + 0.5 * scale).ceil();
+        for x in [0.0, w as f32 - wide] {
             out.push(picture(
-                ("margin", x as i32, ox as i32, h),
-                (x, 0.0, ox, h as f32),
+                ("margin", x as i32, wide as i32, h),
+                (x, 0.0, wide, h as f32),
                 None,
                 |f, fw, fh, (px, py, pw, ph)| {
                     let (x0, y0) = (px.floor().max(0.0) as u32, py.floor().max(0.0) as u32);
