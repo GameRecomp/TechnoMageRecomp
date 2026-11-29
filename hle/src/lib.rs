@@ -397,6 +397,12 @@ fn scripted_key(what: &str) -> Option<(u8, u32)> {
         "alt" => (0x38, 0x12),
         "s" => (0x1f, 0x53),
         "q" => (0x10, 0x51),
+        "c" => (0x2e, 0x43),
+        "v" => (0x2f, 0x56),
+        "f1" => (0x3b, 0x70),
+        "f2" => (0x3c, 0x71),
+        "f3" => (0x3d, 0x72),
+        "f4" => (0x3e, 0x73),
         _ => return None,
     })
 }
