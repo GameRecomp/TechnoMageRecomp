@@ -1337,6 +1337,7 @@ pub fn gpu_draw(
     Some(gpu::Draw {
         pixel_exact,
         enlarged,
+        target_alpha: ddraw::info(m, st.target).is_some_and(|i| i.masks[3] != 0),
         vertices: out,
         textures,
         stages,

@@ -500,3 +500,12 @@ words (drills, turtles).
   tables (a 64 Ki-entry table per set of 16-bit masks, 256 entries per channel back) and sharing decoded textures
   instead of copying them every draw took the run from 35 to 63 frames a second (CPU time −56 %, frames
   byte-identical). What remains is mostly the submit and the read back (half the samples) and the game's own code.
+
+### Footprints in the snow (2026-11-29)
+
+Walking through snow (the ice world) the game leaves footprints: small quads, drawn after the scene,
+blended with `SRCBLEND = ZERO`, `DESTBLEND = INVSRCCOLOR` (the picture darkened by a soft white blob
+times the colour 64,64,32: at most a quarter darker, a bluish print), alpha test on, no depth write.
+The characters' round shadows use the same blend with the colour 192,192,192. With native resolution
+they showed as black rectangles: the blend's factors applied to the target's alpha as well (0 there),
+and the window shows the target's alpha; see the decision log (2026-11-29).
