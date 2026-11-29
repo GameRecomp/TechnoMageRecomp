@@ -333,7 +333,7 @@ fn picture(
 /// bottom on the right the camera (left, right), the tool, the spell and the jump; at the top on
 /// the right the quest log, the map and the rucksack. Pointing, the action and walking stay the
 /// fingers' (as the mouse).
-const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 8] = {
+const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 9] = {
     use crate::icons::Glyph;
     [
         (Glyph::CameraLeft, L2),
@@ -344,6 +344,9 @@ const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 8] = {
         (Glyph::QuestLog, L1),
         (Glyph::Map, R1),
         (Glyph::Rucksack, SELECT),
+        // The pause menu, as Escape and a gamepad's Start open it: a phone without a Back
+        // button (iOS) has no other way there.
+        (Glyph::Menu, START),
     ]
 };
 
@@ -366,23 +369,29 @@ pub fn touch_bar(c: &mut Cpu) {
         TOUCH_SHOWN.lock().expect("touch buttons").clear();
         return;
     }
-    const SIZE: i32 = 34;
-    const GAP: i32 = 6;
-    const EDGE: i32 = 8;
+    // About an eighth of the screen's height: a finger's width on a phone (the 34 pixels before
+    // were 4 to 5 mm there).
+    const SIZE: i32 = 52;
+    const GAP: i32 = 8;
+    const EDGE: i32 = 10;
     let w = m.ld32(SCREEN_W) as i32;
     // At the right edge of a wider screen (the interface's primitives are moved by one margin
     // into the middle; ours by one more).
     let ox = rc_hle::ddraw::margin() as i32;
     let mut places = Vec::new();
     for k in 0..TOUCH_BUTTONS.len() {
-        // Five along the bottom, three at the top, from the right.
-        let (row, col, n) = if k < 5 {
-            (1, k as i32, 5)
-        } else {
-            (0, k as i32 - 5, 3)
+        // Five along the bottom right, three above them, the menu in the top right corner.
+        let (x, y) = match k {
+            0..5 => (
+                w - EDGE - (5 - k as i32) * SIZE - (4 - k as i32) * GAP,
+                480 - EDGE - SIZE,
+            ),
+            5..8 => (
+                w - EDGE - (8 - k as i32) * SIZE - (7 - k as i32) * GAP,
+                480 - EDGE - 2 * SIZE - GAP,
+            ),
+            _ => (w - EDGE - SIZE, EDGE),
         };
-        let x = w - EDGE - (n - col) * SIZE - (n - 1 - col) * GAP;
-        let y = if row == 1 { 480 - EDGE - SIZE } else { EDGE };
         places.push([(x + 2 * ox) as f32, y as f32, SIZE as f32, SIZE as f32]);
     }
     rc_platform::touch::set_buttons(places.clone());

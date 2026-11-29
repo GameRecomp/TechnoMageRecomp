@@ -370,6 +370,8 @@ pub enum Glyph {
     Rucksack,
     QuestLog,
     Map,
+    /// The pause menu (Escape): three lines.
+    Menu,
 }
 
 const GOLD: Rgb = rgb(0xd8_b060);
@@ -478,6 +480,10 @@ fn glyph_distance(g: Glyph, x: f32, y: f32) -> f32 {
                 .fold(f32::MAX, f32::min);
             left.min(right).min(lines)
         }
+        Glyph::Menu => [-0.36f32, 0.0, 0.36]
+            .iter()
+            .map(|&ly| segment(x, y, (-0.5, ly), (0.5, ly)))
+            .fold(f32::MAX, f32::min),
         Glyph::Map => {
             // A map folded in three, a cross on it.
             let top = [(-0.58, -0.36), (-0.19, -0.46), (0.19, -0.36), (0.58, -0.46)];
@@ -584,6 +590,7 @@ mod tests {
             Glyph::Rucksack,
             Glyph::QuestLog,
             Glyph::Map,
+            Glyph::Menu,
         ] {
             draw_touch(&mut frame, w, h, (4.0, 4.0, 24.0, 24.0), g, false);
         }
