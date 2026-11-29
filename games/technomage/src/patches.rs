@@ -147,6 +147,13 @@ const SINE: u32 = 0x0058_6a30;
 const KEY_GRAPHICS: &str = "RC_GRAPHICS";
 const KEY_INFO: &str = "RC_INFO";
 const KEY_RESOLUTION: &str = "RC_RESOLUTION";
+const KEY_SCALE: &str = "RC_SCALE";
+/// The resolution's values (`rc_platform::render::RESOLUTIONS`).
+const KEY_ORIGINAL: &str = "RC_ORIGINAL";
+const KEY_X15: &str = "RC_X15";
+const KEY_X2: &str = "RC_X2";
+const KEY_X25: &str = "RC_X25";
+const KEY_X3: &str = "RC_X3";
 const KEY_NATIVE: &str = "RC_NATIVE";
 const KEY_WIDESCREEN: &str = "RC_WIDESCREEN";
 const KEY_ANTIALIAS: &str = "RC_ANTIALIAS";
@@ -212,15 +219,34 @@ const TEXTS: &[(&str, [&str; 6])] = &[
         ],
     ),
     (
-        KEY_NATIVE,
+        KEY_SCALE,
         [
-            "Native Auflösung",
-            "Native resolution",
-            "Résolution native",
-            "Risoluzione nativa",
-            "Resolución nativa",
-            "Native resolutie",
+            "Auflösung",
+            "Resolution",
+            "Résolution",
+            "Risoluzione",
+            "Resolución",
+            "Resolutie",
         ],
+    ),
+    (
+        KEY_ORIGINAL,
+        [
+            "Original",
+            "Original",
+            "Originale",
+            "Originale",
+            "Original",
+            "Origineel",
+        ],
+    ),
+    (KEY_X15, ["1,5x", "1.5x", "1,5x", "1,5x", "1,5x", "1,5x"]),
+    (KEY_X2, ["2x"; 6]),
+    (KEY_X25, ["2,5x", "2.5x", "2,5x", "2,5x", "2,5x", "2,5x"]),
+    (KEY_X3, ["3x"; 6]),
+    (
+        KEY_NATIVE,
+        ["Nativ", "Native", "Native", "Nativa", "Nativa", "Native"],
     ),
     (
         KEY_WIDESCREEN,
@@ -897,12 +923,12 @@ struct Switch {
 /// entries and the end).
 const GRAPHICS: [Switch; 5] = [
     Switch {
-        key: KEY_NATIVE,
-        name: "native_resolution",
-        get: || u8::from(rc_platform::render::native()),
-        set: |v| rc_platform::render::set_native(v != 0),
-        levels: 2,
-        values: &[],
+        key: KEY_SCALE,
+        name: "resolution",
+        get: rc_platform::render::resolution,
+        set: rc_platform::render::set_resolution,
+        levels: rc_platform::render::RESOLUTIONS,
+        values: &[KEY_ORIGINAL, KEY_X15, KEY_X2, KEY_X25, KEY_X3, KEY_NATIVE],
         act: None,
         changed: None,
         text: None,

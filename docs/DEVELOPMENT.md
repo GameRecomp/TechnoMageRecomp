@@ -74,7 +74,7 @@ RC_HEADLESS=1 RC_INPUT="20:esc 60:esc 100:esc 140:esc 180:esc 220:esc 300:enter 
 (`rc_manifest::stale_lifts`), and the CMake build lifts again by itself. What the hooks touch is in RESEARCH.md ("The pause
 menu, the options panel and the texts"). So far two entries in the pause menu (its box grows by their lines), each
 opening the options panel with lines of its own: "Configure graphics" (the switches
-"native resolution", "widescreen", "antialiasing", "frame rate limit" (unlimited, 30, 60, 90, 120 frames a second,
+"resolution" (original, 1.5, 2, 2.5 or 3 times the game's 640 × 480, native: as large as the window shows; `resolution=` in the settings file), "widescreen", "antialiasing", "frame rate limit" (unlimited, 30, 60, 90, 120 frames a second,
 vsync; `rc_platform::pace` at the flip, the window's present mode) and "show frame rate" (off, on, extended: with where a frame's
 time goes, in ms averaged over half a second: the frame, the game's code, Direct3D on the CPU and of that the submits to the GPU (SEND: a busy GPU
 or the window's own work holding the device shows there), the GPU waited for,

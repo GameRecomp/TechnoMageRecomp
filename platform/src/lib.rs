@@ -328,15 +328,20 @@ pub mod cursor {
 pub mod render {
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-    static NATIVE: AtomicBool = AtomicBool::new(false);
+    static RESOLUTION: AtomicU32 = AtomicU32::new(0);
     static OUTPUT: AtomicU64 = AtomicU64::new(0);
 
-    pub fn set_native(on: bool) {
-        NATIVE.store(on, Ordering::Relaxed);
+    /// The resolutions to render at (`size_for`): the game's (original), 1.5, 2, 2.5 and 3 times
+    /// it, and native (as large as the output shows).
+    pub const RESOLUTIONS: u8 = 6;
+    const NATIVE: u8 = 5;
+
+    pub fn set_resolution(level: u8) {
+        RESOLUTION.store(u32::from(level.min(RESOLUTIONS - 1)), Ordering::Relaxed);
     }
 
-    pub fn native() -> bool {
-        NATIVE.load(Ordering::Relaxed)
+    pub fn resolution() -> u8 {
+        RESOLUTION.load(Ordering::Relaxed) as u8
     }
 
     static TOGGLE_FULLSCREEN: AtomicBool = AtomicBool::new(false);
@@ -491,18 +496,25 @@ pub mod render {
         MAX_TEXTURE.load(Ordering::Relaxed)
     }
 
-    /// The size to render a `width` × `height` screen at: itself, or with native resolution the
-    /// largest multiple of it that fits the output (and the GPU's textures), proportions kept.
+    /// The size to render a `width` × `height` screen at (`resolution`): itself, 1.5 to 3 times
+    /// it, or natively the largest multiple of it that fits the output; within the GPU's
+    /// textures, proportions kept.
     pub fn size_for(width: u32, height: u32) -> (u32, u32) {
-        let (ow, oh) = output();
-        if !native() || width == 0 || height == 0 || ow == 0 || oh == 0 {
+        let level = resolution();
+        if level == 0 || width == 0 || height == 0 {
             return (width, height);
         }
+        let s = if level == NATIVE {
+            let (ow, oh) = output();
+            if ow == 0 || oh == 0 {
+                return (width, height);
+            }
+            (ow as f32 / width as f32).min(oh as f32 / height as f32)
+        } else {
+            1.0 + 0.5 * f32::from(level)
+        };
         let max = max_texture() as f32;
-        let s = (ow as f32 / width as f32)
-            .min(oh as f32 / height as f32)
-            .min(max / width as f32)
-            .min(max / height as f32);
+        let s = s.min(max / width as f32).min(max / height as f32);
         if s <= 1.0 {
             return (width, height);
         }
