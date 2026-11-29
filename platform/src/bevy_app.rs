@@ -188,7 +188,7 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
         app.add_audio_source::<GameAudio>();
     }
     #[cfg(target_os = "android")]
-    app.add_systems(Update, refocused);
+    app.add_systems(Update, (refocused, android_mouse));
     {
         use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
         let render = app.sub_app_mut(RenderApp);
@@ -1229,5 +1229,57 @@ fn key_codes(k: KeyCode) -> Option<(u8, u32)> {
 fn refocused(mut focus: MessageReader<bevy::window::WindowFocused>) {
     if focus.read().fold(false, |_, f| f.focused) {
         crate::android::immersive();
+        crate::android::mouse_refocused();
+    }
+}
+
+/// A mouse on Android (`android::take_mouse`, taken before winit made it a finger): the pointer
+/// where it is (or moved by it while captured, kept in the window), its buttons and its wheel.
+#[cfg(target_os = "android")]
+fn android_mouse(mut state: Local<(Vec2, u32)>, windows: Query<&Window>, screen: Res<Screen>) {
+    use crate::android::MouseEvent;
+    let events = crate::android::take_mouse();
+    if events.is_empty() {
+        return;
+    }
+    let Ok(win) = windows.single() else {
+        return;
+    };
+    crate::touch::set_in_use(false);
+    let size = Vec2::new(win.physical_width() as f32, win.physical_height() as f32);
+    for e in events {
+        let to = match e {
+            MouseEvent::At(x, y) => Vec2::new(x, y),
+            MouseEvent::By(dx, dy) => state.0 + Vec2::new(dx, dy),
+            MouseEvent::Buttons(b) => {
+                for (bit, button) in [(1, 0), (2, 1), (4, 2)] {
+                    if (b ^ state.1) & bit != 0 {
+                        input(Input::MouseButton {
+                            button,
+                            down: b & bit != 0,
+                        });
+                    }
+                }
+                state.1 = b;
+                continue;
+            }
+            MouseEvent::Wheel(v) => {
+                input(Input::Wheel {
+                    dz: (v * 120.0) as i32,
+                });
+                continue;
+            }
+        };
+        let to = to.clamp(Vec2::ZERO, (size - 1.0).max(Vec2::ZERO));
+        let (from, now) = (state.0.round(), to.round());
+        state.0 = to;
+        if now != from {
+            input(Input::MouseMotion {
+                dx: (now.x - from.x) as i32,
+                dy: (now.y - from.y) as i32,
+            });
+        }
+        let (x, y) = to_game(win, &screen, to / win.scale_factor());
+        input(Input::Cursor { x, y });
     }
 }
