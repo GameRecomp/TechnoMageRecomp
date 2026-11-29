@@ -59,6 +59,7 @@ fn on_input(i: rc_platform::Input) {
     const HWND: u32 = 0x10010;
     match i {
         Input::Key { scan, vk, down } => {
+            rc_platform::cursor::key_used();
             dinput::key(scan, down);
             let msg = if down {
                 user32::WM_KEYDOWN
@@ -73,9 +74,18 @@ fn on_input(i: rc_platform::Input) {
                 lparam: lp,
             });
         }
-        Input::MouseMotion { dx, dy } => dinput::mouse_motion(dx, dy, 0),
-        Input::Wheel { dz } => dinput::mouse_motion(0, 0, dz),
+        Input::MouseMotion { dx, dy } => {
+            if dx != 0 || dy != 0 {
+                rc_platform::cursor::mouse_used();
+            }
+            dinput::mouse_motion(dx, dy, 0)
+        }
+        Input::Wheel { dz } => {
+            rc_platform::cursor::mouse_used();
+            dinput::mouse_motion(0, 0, dz)
+        }
         Input::MouseButton { button, down } => {
+            rc_platform::cursor::mouse_used();
             dinput::mouse_button(usize::from(button), down);
             let msg = match (button, down) {
                 (0, true) => user32::WM_LBUTTONDOWN,

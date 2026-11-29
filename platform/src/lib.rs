@@ -326,6 +326,26 @@ pub mod touch {
     }
 }
 
+/// Milliseconds of the wall clock (for lapses: the rumble's, the pointer's idle time).
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn now_ms() -> u64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// The page's clock (`std` has none in a browser).
+#[cfg(target_family = "wasm")]
+pub(crate) fn now_ms() -> u64 {
+    #[link(wasm_import_module = "rc_js")]
+    unsafe extern "C" {
+        fn now_ms() -> f64;
+    }
+    // SAFETY: a plain call.
+    unsafe { now_ms() as u64 }
+}
+
 /// The gamepads' vibration, as the game asks for it (its force feedback): a strength from 0 to 1
 /// that the backends follow (Bevy's gamepads, Android's through JNI, the browser's). It lapses
 /// a quarter of a second after the game last set it, so a game that stops asking stops it.
@@ -336,24 +356,7 @@ pub mod rumble {
     static SET_AT: AtomicU64 = AtomicU64::new(0);
     const LAPSE_MS: u64 = 250;
 
-    #[cfg(not(target_family = "wasm"))]
-    fn now_ms() -> u64 {
-        use std::time::{SystemTime, UNIX_EPOCH};
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as u64)
-    }
-
-    /// The page's clock (`std` has none in a browser).
-    #[cfg(target_family = "wasm")]
-    fn now_ms() -> u64 {
-        #[link(wasm_import_module = "rc_js")]
-        unsafe extern "C" {
-            fn now_ms() -> f64;
-        }
-        // SAFETY: a plain call.
-        unsafe { now_ms() as u64 }
-    }
+    use crate::now_ms;
 
     /// The game's force (0 to 1).
     pub fn set(strength: f32) {
@@ -529,9 +532,34 @@ pub mod cursor {
     }
 
     /// The pointer stays shown while the game draws none (it hides its own while the keyboard
-    /// walks the hero; the mouse is still there): set per frame by the game.
+    /// walks the hero; the mouse is still there), until the keyboard was used last and the mouse
+    /// has lain still for five seconds: set per frame by the game.
     pub fn set_hold(on: bool) {
         SHOWN.lock().expect("cursor").hold = on;
+    }
+
+    /// The last use of the mouse (milliseconds, `now_ms`), and whether a key was used after it.
+    static MOUSE_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static KEY_LAST: AtomicBool = AtomicBool::new(false);
+
+    /// How long the mouse lies still after a key was used before the held pointer goes.
+    const IDLE_MS: u64 = 5000;
+
+    /// The mouse was used (moved, a button, the wheel).
+    pub fn mouse_used() {
+        MOUSE_AT.store(crate::now_ms(), Ordering::Relaxed);
+        KEY_LAST.store(false, Ordering::Relaxed);
+    }
+
+    /// A key was used.
+    pub fn key_used() {
+        KEY_LAST.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the keyboard plays: a key used after the mouse, which has lain still a while.
+    fn mouse_idle() -> bool {
+        KEY_LAST.load(Ordering::Relaxed)
+            && crate::now_ms().saturating_sub(MOUSE_AT.load(Ordering::Relaxed)) >= IDLE_MS
     }
 
     /// The pointer drawn in this frame is the one before (the game drew it alike).
@@ -573,7 +601,7 @@ pub mod cursor {
     /// [`current`] at frame `frame` (for a present hook, which runs while the frame is locked).
     pub fn current_at(frame: u64) -> (u64, Option<Arc<Image>>) {
         let mut s = SHOWN.lock().expect("cursor");
-        if frame > s.frame + KEEP && !s.hold {
+        if frame > s.frame + KEEP && !(s.hold && !mouse_idle()) {
             return (s.generation, None);
         }
         if s.image.is_none() {
@@ -584,6 +612,22 @@ pub mod cursor {
             });
         }
         (s.generation, s.image.clone())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn held_pointer_goes_after_the_keyboard() {
+            mouse_used();
+            key_used();
+            assert!(!mouse_idle(), "the mouse just moved");
+            MOUSE_AT.store(crate::now_ms() - IDLE_MS, Ordering::Relaxed);
+            assert!(mouse_idle(), "keys, the mouse still for five seconds");
+            mouse_used();
+            assert!(!mouse_idle(), "the mouse used again");
+        }
     }
 }
 
