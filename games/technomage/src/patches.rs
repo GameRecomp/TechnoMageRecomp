@@ -2132,9 +2132,13 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
         return 0;
     }
     // A boss's life tube down the right side (buckets 20 to 23, the character menu's): to the
-    // right edge, where the menu's right half goes too.
+    // right edge, where the menu's right half goes too. Only it: not with the options panel shown
+    // (pause state bit 1) or in the character menu, whose texts share the buckets (the end of a
+    // long line went to the edge: the information page's build time, a key's picture in a hint).
     if (16..=24).contains(&bucket)
         && centre >= gw - 140
+        && m.ld32(PAUSE_STATE) & 2 == 0
+        && !character_menu(m.ld32(PAUSE_STATE))
         && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
     {
         return 2 * ox;
@@ -2158,9 +2162,11 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
     let closing = MENU_SINCE.load(std::sync::atomic::Ordering::Relaxed) < MENU_CLOSING;
     let menu = character_menu(state) || (closing && state == 0x800 && flags == 0);
     // The wheel to change a box's item (buckets 2 to 5, about the box, reaching past the middle)
-    // and the sparkles over the boxes: on the left with the boxes, in one piece.
+    // and the sparkles over the boxes: on the left with the boxes, in one piece. What those
+    // buckets show in the book on the right (from x 438: the rucksack's picture at a hint) goes
+    // with the book.
     if menu && (2..=5).contains(&bucket) {
-        return 0;
+        return if centre < BOOK_LEFT { 0 } else { 2 * ox };
     }
     let split = matches!(bucket, 2..=11 | 16..=24) && top < 340;
     if menu && split {
@@ -2169,13 +2175,17 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
     ox
 }
 
+/// The left edge of the character menu's book on the right (its frame from x 438).
+const BOOK_LEFT: i32 = 438;
+
 /// Whether the interface is split to the edges now (the character menu, `ui_shift`): kept per
 /// frame for the pointer, which input moves between frames.
-/// Whether the pause state is the character menu's: 0x40, with 0x1000 at a level up (which
-/// shows it with the stat bars to raise; their ends are models at their place on the 640 pixels,
-/// which only the split brings the bars to).
+/// Whether the pause state is the character menu's: bit 0x40, as the game tests it. 0x40 opened
+/// with S or I, 0x1040 at a level up (which shows it with the stat bars to raise; their ends are
+/// models at their place on the 640 pixels, which only the split brings the bars to), 0x870 when
+/// the game opens it itself for a hint (the rucksack's at the start).
 fn character_menu(state: u32) -> bool {
-    state & !0x1000 == 0x40
+    state & 0x40 != 0
 }
 
 /// Frames since the character menu was last open (its state 0x40), and how long it slides
