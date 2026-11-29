@@ -509,3 +509,13 @@ times the colour 64,64,32: at most a quarter darker, a bluish print), alpha test
 The characters' round shadows use the same blend with the colour 192,192,192. With native resolution
 they showed as black rectangles: the blend's factors applied to the target's alpha as well (0 there),
 and the window shows the target's alpha; see the decision log (2026-11-29).
+
+### A light's lens flare (2026-11-29)
+
+Lights such as the lantern in the first rooms have a lens flare: twelve small quads (code 0x2e) in the
+ordering table's bucket 2, made by the objects' and effects' function (`0x401ff0` → `0x457e10`), at C +
+t·(L − C) with C = (320, 240) and fixed fractions t (from about −1 to 0.9). L is the light's place on the
+screen, also drawn in the world as a star of triangles (code 0x32, a common corner). In widescreen L is on
+the wider screen (the projection is) while C stays at 320: the game takes its centre from somewhere other
+than `SCREEN_W` or `CENTER_X`, which are the wider screen's in that function. Where **(open)**: none of the
+code linking into bucket 2 (`0x795860`) nor the constants 320 and 240 near each other lead to it.

@@ -1746,12 +1746,53 @@ fn camera(c: &mut Cpu) {
     wide_screen(c, |c| call_original(c, CAMERA));
 }
 
+/// The world's objects and effects (`WORLD[1]`), and the primitives it made last (from, to).
+const EFFECTS: u32 = 0x0040_1ff0;
+static EFFECTS_PRIMS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A light's lens flare (quads in bucket 2, made by `EFFECTS`): the game puts its pieces on the
+/// line from the light, at its place on the wider screen, through (320, 240), the middle of the
+/// 640 pixels, at fixed fractions `t` of the way (C + t·(L − C)); the line belongs through the
+/// wider screen's middle, a margin further right. The light itself is drawn in the world as a
+/// star of triangles (`stars`: their common corner): the one on a piece's line is its L, and the
+/// piece goes right by the margin times 1 − t. Without such a star, by the margin (as t = 0).
+fn lens_flare_shift(centre: (i32, i32), stars: &[(i32, i32)], ox: i32) -> i32 {
+    let c = (GAME_W / 2, GAME_H / 2);
+    let f = ((centre.0 - c.0) as f32, (centre.1 - c.1) as f32);
+    let len = (f.0 * f.0 + f.1 * f.1).sqrt();
+    if len < 1.0 {
+        return ox;
+    }
+    // The star nearest the piece's line (within a few pixels).
+    let best = stars
+        .iter()
+        .map(|&(x, y)| {
+            let v = ((x - c.0) as f32, (y - c.1) as f32);
+            ((f.0 * v.1 - f.1 * v.0).abs() / len, v)
+        })
+        .filter(|(d, v)| *d < 4.0 && v.0 * v.0 + v.1 * v.1 > 1.0)
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    match best {
+        Some((_, v)) => {
+            let t = (f.0 * v.0 + f.1 * v.1) / (v.0 * v.0 + v.1 * v.1);
+            (ox as f32 * (1.0 - t)).round() as i32
+        }
+        None => ox,
+    }
+}
+
 /// The world's functions (`WORLD`), each on the wider screen.
 macro_rules! world_fns {
     ($($name:ident = $i:expr),*) => {
         $(fn $name(c: &mut Cpu) {
             WORLD_DRAWN.store(true, std::sync::atomic::Ordering::Relaxed);
+            let from = c.mem().ld32(PRIM_NEXT);
             wide_screen(c, |c| call_original(c, WORLD[$i]));
+            if WORLD[$i] == EFFECTS {
+                // The primitives it made (`lens_flare`).
+                let to = c.mem().ld32(PRIM_NEXT);
+                EFFECTS_PRIMS.store(u64::from(from) << 32 | u64::from(to), std::sync::atomic::Ordering::Relaxed);
+            }
         })*
         const WORLD_FNS: [fn(&mut Cpu); WORLD.len()] = [$($name),*];
     };
@@ -1830,6 +1871,12 @@ fn draw_split(c: &mut Cpu) {
     let mut prev = last;
     let mut bucket = 0x3ff;
     let mut guard = 0;
+    // The world's stars of triangles (a light's glow): the common corner of three or more
+    // (`lens_flare_shift`), and the effects' primitives (the flare's among them).
+    let mut corners: std::collections::HashMap<(i32, i32), u32> = std::collections::HashMap::new();
+    let mut stars: Option<Vec<(i32, i32)>> = None;
+    let effects = EFFECTS_PRIMS.load(std::sync::atomic::Ordering::Relaxed);
+    let effects = (effects >> 32) as u32..effects as u32;
     while node != 0 && guard < 1 << 20 {
         if (first..=last).contains(&node) {
             bucket = (node - first) / 16;
@@ -1894,6 +1941,43 @@ fn draw_split(c: &mut Cpu) {
                 }
             }
         } else if bucket < WORLD_BUCKET {
+            if bucket == 2
+                && effects.contains(&node)
+                && m.ld8(node + 0xf) & 0xfc == 0x2c
+                && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
+            {
+                // A piece of a lens flare: see `lens_flare_shift`.
+                let stars = stars.get_or_insert_with(|| {
+                    corners
+                        .iter()
+                        .filter(|(_, &n)| n >= 3)
+                        .map(|(&at, _)| at)
+                        .collect()
+                });
+                let offsets = vertex_offsets(m.ld8(node + 0xf));
+                let xs: Vec<i32> = offsets
+                    .iter()
+                    .map(|&o| i32::from(m.ld16(node + o) as i16))
+                    .collect();
+                let ys: Vec<i32> = offsets
+                    .iter()
+                    .map(|&o| i32::from(m.ld16(node + o + 2) as i16))
+                    .collect();
+                let centre = (
+                    xs.iter().sum::<i32>() / xs.len() as i32,
+                    ys.iter().sum::<i32>() / ys.len() as i32,
+                );
+                let shift = lens_flare_shift(centre, stars, ox as i32);
+                for (&o, &x) in offsets.iter().zip(&xs) {
+                    let v = (x + shift) as u16;
+                    set(node + o, v as u8);
+                    set(node + o + 1, (v >> 8) as u8);
+                }
+                prev = node;
+                node = m.ld32(node);
+                guard += 1;
+                continue;
+            }
             // The pointer the game draws itself (buckets 4 to 6) is where the finger or mouse
             // is already (`draw_object`): moved as the interface, it lay a margin off, or two
             // in the split character menu.
@@ -1964,7 +2048,18 @@ fn draw_split(c: &mut Cpu) {
                     set(node + o + 1, (v >> 8) as u8);
                 }
             }
-        } else if bucket <= RADAR_LAST_BUCKET {
+        } else {
+            // A star of triangles in the world (a light's glow): its corner (`lens_flare_shift`).
+            let code = m.ld8(node + 0xf);
+            if code & 0xfc == 0x30 {
+                let at = (
+                    i32::from(m.ld16(node + 0x10) as i16),
+                    i32::from(m.ld16(node + 0x12) as i16),
+                );
+                *corners.entry(at).or_insert(0) += 1;
+            }
+        }
+        if (WORLD_BUCKET..=RADAR_LAST_BUCKET).contains(&bucket) && !(first..=last).contains(&node) {
             // The compass (with the item, in the top right corner) and the radar (bottom right):
             // models drawn so near that they have the world's first buckets to themselves, at
             // their places on the 640 pixels (the widened projection does not move them): to the
