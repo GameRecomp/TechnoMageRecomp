@@ -1868,11 +1868,15 @@ fn draw_split(c: &mut Cpu) {
     let m = c.mem();
     let last = arg(c, 0);
     let ox = rc_hle::ddraw::margin();
+    let sparkles = box_sparkles(m, last);
     if ox == 0 {
         let undo = cover_background(m, last);
         call_original(c, DRAW_OT);
         for (at, link) in undo {
             m.st32(at, link);
+        }
+        for (a, v) in sparkles.into_iter().rev() {
+            m.st8(a, v);
         }
         return;
     }
@@ -2144,6 +2148,98 @@ fn draw_split(c: &mut Cpu) {
     for (a, v) in changed.into_iter().rev() {
         m.st8(a, v);
     }
+    for (a, v) in sparkles.into_iter().rev() {
+        m.st8(a, v);
+    }
+}
+
+/// The four boxes of the selected weapon, spell, defence item and tool as the game shows them
+/// while playing: their left edge, the first one's top, the step down, their size.
+const HUD_BOX_X: i32 = 32;
+const HUD_BOX_Y: i32 = 142;
+const HUD_BOX_STEP: i32 = 48;
+const HUD_BOX_SIZE: i32 = 32;
+
+/// A deviation from the original game (in 4:3 too): the sparkles over the boxes when their
+/// items are new (bucket 2, textured quads; at the first opening of the character menu after
+/// the items came, as after the developer menu's full equipment) are drawn where the boxes are
+/// while playing, also when the character menu has moved them right beside the stat bars, so
+/// they sparkled over the bars' ends. Each sparkle over a box's place is moved by as much as
+/// that box's item picture (a sprite in bucket 9 at the box's top left) lies from it: nothing
+/// while playing, as far as the menu's boxes are (and with them as they slide in). Returns the
+/// bytes changed (address, value before), to put back after the draw.
+fn box_sparkles(m: Mem, last: u32) -> Vec<(u32, u8)> {
+    let mut changed = Vec::new();
+    if !character_menu(m.ld32(PAUSE_STATE)) {
+        return changed;
+    }
+    let first = last - 0x3ff * 16;
+    let row_of = |y: i32| {
+        let r = (y - HUD_BOX_Y).div_euclid(HUD_BOX_STEP);
+        ((0..4).contains(&r) && y - HUD_BOX_Y - r * HUD_BOX_STEP < HUD_BOX_SIZE + 4).then_some(r)
+    };
+    // The item pictures (bucket 9, sprites): where each box's is now.
+    let mut moved: [Option<(i32, i32)>; 4] = [None; 4];
+    let mut sparkles = Vec::new();
+    let mut node = m.ld32(last);
+    let mut bucket = 0x3ff;
+    let mut guard = 0;
+    while node != 0 && guard < 1 << 20 {
+        if (first..=last).contains(&node) {
+            bucket = (node - first) / 16;
+            if bucket < 2 {
+                break;
+            }
+        } else if bucket == 9 && m.ld8(node + 0xf) & 0xfc == 0x64 {
+            let (x, y) = (
+                i32::from(m.ld16(node + 0x10) as i16),
+                i32::from(m.ld16(node + 0x12) as i16),
+            );
+            // The picture lies a pixel below the box's top while the menu shows it.
+            if let Some(r) = row_of(y - 1).or(row_of(y)) {
+                let y0 = HUD_BOX_Y + r * HUD_BOX_STEP;
+                moved[r as usize].get_or_insert((x - HUD_BOX_X, y - y0));
+            }
+        } else if bucket == 2 && m.ld8(node + 0xf) & 0xfc == 0x2c {
+            sparkles.push(node);
+        }
+        node = m.ld32(node);
+        guard += 1;
+    }
+    for node in sparkles {
+        let offsets = vertex_offsets(m.ld8(node + 0xf));
+        let at = |o: u32| {
+            (
+                i32::from(m.ld16(node + o) as i16),
+                i32::from(m.ld16(node + o + 2) as i16),
+            )
+        };
+        let n = offsets.len() as i32;
+        let (cx, cy) = offsets
+            .iter()
+            .map(|&o| at(o))
+            .fold((0, 0), |(a, b), (x, y)| (a + x, b + y));
+        let (cx, cy) = (cx / n, cy / n);
+        if !(HUD_BOX_X - 8..HUD_BOX_X + HUD_BOX_SIZE + 8).contains(&cx) {
+            continue;
+        }
+        let Some((dx, dy)) = row_of(cy).and_then(|r| moved[r as usize]) else {
+            continue;
+        };
+        if dx == 0 {
+            continue;
+        }
+        for &o in &offsets {
+            let (x, y) = at(o);
+            for (a, v) in [(node + o, x + dx), (node + o + 2, y + dy)] {
+                let v = v as u16;
+                changed.push((a, m.ld8(a)));
+                changed.push((a + 1, m.ld8(a + 1)));
+                m.st16(a, v);
+            }
+        }
+    }
+    changed
 }
 
 /// A rectangle primitive's width: where it is (offset) and how much (none for other kinds).

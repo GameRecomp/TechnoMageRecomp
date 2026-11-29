@@ -519,3 +519,15 @@ screen, also drawn in the world as a star of triangles (code 0x32, a common corn
 the wider screen (the projection is) while C stays at 320: the game takes its centre from somewhere other
 than `SCREEN_W` or `CENTER_X`, which are the wider screen's in that function. Where **(open)**: none of the
 code linking into bucket 2 (`0x795860`) nor the constants 320 and 240 near each other lead to it.
+
+### The boxes' sparkles in the character menu: an original bug, fixed (2026-11-29)
+
+When the four boxes (weapon, spell, defence item, tool) get new items, the game makes them sparkle at the
+first opening of the character menu (seen after the developer menu's full equipment, with a new game, then
+a level start: the game opens the menu itself for the rucksack's hint). The sparkles (textured quads,
+bucket 2) are drawn at the boxes' places while playing (x 32, y 142, 190, 238, 286), also when the menu
+has moved the boxes right beside the stat bars (their item pictures, sprites in bucket 9, at x 223), so
+they sparkled over the bars' left ends. The same in the original game's 4:3. **Deviation from the
+original**, in 4:3 and widescreen alike: with the character menu open (`box_sparkles`), each sparkle over
+a box's place while playing moves by as far as that box's item picture lies from it this frame; while
+playing that is nothing, so only the menu's sparkles change.
