@@ -512,7 +512,7 @@ pub fn touch_bar(c: &mut Cpu) {
     }
     rc_platform::touch::set_mode(mode);
     let pad = rc_platform::touch::pad_layout();
-    TOUCH_DPAD.store(pad && mode != Mode::Menu, Ordering::Relaxed);
+    TOUCH_DPAD.store(pad, Ordering::Relaxed);
     // About an eighth of the screen's height: a finger's width on a phone (the 34 pixels before
     // were 4 to 5 mm there); the actions' larger, further apart.
     const SIZE: i32 = 52;
@@ -575,7 +575,7 @@ pub fn touch_bar(c: &mut Cpu) {
         let shown = match mode {
             Mode::Play => k < CLOSE_BUTTON,
             Mode::Dialog => k == OK_BUTTON || (k == CLOSE_BUTTON && state & 0x40 != 0),
-            Mode::Menu => k == CLOSE_BUTTON,
+            Mode::Menu => k == CLOSE_BUTTON || k == OK_BUTTON,
         };
         if !shown {
             *place = [0.0; 4];

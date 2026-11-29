@@ -84,8 +84,9 @@ pub mod touch {
     }
 
     /// What the game shows, for the fingers (`finger`): played (the directional pad on the left
-    /// half, the action on the right), a dialogue (the pad only low on the left, the rest the
-    /// mouse's: its answers are chosen there) or a menu (the fingers the mouse's).
+    /// half, the action on the right), a dialogue or a menu (the pad only low on the left, to
+    /// go through answers and options as the arrows do; the rest the mouse's: they are chosen
+    /// there too).
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Mode {
         Play,
@@ -107,8 +108,8 @@ pub mod touch {
         }
     }
 
-    /// Where a finger puts the pad down in a dialogue: the left part of the screen's width, the
-    /// lower part of its height (480).
+    /// Where a finger puts the pad down in a dialogue or menu: the left part of the screen's
+    /// width, the lower part of its height (480).
     pub const DIALOG_PAD_WIDTH: f32 = 0.4;
     pub const DIALOG_PAD_TOP: f32 = 216.0;
 
@@ -215,10 +216,11 @@ pub mod touch {
                 }
                 let pad_here = match mode() {
                     Mode::Play => x < width / 2.0,
-                    Mode::Dialog => x < width * DIALOG_PAD_WIDTH && y >= DIALOG_PAD_TOP,
-                    Mode::Menu => return false,
+                    Mode::Dialog | Mode::Menu => {
+                        x < width * DIALOG_PAD_WIDTH && y >= DIALOG_PAD_TOP
+                    }
                 };
-                if !pad_here && mode() == Mode::Dialog {
+                if !pad_here && mode() != Mode::Play {
                     return false;
                 }
                 if pad_here {
