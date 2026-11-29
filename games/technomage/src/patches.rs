@@ -1940,6 +1940,7 @@ fn draw_split(c: &mut Cpu) {
     let mut corners: std::collections::HashMap<(i32, i32), u32> = std::collections::HashMap::new();
     let mut stars: Option<Vec<(i32, i32)>> = None;
     let world_prims = std::mem::take(&mut *WORLD_PRIMS.lock().expect("world primitives"));
+    let key_sprites = crate::controls::key_sprites(m);
     let made_by = |node: u32| {
         world_prims
             .iter()
@@ -2119,7 +2120,8 @@ fn draw_split(c: &mut Cpu) {
                     .map(|&o| i32::from(m.ld16(node + o + 2) as i16))
                     .min()
                     .unwrap_or(0);
-                let shift = ui_shift(m, bucket, (lo + hi) / 2, top, gw, ox);
+                let key = crate::controls::key_sprite_action(m, node, &key_sprites).is_some();
+                let shift = ui_shift(m, bucket, (lo + hi) / 2, top, gw, ox, key);
                 for (&o, &x) in offsets.iter().zip(&xs) {
                     let v = (x + shift) as u16;
                     set(node + o, v as u8);
@@ -2291,7 +2293,15 @@ fn rect_width(m: Mem, node: u32, code: u8) -> Option<(u32, i32)> {
 /// then): left of the middle to the left edge, right of it to the right one. Its description
 /// (with the key pictures in its text), a dialogue, the pause menu, the map stay in the middle
 /// (RESEARCH.md, "Widescreen").
-pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: i32) -> i32 {
+pub(crate) fn ui_shift(
+    m: Mem,
+    bucket: u32,
+    centre: i32,
+    top: i32,
+    gw: i32,
+    ox: i32,
+    key_picture: bool,
+) -> i32 {
     // Without widescreen (a margin for the touch screen's buttons) the interface stays whole.
     if !rc_platform::render::widescreen() {
         return ox;
@@ -2308,8 +2318,10 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
     // A boss's life tube down the right side (buckets 20 to 23, the character menu's): to the
     // right edge, where the menu's right half goes too. Only it: not with the options panel shown
     // (pause state bit 1) or in the character menu, whose texts share the buckets (the end of a
-    // long line went to the edge: the information page's build time, a key's picture in a hint).
+    // long line went to the edge: the information page's build time, a key's picture in a hint),
+    // nor a key's picture in a dialogue's text (`key_picture`: the first door's Ctrl).
     if (16..=24).contains(&bucket)
+        && !key_picture
         && centre >= gw - 140
         && m.ld32(PAUSE_STATE) & 2 == 0
         && !character_menu(m.ld32(PAUSE_STATE))

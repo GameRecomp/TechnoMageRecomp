@@ -197,14 +197,10 @@ static KEY_PICTURES: Mutex<Vec<KeyPicture>> = Mutex::new(Vec::new());
 /// A key picture's place (x, y, width, height) and its action.
 type KeyPicture = (i32, i32, u32, u32, u16);
 
-/// Before the frame's ordering table is drawn (its last node): its interface's sprites that
-/// are an action's key picture, noted (moved on the wider screen as they will be,
-/// `patches::ui_shift`).
-pub fn note_key_pictures(m: Mem, last: u32, ox: i32) {
-    if !rc_hle::dinput::pad_in_use() {
-        return;
-    }
-    let sprites: Vec<(u32, u16)> = SPRITE_ACTIONS
+/// The key pictures' sprites as the game made them: their texture rectangle (u, v, width,
+/// height, a byte each) and their action.
+pub fn key_sprites(m: Mem) -> Vec<(u32, u16)> {
+    SPRITE_ACTIONS
         .iter()
         .enumerate()
         .filter(|(_, a)| **a != 0)
@@ -212,7 +208,31 @@ pub fn note_key_pictures(m: Mem, last: u32, ox: i32) {
             let sp = m.ld32(KEY_SPRITES + 4 * i as u32);
             (sp != 0).then(|| (m.ld32(sp + 7), a))
         })
-        .collect();
+        .collect()
+}
+
+/// The action whose key picture the primitive `node` is, if it is one (a sprite showing the
+/// rectangle of one of `sprites`, `key_sprites`).
+pub fn key_sprite_action(m: Mem, node: u32, sprites: &[(u32, u16)]) -> Option<u16> {
+    if m.ld8(node + 0xf) & 0xfc != 0x64 {
+        return None;
+    }
+    // A sprite: u, v at +0x14, width and height at +0x18 (as u16), x and y at +0x10.
+    let key = u32::from(m.ld8(node + 0x14))
+        | u32::from(m.ld8(node + 0x15)) << 8
+        | u32::from(m.ld8(node + 0x18)) << 16
+        | u32::from(m.ld8(node + 0x1a)) << 24;
+    sprites.iter().find(|(k, _)| *k == key).map(|&(_, a)| a)
+}
+
+/// Before the frame's ordering table is drawn (its last node): its interface's sprites that
+/// are an action's key picture, noted (moved on the wider screen as they will be,
+/// `patches::ui_shift`).
+pub fn note_key_pictures(m: Mem, last: u32, ox: i32) {
+    if !rc_hle::dinput::pad_in_use() {
+        return;
+    }
+    let sprites = key_sprites(m);
     let first = last - 0x3ff * 16;
     let mut node = m.ld32(last);
     let mut bucket = 0x3ff;
@@ -221,13 +241,8 @@ pub fn note_key_pictures(m: Mem, last: u32, ox: i32) {
     while node != 0 && guard < 1 << 20 {
         if (first..=last).contains(&node) {
             bucket = (node - first) / 16;
-        } else if bucket < crate::patches::WORLD_BUCKET && m.ld8(node + 0xf) & 0xfc == 0x64 {
-            // A sprite: u, v at +0x14, width and height at +0x18 (as u16), x and y at +0x10.
-            let key = u32::from(m.ld8(node + 0x14))
-                | u32::from(m.ld8(node + 0x15)) << 8
-                | u32::from(m.ld8(node + 0x18)) << 16
-                | u32::from(m.ld8(node + 0x1a)) << 24;
-            if let Some(&(_, action)) = sprites.iter().find(|(k, _)| *k == key) {
+        } else if bucket < crate::patches::WORLD_BUCKET {
+            if let Some(action) = key_sprite_action(m, node, &sprites) {
                 if found.len() < 64 {
                     let (x, y) = (
                         i32::from(m.ld16(node + 0x10) as i16),
@@ -240,7 +255,7 @@ pub fn note_key_pictures(m: Mem, last: u32, ox: i32) {
                     let shift = if ox == 0 {
                         0
                     } else {
-                        crate::patches::ui_shift(m, bucket, x + pw as i32 / 2, y, 640, ox)
+                        crate::patches::ui_shift(m, bucket, x + pw as i32 / 2, y, 640, ox, true)
                     };
                     found.push((x + shift, y, pw, ph, action));
                 }
