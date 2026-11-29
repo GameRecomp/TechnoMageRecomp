@@ -409,6 +409,19 @@ pub mod render {
         ANTIALIAS.load(Ordering::Relaxed)
     }
 
+    static OPENGL: AtomicBool = AtomicBool::new(false);
+
+    /// The window drawn with OpenGL rather than the system's primary graphics (Vulkan, Direct3D
+    /// 12, Metal): the settings' `renderer=opengl`, read before the window opens (`WGPU_BACKEND`
+    /// still decides when set).
+    pub fn set_opengl(on: bool) {
+        OPENGL.store(on, Ordering::Relaxed);
+    }
+
+    pub fn opengl() -> bool {
+        OPENGL.load(Ordering::Relaxed)
+    }
+
     /// The frame rate shown in a corner of the picture: 0 not, 1 the frame rate, 2 with where a
     /// frame's time goes below it (`fps::set_details`).
     pub fn set_show_fps(mode: u8) {

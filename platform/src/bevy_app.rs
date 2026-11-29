@@ -209,8 +209,9 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
     std::process::exit(0);
 }
 
-/// The graphics backends Bevy may draw the window with: `WGPU_BACKEND` if set, else the primary
-/// ones (Vulkan, Direct3D 12, Metal) when any of them has an adapter, else all (OpenGL).
+/// The graphics backends Bevy may draw the window with: `WGPU_BACKEND` if set, else OpenGL with
+/// the settings' `renderer=opengl` (`render::opengl`), else the primary ones (Vulkan, Direct3D
+/// 12, Metal) when any of them has an adapter, else all (OpenGL).
 ///
 /// Bevy's default, all backends at high performance, can choose an OpenGL adapter over a
 /// software Vulkan one (a virtual machine's SVGA3D driver beside lavapipe). Its OpenGL surface for
@@ -219,6 +220,9 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
 fn window_backends() -> Backends {
     if let Some(b) = Backends::from_env() {
         return b;
+    }
+    if crate::render::opengl() {
+        return Backends::GL;
     }
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: Backends::PRIMARY,

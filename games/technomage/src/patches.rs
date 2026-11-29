@@ -1413,7 +1413,12 @@ fn register_font(m: Mem, font: u32) {
 // --- Settings ------------------------------------------------------------------------------------
 
 /// The project's settings, in the user directory beside the game's own `TechnoMage.ini`.
-const SETTINGS: &str = "TechnoMageRecomp.cfg";
+pub(crate) const SETTINGS: &str = "TechnoMageRecomp.cfg";
+
+/// The settings' line for the window's graphics: `auto` (the system's primary ones: Vulkan,
+/// Direct3D 12, Metal; the default) or `opengl`. Only in the file (the window opens with it, before
+/// the game runs: `crate::renderer_setting`).
+pub(crate) const RENDERER: &str = "renderer";
 
 fn settings_path() -> Option<std::path::PathBuf> {
     rc_runtime::vfs::get().user_dir.map(|d| d.join(SETTINGS))
@@ -1428,6 +1433,8 @@ fn load_settings() {
                 (sw.set)(v.min(sw.levels - 1));
             } else if k.trim() == crate::controls::SETTING {
                 crate::controls::set_setting(v.trim());
+            } else if k.trim() == RENDERER {
+                rc_platform::render::set_opengl(v.trim() == "opengl");
             }
         }
     }
@@ -1447,6 +1454,14 @@ pub(crate) fn save_settings() {
         "{}={}\n",
         crate::controls::SETTING,
         crate::controls::setting()
+    );
+    text += &format!(
+        "{RENDERER}={}\n",
+        if rc_platform::render::opengl() {
+            "opengl"
+        } else {
+            "auto"
+        }
     );
     let how = rc_runtime::host::Open {
         write: true,
