@@ -1948,10 +1948,11 @@ fn draw_split(c: &mut Cpu) {
                     set(node + o + 1, (v >> 8) as u8);
                 }
             }
-        } else if bucket < COMPASS_BUCKETS {
-            // The compass (with the item, in the top right corner): a model drawn so near that it
-            // has the world's first buckets to itself, at its place on the 640 pixels (the
-            // widened projection does not move it): to the right edge, as the interface's corner.
+        } else if bucket <= RADAR_LAST_BUCKET {
+            // The compass (with the item, in the top right corner) and the radar (bottom right):
+            // models drawn so near that they have the world's first buckets to themselves, at
+            // their places on the 640 pixels (the widened projection does not move them): to the
+            // right edge, as the interface's corners.
             let code = m.ld8(node + 0xf);
             let offsets = vertex_offsets(code);
             let at = |o: u32| {
@@ -1963,7 +1964,9 @@ fn draw_split(c: &mut Cpu) {
             if !offsets.is_empty()
                 && offsets.iter().all(|&o| {
                     let (x, y) = at(o);
-                    (GAME_W * 3 / 4..=GAME_W).contains(&x) && y < COMPASS_BOTTOM
+                    let compass = bucket < COMPASS_BUCKETS && y < COMPASS_BOTTOM;
+                    let radar = (RADAR_TOP..=GAME_H).contains(&y);
+                    (GAME_W * 3 / 4..=GAME_W).contains(&x) && (compass || radar)
                 })
             {
                 for &o in &offsets {
@@ -2026,10 +2029,13 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
         return 2 * ox;
     }
     // The selected weapon, spell, defence item and tool (four boxes down the left side, buckets
-    // 9 and 10) and the sparkles over them (bucket 2) keep to the left edge as well. Only those
+    // 9 and 10), the sparkles over them (bucket 2) and the tool's stopwatch while it cannot be
+    // used again (bucket 8, not in the character menu) keep to the left edge as well. Only those
     // buckets: a level up shows the stat bars as the character menu does, their labels
     // (bucket 7) and ends in the same corner, and they stay with their bars.
-    if matches!(bucket, 2 | 9 | 10)
+    let boxes =
+        matches!(bucket, 2 | 9 | 10) || (bucket == 8 && !character_menu(m.ld32(PAUSE_STATE)));
+    if boxes
         && centre < 140
         && (120..=340).contains(&top)
         && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
@@ -2122,10 +2128,18 @@ fn pointer_screen_x(x: i32) -> i32 {
 /// The interface's width in the game's pixels.
 const GAME_W: i32 = 640;
 
+/// The interface's height in the game's pixels.
+const GAME_H: i32 = 480;
+
 /// The world's buckets the compass's model falls in (it is drawn right before the camera) and
 /// the bottom of its corner (`draw_split`).
 const COMPASS_BUCKETS: u32 = 0x90;
 const COMPASS_BOTTOM: i32 = 130;
+
+/// The radar's (a tool, in the bottom right corner): a model as the compass, in the world's
+/// first buckets and the one after the compass's (its disc), and the top of its corner.
+const RADAR_LAST_BUCKET: u32 = 0x90;
+const RADAR_TOP: i32 = 330;
 
 /// A primitive's room in the game's arena (`PRIM_NEXT`).
 const PRIM_SIZE: u32 = 0x3c;
