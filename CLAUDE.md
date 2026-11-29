@@ -13,7 +13,7 @@ M0–M4 done; M5–M8 nearly (docs/PLAN.md). The game boots natively (Bevy windo
 browser (`technomage-web` + `web/player.js`, JSPI, WebGL2), German, English, French, Italian and Spanish, intro to
 the first rooms; the
 converter (CLI and page) builds packages from the archive.org media. Open: playing through by hand, saving and
-loading, sound by ear, Windows by hand, the v0.1 tag (draft notes in `docs/RELEASE-NOTES.md`).
+loading, sound by ear, Windows by hand, the v1.0 tag (draft notes in `docs/RELEASE-NOTES.md`).
 
 ```sh
 cargo run -p rc-cli --release -- lift orig/technomage/cd-de # generated/ (16 shards), then:

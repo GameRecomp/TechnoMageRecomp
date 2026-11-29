@@ -92,7 +92,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | M6  | Sound and video | 🔶 | Miles samples (2D and 3D), music (`Mus/*.WAV` by `Music.cfg`), speech (`Spc/*.PCK`); the Bink intro and cut scenes through the lifted `binkw32.dll` with DirectSound audio. |
 | M7  | In game | 🔶 | All eight worlds of the German release can be played through; saves load; English starts and plays a level; scripted soak runs without trap. |
 | M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page download (or take) the medium of the chosen language from its fixed archive.org URL and produce Windows and Linux builds and a browser build; all three start and reach a level. |
-| M9  | **Release v0.1** | ⬜ | Played through on Linux, Windows and in the browser; release notes with the known issues. |
+| M9  | **Release v1.0** | ⬜ | Played through on Linux, Windows and in the browser; release notes with the known issues. |
 
 ### M0 – Foundation
 
@@ -312,11 +312,11 @@ Binary treatment:
       display cutout used (#1)
 - [ ] Android checked on a device (start, unpacking, Vulkan, sound, touch, saving, the bars hidden)
 
-### M9 – Release v0.1
+### M9 – Release v1.0
 
 - [ ] Played through on Linux, Windows and in the browser, in both languages (by hand)
 - [x] Release notes with the known issues (`docs/RELEASE-NOTES.md`, a draft until the tag); README for players
-- [ ] Tag `v0.1.0` and publish the release (the release workflow attaches the converter)
+- [ ] Tag `v1.0.0` and publish the release (the release workflow attaches the converter)
 
 ## Patches
 
@@ -378,7 +378,7 @@ How the recompiled game fits into it:
 | UPX unpacking | wrong image | byte-identical to `upx -d`; both hashes pinned |
 | Data on the CD (Mov, Mus, Spc: ~580 MB) | big downloads, browser storage limits | copy only what the game reads; stream from the medium; ask for persistent storage |
 | Miles 3D audio in HLE | wrong spatial sound | simple model first (attenuation, pan); the game's own distances |
-| JSPI and wgpu in browsers | Firefox/Safari support | JSPI is in Chrome and Firefox; WebGL2 fallback for wgpu; Safari not a target for v0.1 |
+| JSPI and wgpu in browsers | Firefox/Safari support | JSPI is in Chrome and Firefox; WebGL2 fallback for wgpu; Safari not a target for v1.0 |
 | archive.org items change or vanish | download fails | pinned SHA-256 refuses changed files; local media keep working |
 
 ## Research questions
@@ -481,3 +481,4 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-11-29 | **The frame rate five of its font's pixels from the top left corner** (two before): clear of a phone screen's rounded corner. |
 | 2026-11-29 | **Touch in the game's menus: the pad low on the left and OK**, as in a dialogue: the options are gone through as the arrows do, OK chooses (the gamepad's square, as Enter), the rest of the screen stays the mouse's. |
 | 2026-11-29 | **Android: a mouse is a mouse, with pointer capture.** winit 0.30 makes every pointer on Android a finger and drops a mouse's moves without a button (0.31's beta still skips mice); a USB or Bluetooth mouse worked as a finger. As SDL does in its Java activity, `android.rs` tells a mouse's events apart (source and tool type) in the input queue before winit, passes on its position, buttons (left, right, middle) and wheel, and takes the Back key Android makes of a right click. Once a mouse is used the window asks for pointer capture (`requestPointerCapture`, Android 8; again when the focus comes back): Android's arrow goes, the mouse comes relative and stays in the game. Untested on a device: how clicks come while captured, touchpads (raw positions then). |
+| 2026-11-29 | **The first release is 1.0.0** (`VERSION`, the workspace's crates; was 0.1.0): the game plays from the intro on in five languages, natively, in the browser and on Android and iOS. Android's version code follows (10000). |

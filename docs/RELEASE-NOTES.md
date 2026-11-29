@@ -1,6 +1,6 @@
 # Release notes
 
-## v0.1.0 (draft, not tagged yet)
+## v1.0.0 (draft, not tagged yet)
 
 The first build of TechnoMageRecomp: *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*)
 recompiled into Rust, without an emulator or Wine, for Linux, Windows and the browser.
