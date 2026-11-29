@@ -1517,7 +1517,7 @@ const POINTER_BOX: i32 = 128;
 
 /// Guest buffers the pointer is rendered into: colour and depth (32-bit each, the depth with 24
 /// bits as the game's: the glow lies just behind the stone), screen-sized.
-static POINTER_BUFFERS: Mutex<Option<(u32, u32, u32, u32)>> = Mutex::new(None);
+static POINTER_BUFFERS: Mutex<Option<(u32, u32, [u32; 4])>> = Mutex::new(None);
 
 /// The pointer's primitives of this frame, taken out of the ordering table, and the mouse
 /// position; drawn on their own after the frame's table (see `draw_ot`).
@@ -1594,6 +1594,10 @@ fn draw_ot(c: &mut Cpu) {
     };
     MENU_SINCE.store(since, Ordering::Relaxed);
     crate::controls::touch_bar(c);
+    // Playing with the mouse, its pointer stays while the keyboard walks the hero (the game
+    // hides its own then); with the touch screen's pad it goes.
+    let playing = c.mem().ld32(PAUSE_STATE) == 0x800;
+    rc_platform::cursor::set_hold(playing && !rc_platform::touch::in_use());
     let m = c.mem();
     crate::controls::note_key_pictures(m, arg(c, 0), rc_hle::ddraw::margin() as i32);
     draw_split(c);
@@ -1641,8 +1645,15 @@ fn draw_ot(c: &mut Cpu) {
     });
     DRAWING_POINTER.store(false, Ordering::Relaxed);
     shift(-1);
-    if let Some(image) = render_pointer(m, &draws, GAME_W / 2, GAME_H / 2) {
-        rc_platform::cursor::show(smooth_pointer(image));
+    // The same draws as the frame before (the pointer not moved or turned): the same picture,
+    // not made again (it took a millisecond or more of the game's frame). Smoothed by the
+    // backend when it takes it (`cursor::set_finish`).
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let look = pointer_look(&draws);
+    if LAST.swap(look, Ordering::Relaxed) == look {
+        rc_platform::cursor::still();
+    } else if let Some(image) = render_pointer(m, &draws, GAME_W / 2, GAME_H / 2) {
+        rc_platform::cursor::show(image);
     }
 }
 
@@ -2560,31 +2571,33 @@ fn render_pointer(
         return None;
     }
     let (sw, sh, _) = rc_hle::ddraw::display_mode();
-    let (color, depth) = {
+    // A colour and a depth buffer for each of the two passes (drawn at once, `pass`).
+    let bufs = {
         let mut b = POINTER_BUFFERS.lock().expect("pointer buffers");
         if b.is_none_or(|b| (b.0, b.1) != (sw, sh)) {
-            let color = rc_runtime::vm::heap_alloc(m, sw * sh * 4, true);
-            let depth = rc_runtime::vm::heap_alloc(m, sw * sh * 4, true);
-            *b = Some((sw, sh, color, depth));
+            let bufs = [0; 4].map(|_| rc_runtime::vm::heap_alloc(m, sw * sh * 4, true));
+            *b = Some((sw, sh, bufs));
         }
-        let b = b.expect("made above");
-        (b.2, b.3)
+        b.expect("made above").2
     };
-    let info = rc_hle::ddraw::SurfaceInfo {
-        buf: color,
-        width: sw,
-        height: sh,
-        pitch: sw * 4,
-        bpp: 32,
-        masks: [0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0],
-        src_key: None,
-    };
-    let z = rc_hle::ddraw::SurfaceInfo {
-        buf: depth,
-        pitch: sw * 4,
-        bpp: 32,
-        masks: [0; 4],
-        ..info
+    let surfaces = |color: u32, depth: u32| {
+        let info = rc_hle::ddraw::SurfaceInfo {
+            buf: color,
+            width: sw,
+            height: sh,
+            pitch: sw * 4,
+            bpp: 32,
+            masks: [0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0],
+            src_key: None,
+        };
+        let z = rc_hle::ddraw::SurfaceInfo {
+            buf: depth,
+            pitch: sw * 4,
+            bpp: 32,
+            masks: [0; 4],
+            ..info
+        };
+        (info, z)
     };
     // The box around the mouse position, on the screen.
     let half = POINTER_BOX / 2;
@@ -2596,7 +2609,8 @@ fn render_pointer(
         return None;
     }
     let (bw, bh) = (x1 - x0, y1 - y0);
-    let pass = |background: u32| -> Vec<u8> {
+    let pass = |background: u32, color: u32, depth: u32| -> Vec<u8> {
+        let (info, z) = surfaces(color, depth);
         let row: Vec<u8> = background.to_le_bytes().repeat(bw as usize);
         let zrow = vec![0xffu8; 4 * bw as usize];
         for r in y0..y1 {
@@ -2625,8 +2639,11 @@ fn render_pointer(
         }
         out
     };
-    let black = pass(0);
-    let white = pass(0x00ff_ffff);
+    // Over black and over white at once, each in its own buffers.
+    let (black, white) = rc_hle::raster::join(
+        || pass(0, bufs[0], bufs[1]),
+        || pass(0x00ff_ffff, bufs[2], bufs[3]),
+    );
 
     // BGRA in memory (masks above) → straight-alpha RGBA, and the bounds of what is visible.
     let mut rgba = vec![0u8; (bw * bh * 4) as usize];
@@ -2671,6 +2688,23 @@ fn render_pointer(
 /// With "smooth textures" the pointer as the textures: enlarged four times by the same scaler
 /// and sharpened (`rc_hle::upscale`). Its sway repeats, so the images made are kept (by their
 /// look) and seldom made again.
+/// A hash of the pointer's draws: their vertices, indices and the textures bound.
+fn pointer_look(draws: &[rc_hle::d3d::Draw]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for d in draws {
+        (
+            d.primitive,
+            d.fvf,
+            &d.vertices,
+            &d.indices,
+            d.state.textures,
+        )
+            .hash(&mut h);
+    }
+    h.finish()
+}
+
 fn smooth_pointer(image: rc_platform::cursor::Image) -> rc_platform::cursor::Image {
     use std::collections::HashMap;
     use std::hash::{Hash, Hasher};
@@ -2715,6 +2749,7 @@ pub fn register() {
     hook(OPTIONS_FRAME, options_frame);
     hook(OPTIONS_ENTRY, options_entry);
     hook(DRAW_OBJECT, draw_object);
+    rc_platform::cursor::set_finish(smooth_pointer);
     hook(DRAW_OT, draw_ot);
     hook(CAMERA, camera);
     hook(SET_TILE_RADIUS, set_tile_radius);

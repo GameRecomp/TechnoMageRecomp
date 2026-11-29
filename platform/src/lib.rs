@@ -460,18 +460,44 @@ pub mod cursor {
     }
 
     struct Shown {
+        /// The image as the game drew it, and as shown (`set_finish`, made from it once, when
+        /// first asked for: by the backend, not on the game's thread).
+        raw: Option<Arc<Image>>,
         image: Option<Arc<Image>>,
         /// The frame it was last drawn in.
         frame: u64,
         /// Changes with the image.
         generation: u64,
+        /// Whether the game playing with the mouse keeps the pointer shown when it draws none
+        /// (`set_hold`).
+        hold: bool,
     }
 
     static SHOWN: Mutex<Shown> = Mutex::new(Shown {
+        raw: None,
         image: None,
         frame: 0,
         generation: 0,
+        hold: false,
     });
+    static FINISH: std::sync::OnceLock<fn(Image) -> Image> = std::sync::OnceLock::new();
+
+    /// What makes the image shown from the one drawn (a game's smoothing), done when the backend
+    /// first asks for it.
+    pub fn set_finish(f: fn(Image) -> Image) {
+        let _ = FINISH.set(f);
+    }
+
+    /// The pointer stays shown while the game draws none (it hides its own while the keyboard
+    /// walks the hero; the mouse is still there): set per frame by the game.
+    pub fn set_hold(on: bool) {
+        SHOWN.lock().expect("cursor").hold = on;
+    }
+
+    /// The pointer drawn in this frame is the one before (the game drew it alike).
+    pub fn still() {
+        SHOWN.lock().expect("cursor").frame = crate::frame_number();
+    }
     static ENABLED: AtomicBool = AtomicBool::new(false);
 
     /// Frames a pointer stays shown without being drawn again (the game draws it every frame).
@@ -492,8 +518,9 @@ pub mod cursor {
         let frame = crate::frame_number();
         let mut s = SHOWN.lock().expect("cursor");
         s.frame = frame;
-        if s.image.as_deref() != Some(&image) {
-            s.image = Some(Arc::new(image));
+        if s.raw.as_deref() != Some(&image) {
+            s.raw = Some(Arc::new(image));
+            s.image = None;
             s.generation += 1;
         }
     }
@@ -505,9 +532,16 @@ pub mod cursor {
 
     /// [`current`] at frame `frame` (for a present hook, which runs while the frame is locked).
     pub fn current_at(frame: u64) -> (u64, Option<Arc<Image>>) {
-        let s = SHOWN.lock().expect("cursor");
-        if frame > s.frame + KEEP {
+        let mut s = SHOWN.lock().expect("cursor");
+        if frame > s.frame + KEEP && !s.hold {
             return (s.generation, None);
+        }
+        if s.image.is_none() {
+            let raw = s.raw.clone();
+            s.image = raw.map(|r| match FINISH.get() {
+                Some(f) => Arc::new(f((*r).clone())),
+                None => r,
+            });
         }
         (s.generation, s.image.clone())
     }
