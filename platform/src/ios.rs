@@ -77,3 +77,23 @@ fn style_of(c: &GCController) -> pad::Style {
         pad::Style::Xbox
     }
 }
+
+/// The app's audio session: playback, active. An app that sets none gets the "solo ambient"
+/// category, which the ring/silent switch mutes; a game's sound plays regardless of it, as
+/// videos do. Before the audio starts.
+pub fn audio_session() {
+    use objc2_avf_audio::{AVAudioSession, AVAudioSessionCategoryPlayback};
+    // SAFETY: AVFAudio's documented calls on the shared session, from the main thread before
+    // anything plays.
+    unsafe {
+        let session = AVAudioSession::sharedInstance();
+        if let Some(category) = AVAudioSessionCategoryPlayback {
+            if let Err(e) = session.setCategory_error(category) {
+                eprintln!("ios: the audio session's category: {e:?}");
+            }
+        }
+        if let Err(e) = session.setActive_error(true) {
+            eprintln!("ios: the audio session not active: {e:?}");
+        }
+    }
+}

@@ -105,6 +105,9 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
     let pulse = crate::pulse::start(title);
     #[cfg(not(all(target_os = "linux", not(target_os = "android"))))]
     let pulse = false;
+    // iOS: the audio session set up before Bevy's audio starts.
+    #[cfg(target_os = "ios")]
+    crate::ios::audio_session();
     let mut plugins = DefaultPlugins.build();
     if pulse {
         plugins = plugins.disable::<bevy::audio::AudioPlugin>();

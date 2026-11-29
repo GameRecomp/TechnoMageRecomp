@@ -70,6 +70,8 @@ bevy = { version = "0.20.1", optional = true, default-features = false, features
 # iOS: the gamepads through Apple's GameController framework (`ios`; gilrs has no iOS backend).
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-game-controller = "0.3.2"
+# The audio session (`ios::audio_session`).
+objc2-avf-audio = "0.3.2"
 
 # Android (tools/build-android): Bevy in a NativeActivity (no Java), the app's assets through the
 # NDK.
