@@ -1766,6 +1766,11 @@ fn wide_screen<R>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> R) -> R {
 
 static PLAYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whether a video plays (the touch screen's buttons go meanwhile).
+pub(crate) fn video_playing() -> bool {
+    PLAYING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn play_video(c: &mut Cpu) {
     use std::sync::atomic::Ordering;
     PLAYING.store(true, Ordering::Relaxed);

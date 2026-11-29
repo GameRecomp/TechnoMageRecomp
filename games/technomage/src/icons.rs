@@ -372,6 +372,10 @@ pub enum Glyph {
     Map,
     /// The pause menu (Escape): three lines.
     Menu,
+    /// Closing a menu or dialogue: a cross.
+    Close,
+    /// Going on in a dialogue: a tick.
+    Ok,
 }
 
 const GOLD: Rgb = rgb(0xd8_b060);
@@ -484,6 +488,13 @@ fn glyph_distance(g: Glyph, x: f32, y: f32) -> f32 {
             .iter()
             .map(|&ly| segment(x, y, (-0.5, ly), (0.5, ly)))
             .fold(f32::MAX, f32::min),
+        Glyph::Close => segment(x, y, (-0.42, -0.42), (0.42, 0.42)).min(segment(
+            x,
+            y,
+            (-0.42, 0.42),
+            (0.42, -0.42),
+        )),
+        Glyph::Ok => polyline(x, y, &[(-0.48, 0.02), (-0.14, 0.38), (0.5, -0.36)]),
         Glyph::Map => {
             // A map folded in three, a cross on it.
             let top = [(-0.58, -0.36), (-0.19, -0.46), (0.19, -0.36), (0.58, -0.46)];
@@ -560,15 +571,14 @@ pub fn draw_touch(
 
 /// The touch screen's directional pad into a frame, in its place (a square): a ring with an arrow
 /// for each of the eight directions, the one held (`dir`, 1 to 8 from the right clockwise; 0
-/// none) lit, and the knob where the finger is (`knob`, in the ring's radii from its centre).
-/// `faint` while no finger holds it (where it would come).
+/// none) lit. `faint` while no finger holds it (where it would come). Its knob is a picture of
+/// its own (`draw_dpad_knob`), so the ring is made once per direction, not per finger's move.
 pub fn draw_dpad(
     frame: &mut [u8],
     fw: u32,
     fh: u32,
     (x, y, w, h): (f32, f32, f32, f32),
     dir: u8,
-    knob: (f32, f32),
     faint: bool,
 ) {
     let x0 = x.floor().max(0.0) as i32;
@@ -619,13 +629,49 @@ pub fn draw_dpad(
                 let lit = held == Some(a);
                 over(if lit { GOLD_BRIGHT } else { GOLD }, cover(d) * k);
             }
-            // The knob.
-            let (ku, kv) = (u - knob.0, v - knob.1);
-            let kr = (ku * ku + kv * kv).sqrt();
-            over(rgb(0x30_2418), cover(kr - 0.3) * 0.7 * k);
+            for i in 0..3 {
+                frame[at + i] = (out[i] * 255.0).round() as u8;
+            }
+        }
+    }
+}
+
+/// The directional pad's knob into a frame, in its place (a square as wide as the knob).
+pub fn draw_dpad_knob(
+    frame: &mut [u8],
+    fw: u32,
+    fh: u32,
+    (x, y, w, h): (f32, f32, f32, f32),
+    faint: bool,
+) {
+    let x0 = x.floor().max(0.0) as i32;
+    let y0 = y.floor().max(0.0) as i32;
+    let x1 = ((x + w).ceil() as i32).min(fw as i32);
+    let y1 = ((y + h).ceil() as i32).min(fh as i32);
+    let half = w.min(h) / 2.0;
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    let aa = 1.0 / half.max(1.0);
+    let cover = |d: f32| (0.5 - d / aa).clamp(0.0, 1.0);
+    let k = if faint { 0.45 } else { 1.0 };
+    for yy in y0..y1 {
+        for xx in x0..x1 {
+            let u = (xx as f32 + 0.5 - cx) / half;
+            let v = (yy as f32 + 0.5 - cy) / half;
+            let at = ((yy as u32 * fw + xx as u32) * 4) as usize;
+            let r = (u * u + v * v).sqrt();
+            let mut out = [0f32; 3];
+            for i in 0..3 {
+                out[i] = f32::from(frame[at + i]) / 255.0;
+            }
+            let mut over = |c: Rgb, a: f32| {
+                for i in 0..3 {
+                    out[i] = out[i] * (1.0 - a) + c[i] * a;
+                }
+            };
+            over(rgb(0x30_2418), cover(r - 1.0) * 0.7 * k);
             over(
                 if faint { GOLD } else { GOLD_BRIGHT },
-                cover((kr - 0.28).abs() - 0.03) * k,
+                cover((r - 0.93).abs() - 0.1) * k,
             );
             for i in 0..3 {
                 frame[at + i] = (out[i] * 255.0).round() as u8;
@@ -667,6 +713,8 @@ mod tests {
             Glyph::QuestLog,
             Glyph::Map,
             Glyph::Menu,
+            Glyph::Close,
+            Glyph::Ok,
         ] {
             draw_touch(&mut frame, w, h, (4.0, 4.0, 24.0, 24.0), g, false);
         }

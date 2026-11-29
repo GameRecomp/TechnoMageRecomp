@@ -83,6 +83,35 @@ pub mod touch {
         }
     }
 
+    /// What the game shows, for the fingers (`finger`): played (the directional pad on the left
+    /// half, the action on the right), a dialogue (the pad only low on the left, the rest the
+    /// mouse's: its answers are chosen there) or a menu (the fingers the mouse's).
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Mode {
+        Play,
+        Dialog,
+        Menu,
+    }
+
+    static MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+    pub fn set_mode(mode: Mode) {
+        MODE.store(mode as u8, Ordering::Relaxed);
+    }
+
+    pub fn mode() -> Mode {
+        match MODE.load(Ordering::Relaxed) {
+            0 => Mode::Play,
+            1 => Mode::Dialog,
+            _ => Mode::Menu,
+        }
+    }
+
+    /// Where a finger puts the pad down in a dialogue: the left part of the screen's width, the
+    /// lower part of its height (480).
+    pub const DIALOG_PAD_WIDTH: f32 = 0.4;
+    pub const DIALOG_PAD_TOP: f32 = 216.0;
+
     /// A finger's phase.
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Phase {
@@ -184,15 +213,26 @@ pub mod touch {
                 if !pad_layout() || BUTTONS.lock().expect("touch buttons").is_empty() {
                     return false;
                 }
-                if x < width / 2.0 {
-                    if l.dpad.is_none() {
-                        l.dpad = Some(DPad {
-                            id,
-                            origin: (x, y),
-                            at: (x, y),
-                            dir: 0,
-                        });
+                let pad_here = match mode() {
+                    Mode::Play => x < width / 2.0,
+                    Mode::Dialog => x < width * DIALOG_PAD_WIDTH && y >= DIALOG_PAD_TOP,
+                    Mode::Menu => return false,
+                };
+                if !pad_here && mode() == Mode::Dialog {
+                    return false;
+                }
+                if pad_here {
+                    // A new finger takes the pad over: one whose lifting was lost (a system
+                    // gesture took it) held its direction, and the hero walked on.
+                    if let Some(old) = l.dpad.take() {
+                        press(old.dir, 0);
                     }
+                    l.dpad = Some(DPad {
+                        id,
+                        origin: (x, y),
+                        at: (x, y),
+                        dir: 0,
+                    });
                 } else if l.action.is_none() {
                     l.action = Some(id);
                     key(ACTION_KEY, true);

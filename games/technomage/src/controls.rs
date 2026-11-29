@@ -296,6 +296,9 @@ pub fn overlay(_m: Mem, out: &mut Vec<OverlayImage>, w: u32, h: u32, scale: f32)
     let shown = std::mem::take(&mut *TOUCH_SHOWN.lock().expect("touch buttons"));
     let held = rc_platform::touch::held();
     for (k, [x, y, bw, bh]) in shown.into_iter().enumerate() {
+        if bw == 0.0 {
+            continue;
+        }
         let place = (x * scale, y * scale, bw * scale, bh * scale);
         let pressed = held & (1 << k) != 0;
         let glyph = TOUCH_BUTTONS[k].0;
@@ -317,18 +320,32 @@ pub fn overlay(_m: Mem, out: &mut Vec<OverlayImage>, w: u32, h: u32, scale: f32)
             }
             None => (*DPAD_AT.lock().expect("touch pad"), 0, (0.0, 0.0), true),
         };
+        // On whole pixels: a picture is kept by its look and its place's fraction of a pixel.
         let place = (
-            (centre.0 - r) * scale,
-            (centre.1 - r) * scale,
-            2.0 * r * scale,
-            2.0 * r * scale,
+            ((centre.0 - r) * scale).round(),
+            ((centre.1 - r) * scale).round(),
+            (2.0 * r * scale).round(),
+            (2.0 * r * scale).round(),
         );
-        let quant = |v: f32| (v * 100.0) as i32;
+        // The ring by its direction (made once each), the knob a small picture moved about.
         out.push(picture(
-            ("dpad", dir, quant(knob.0), quant(knob.1), faint),
+            ("dpad", dir, faint, (r * scale) as i32),
             place,
             None,
-            |f, fw, fh, p| crate::icons::draw_dpad(f, fw, fh, p, dir, knob, faint),
+            |f, fw, fh, p| crate::icons::draw_dpad(f, fw, fh, p, dir, faint),
+        ));
+        let kr = 0.3 * r;
+        let (kx, ky) = (centre.0 + knob.0 * r, centre.1 + knob.1 * r);
+        out.push(picture(
+            ("dpad knob", faint, (kr * scale) as i32),
+            (
+                ((kx - kr) * scale).round(),
+                ((ky - kr) * scale).round(),
+                (2.0 * kr * scale).round(),
+                (2.0 * kr * scale).round(),
+            ),
+            None,
+            |f, fw, fh, p| crate::icons::draw_dpad_knob(f, fw, fh, p, faint),
         ));
     }
     let found = std::mem::take(&mut *KEY_PICTURES.lock().expect("key pictures"));
@@ -413,7 +430,7 @@ fn picture(
 /// right), the tool, the spell, the jump, the quest log, the map, the rucksack and the pause
 /// menu; placed by `touch_bar` (`TOP_BUTTONS`, `ACTION_BUTTONS`). Walking is the directional pad on the
 /// left half, the action the right half's free part (`rc_platform::touch::finger`).
-const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 9] = {
+const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 11] = {
     use crate::icons::Glyph;
     [
         (Glyph::CameraLeft, L2),
@@ -427,8 +444,20 @@ const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 9] = {
         // The pause menu, as Escape and a gamepad's Start open it: a phone without a Back
         // button (iOS) has no other way there.
         (Glyph::Menu, START),
+        // In a menu or dialogue of the game's: closing it (as Start does).
+        (Glyph::Close, START),
+        // In a dialogue: going on (the action, as Ctrl).
+        (Glyph::Ok, SQUARE),
     ]
 };
+
+/// The pause state's bit of a dialogue, and the one while a hint waits for the player.
+const DIALOG_STATE: u32 = 0x10;
+const HINT_WAITS: u32 = 0x8;
+
+/// `TOUCH_BUTTONS`' close and OK buttons.
+const CLOSE_BUTTON: usize = 9;
+const OK_BUTTON: usize = 10;
 
 /// The buttons as drawn this frame (the game's screen, margins included), for the overlay.
 static TOUCH_SHOWN: Mutex<Vec<[f32; 4]>> = Mutex::new(Vec::new());
@@ -456,16 +485,29 @@ const MENU_FLAGS: u32 = 0x0059_de34;
 /// played, the on-screen buttons (their places to the platform, their pictures to the overlay);
 /// none otherwise.
 pub fn touch_bar(c: &mut Cpu) {
+    use rc_platform::touch::Mode;
     let m = c.mem();
-    let playing = m.ld32(PAUSE_STATE) == PLAYING_STATE && m.ld32(MENU_FLAGS) == 0;
-    if !(rc_platform::touch::in_use() && playing) {
+    let (state, flags) = (m.ld32(PAUSE_STATE), m.ld32(MENU_FLAGS));
+    // The pause state's bit 0x10 is a dialogue (0x810 a character's, 0x18 a hint's, 0x870 a hint
+    // in the character menu), 0x40 the character menu.
+    // Played: 0x800, or 0x8 while a hint waits for what it asks (the first door's: walk there,
+    // press the action).
+    let mode = if state != 0 && state & !(PLAYING_STATE | HINT_WAITS) == 0 && flags == 0 {
+        Mode::Play
+    } else if state & DIALOG_STATE != 0 {
+        Mode::Dialog
+    } else {
+        Mode::Menu
+    };
+    if !rc_platform::touch::in_use() || crate::patches::video_playing() {
         rc_platform::touch::set_buttons(Vec::new());
         TOUCH_SHOWN.lock().expect("touch buttons").clear();
         TOUCH_DPAD.store(false, Ordering::Relaxed);
         return;
     }
+    rc_platform::touch::set_mode(mode);
     let pad = rc_platform::touch::pad_layout();
-    TOUCH_DPAD.store(pad, Ordering::Relaxed);
+    TOUCH_DPAD.store(pad && mode != Mode::Menu, Ordering::Relaxed);
     // About an eighth of the screen's height: a finger's width on a phone (the 34 pixels before
     // were 4 to 5 mm there); the actions' larger, further apart.
     const SIZE: i32 = 52;
@@ -512,6 +554,27 @@ pub fn touch_bar(c: &mut Cpu) {
             BIG as f32,
             BIG as f32,
         ];
+    }
+    // Close in the top right corner (where the menu's is), OK in the bottom right (where the jump
+    // is), as large as those.
+    places[CLOSE_BUTTON] = [(right - SIZE) as f32, EDGE as f32, SIZE as f32, SIZE as f32];
+    places[OK_BUTTON] = [
+        (right - BIG) as f32,
+        (480 - EDGE - BIG) as f32,
+        BIG as f32,
+        BIG as f32,
+    ];
+    // Per mode only some of them: playing all but close and OK, in a dialogue OK (bottom right),
+    // in a menu close (top right); the others nowhere (no place, never hit).
+    for (k, place) in places.iter_mut().enumerate() {
+        let shown = match mode {
+            Mode::Play => k < CLOSE_BUTTON,
+            Mode::Dialog => k == OK_BUTTON || (k == CLOSE_BUTTON && state & 0x40 != 0),
+            Mode::Menu => k == CLOSE_BUTTON,
+        };
+        if !shown {
+            *place = [0.0; 4];
+        }
     }
     *DPAD_AT.lock().expect("touch pad") = if rc_platform::render::widescreen() || ox == 0 {
         DPAD_IDLE
