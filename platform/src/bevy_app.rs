@@ -117,7 +117,15 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
         .set(WindowPlugin {
             primary_window: Some(Window {
                 title: title.to_string(),
-                resolution: (1280u32, 960u32).into(),
+                // `RC_WINDOW_SIZE=WxH` (scripted runs: another window's proportions).
+                resolution: std::env::var("RC_WINDOW_SIZE")
+                    .ok()
+                    .and_then(|v| {
+                        let (w, h) = v.split_once('x')?;
+                        Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+                    })
+                    .unwrap_or((1280, 960))
+                    .into(),
                 // A phone's or tablet's screen is the window.
                 mode: if cfg!(any(target_os = "android", target_os = "ios")) {
                     WindowMode::BorderlessFullscreen(MonitorSelection::Current)
