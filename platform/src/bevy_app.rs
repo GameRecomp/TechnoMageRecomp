@@ -982,15 +982,14 @@ fn to_game(win: &Window, screen: &Screen, p: Vec2) -> (i32, i32) {
     (x as i32, y as i32)
 }
 
-/// The fingers on a touch screen, as the mouse: the first one moves the pointer and holds the
-/// left button, a second one meanwhile holds the right button.
+/// The fingers on a touch screen in the game's menus, as the mouse: the first one moves the
+/// pointer and holds the left button, a second one meanwhile holds the right button (while the
+/// game is played its layout takes them, `touch::finger`).
 #[derive(Resource, Default)]
 struct Fingers {
     /// The first finger, where it is in the game, and whether its button is down yet.
     first: Option<(u64, (i32, i32), bool)>,
     second: Option<u64>,
-    /// Fingers on the game's on-screen buttons: which finger, which button.
-    on_buttons: Vec<(u64, u8)>,
 }
 
 fn touch(
@@ -1015,19 +1014,21 @@ fn touch(
         crate::touch::set_in_use(true);
         let pos = to_game(win, &screen, t.position);
         let first = f.first.map(|(id, ..)| id);
-        // A finger that starts on an on-screen button holds it until it is lifted.
-        if t.phase == TouchPhase::Started {
-            if let Some(b) = crate::touch::hit(pos.0 as f32, pos.1 as f32) {
-                f.on_buttons.push((t.id, b));
-                crate::touch::set_held(f.on_buttons.iter().fold(0, |m, (_, b)| m | 1 << b));
-                continue;
-            }
-        }
-        if let Some(i) = f.on_buttons.iter().position(|(id, _)| *id == t.id) {
-            if matches!(t.phase, TouchPhase::Ended | TouchPhase::Canceled) {
-                f.on_buttons.remove(i);
-                crate::touch::set_held(f.on_buttons.iter().fold(0, |m, (_, b)| m | 1 << b));
-            }
+        // While the game is played its layout takes the fingers (`touch::finger`: the buttons,
+        // the directional pad on the left, the action on the right); in its menus they are the
+        // mouse.
+        let phase = match t.phase {
+            TouchPhase::Started => crate::touch::Phase::Start,
+            TouchPhase::Moved => crate::touch::Phase::Move,
+            TouchPhase::Ended | TouchPhase::Canceled => crate::touch::Phase::End,
+        };
+        if crate::touch::finger(
+            t.id,
+            phase,
+            pos.0 as f32,
+            pos.1 as f32,
+            screen.game.0 as f32,
+        ) {
             continue;
         }
         match t.phase {

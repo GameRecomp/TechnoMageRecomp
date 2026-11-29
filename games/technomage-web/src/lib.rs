@@ -255,6 +255,30 @@ mod web {
         rc_platform::render::set_output(width, height);
     }
 
+    /// A touch screen's finger (`id` the page's pointer id; `phase` 0 down, 1 moved, 2 lifted;
+    /// at the picture's pixel `x`, `y`): to the platform's layout while the game is played
+    /// (`rc_platform::touch::finger`). Returns 1 when the layout took it, 0 when the page is to
+    /// pass it on as the mouse (the game's menus).
+    #[no_mangle]
+    pub extern "C" fn rc_finger(id: u32, phase: u32, x: i32, y: i32) -> u32 {
+        use rc_platform::touch::{finger, set_in_use, Phase};
+        set_in_use(true);
+        let (x, y) = to_game(x, y);
+        let width = SHOWN.lock().expect("shown").1 .0 as f32;
+        let phase = match phase {
+            0 => Phase::Start,
+            1 => Phase::Move,
+            _ => Phase::End,
+        };
+        u32::from(finger(u64::from(id), phase, x as f32, y as f32, width))
+    }
+
+    /// The mouse used (not a finger): the touch screen's buttons go.
+    #[no_mangle]
+    pub extern "C" fn rc_touch_used(on: u32) {
+        rc_platform::touch::set_in_use(on != 0);
+    }
+
     #[no_mangle]
     pub extern "C" fn rc_cursor(x: i32, y: i32) {
         let (x, y) = to_game(x, y);

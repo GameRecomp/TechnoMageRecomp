@@ -331,6 +331,25 @@ fn scripted_input(frame: u64) {
             }
             continue;
         }
+        // A finger of the touch screen: `finger@id,x,y` put down, `fmove@id,x,y` moved,
+        // `fup@id,x,y` lifted (the game's screen, margins included; `rc_platform::touch`).
+        for (prefix, phase) in [
+            ("finger@", rc_platform::touch::Phase::Start),
+            ("fmove@", rc_platform::touch::Phase::Move),
+            ("fup@", rc_platform::touch::Phase::End),
+        ] {
+            if let Some(args) = what.strip_prefix(prefix) {
+                let v: Vec<f32> = args.split(',').map(|a| a.parse().unwrap_or(0.0)).collect();
+                if let [id, x, y] = v[..] {
+                    rc_platform::touch::set_in_use(true);
+                    let width = crate::ddraw::screen_size().0 as f32;
+                    rc_platform::touch::finger(id as u64, phase, x, y, width);
+                }
+            }
+        }
+        if what.starts_with("finger@") || what.starts_with("fmove@") || what.starts_with("fup@") {
+            continue;
+        }
         if let Some(pos) = what.strip_prefix("move@") {
             let (x, y) = pos.split_once(',').unwrap_or(("0", "0"));
             let (x, y): (u32, u32) = (x.parse().unwrap_or(0), y.parse().unwrap_or(0));

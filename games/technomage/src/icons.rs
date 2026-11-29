@@ -558,6 +558,82 @@ pub fn draw_touch(
     }
 }
 
+/// The touch screen's directional pad into a frame, in its place (a square): a ring with an arrow
+/// for each of the eight directions, the one held (`dir`, 1 to 8 from the right clockwise; 0
+/// none) lit, and the knob where the finger is (`knob`, in the ring's radii from its centre).
+/// `faint` while no finger holds it (where it would come).
+pub fn draw_dpad(
+    frame: &mut [u8],
+    fw: u32,
+    fh: u32,
+    (x, y, w, h): (f32, f32, f32, f32),
+    dir: u8,
+    knob: (f32, f32),
+    faint: bool,
+) {
+    let x0 = x.floor().max(0.0) as i32;
+    let y0 = y.floor().max(0.0) as i32;
+    let x1 = ((x + w).ceil() as i32).min(fw as i32);
+    let y1 = ((y + h).ceil() as i32).min(fh as i32);
+    let half = w.min(h) / 2.0;
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    let aa = 1.0 / half.max(1.0);
+    let cover = |d: f32| (0.5 - d / aa).clamp(0.0, 1.0);
+    let k = if faint { 0.45 } else { 1.0 };
+    let held = (dir >= 1).then(|| f32::from(dir - 1) * std::f32::consts::FRAC_PI_4);
+    for yy in y0..y1 {
+        for xx in x0..x1 {
+            let u = (xx as f32 + 0.5 - cx) / half;
+            let v = (yy as f32 + 0.5 - cy) / half;
+            let at = ((yy as u32 * fw + xx as u32) * 4) as usize;
+            let mut out = [0f32; 3];
+            for i in 0..3 {
+                out[i] = f32::from(frame[at + i]) / 255.0;
+            }
+            let mut over = |c: Rgb, a: f32| {
+                for i in 0..3 {
+                    out[i] = out[i] * (1.0 - a) + c[i] * a;
+                }
+            };
+            let r = (u * u + v * v).sqrt();
+            over(rgb(0x10_0c08), cover(r - 0.97) * 0.45 * k);
+            over(GOLD, cover((r - 0.95).abs() - 0.03) * k);
+            // The direction held: its sector lit.
+            if let Some(a) = held {
+                let d = (v.atan2(u) - a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+                    - std::f32::consts::PI;
+                if d.abs() < std::f32::consts::FRAC_PI_8 && r < 0.93 && r > 0.3 {
+                    over(rgb(0x50_4020), 0.6);
+                }
+            }
+            // The arrows: along each direction a triangle pointing out (the diagonals' smaller).
+            for n in 0..8 {
+                let a = n as f32 * std::f32::consts::FRAC_PI_4;
+                let (s, t) = (u * a.cos() + v * a.sin(), -u * a.sin() + v * a.cos());
+                let (tip, len) = if n % 2 == 0 {
+                    (0.88, 0.22)
+                } else {
+                    (0.84, 0.14)
+                };
+                let d = (s - tip).max(t.abs() - (tip - s) * 0.85).max(tip - len - s);
+                let lit = held == Some(a);
+                over(if lit { GOLD_BRIGHT } else { GOLD }, cover(d) * k);
+            }
+            // The knob.
+            let (ku, kv) = (u - knob.0, v - knob.1);
+            let kr = (ku * ku + kv * kv).sqrt();
+            over(rgb(0x30_2418), cover(kr - 0.3) * 0.7 * k);
+            over(
+                if faint { GOLD } else { GOLD_BRIGHT },
+                cover((kr - 0.28).abs() - 0.03) * k,
+            );
+            for i in 0..3 {
+                frame[at + i] = (out[i] * 255.0).round() as u8;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

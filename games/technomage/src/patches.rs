@@ -1459,6 +1459,8 @@ fn load_settings() {
                 (sw.set)(v.min(sw.levels - 1));
             } else if k.trim() == crate::controls::SETTING {
                 crate::controls::set_setting(v.trim());
+            } else if k.trim() == crate::controls::TOUCH_SETTING {
+                crate::controls::set_touch_setting(v.trim());
             } else if k.trim() == RENDERER {
                 rc_platform::render::set_opengl(v.trim() == "opengl");
             }
@@ -1480,6 +1482,11 @@ pub(crate) fn save_settings() {
         "{}={}\n",
         crate::controls::SETTING,
         crate::controls::setting()
+    );
+    text += &format!(
+        "{}={}\n",
+        crate::controls::TOUCH_SETTING,
+        crate::controls::touch_setting()
     );
     text += &format!(
         "{RENDERER}={}\n",

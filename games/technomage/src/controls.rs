@@ -16,7 +16,7 @@ use rc_runtime::cpu::ESP;
 use rc_runtime::dispatch::{call_guest, call_original};
 use rc_runtime::mem::Mem;
 use rc_runtime::Cpu;
-use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::Mutex;
 
 /// The input page: run and drawn once per frame while it is open.
@@ -98,6 +98,22 @@ static SETUP: AtomicU8 = AtomicU8::new(0);
 
 /// The game's own joystick table (from the page's "Joy" bindings), behind ours.
 static GAME_TABLE: AtomicU32 = AtomicU32::new(0);
+
+/// The touch screen's layout while the game is played, in `TechnoMageRecomp.cfg`: `pad` (the
+/// directional pad and the action, the default) or `pointer` (the fingers as the mouse).
+pub const TOUCH_SETTING: &str = "touch_layout";
+
+pub fn touch_setting() -> &'static str {
+    if rc_platform::touch::pad_layout() {
+        "pad"
+    } else {
+        "pointer"
+    }
+}
+
+pub fn set_touch_setting(v: &str) {
+    rc_platform::touch::set_pad_layout(v != "pointer");
+}
 
 /// The setting's name and value in `TechnoMageRecomp.cfg`.
 pub const SETTING: &str = "gamepad_setup";
@@ -251,6 +267,31 @@ pub fn overlay(_m: Mem, out: &mut Vec<OverlayImage>, w: u32, h: u32, scale: f32)
             |f, fw, fh, p| crate::icons::draw_touch(f, fw, fh, p, glyph, pressed),
         ));
     }
+    if TOUCH_DPAD.load(Ordering::Relaxed) {
+        // The directional pad: where a finger holds it, else faint where it would come.
+        let r = rc_platform::touch::DPAD_RADIUS;
+        let (centre, dir, knob, faint) = match rc_platform::touch::dpad() {
+            Some(d) => {
+                let (dx, dy) = (d.at.0 - d.origin.0, d.at.1 - d.origin.1);
+                let far = (dx * dx + dy * dy).sqrt().max(r);
+                (d.origin, d.dir, (dx / far, dy / far), false)
+            }
+            None => (DPAD_IDLE, 0, (0.0, 0.0), true),
+        };
+        let place = (
+            (centre.0 - r) * scale,
+            (centre.1 - r) * scale,
+            2.0 * r * scale,
+            2.0 * r * scale,
+        );
+        let quant = |v: f32| (v * 100.0) as i32;
+        out.push(picture(
+            ("dpad", dir, quant(knob.0), quant(knob.1), faint),
+            place,
+            None,
+            |f, fw, fh, p| crate::icons::draw_dpad(f, fw, fh, p, dir, knob, faint),
+        ));
+    }
     let found = std::mem::take(&mut *KEY_PICTURES.lock().expect("key pictures"));
     if !rc_hle::dinput::pad_in_use() {
         return;
@@ -329,10 +370,10 @@ fn picture(
 
 // --- The touch screen's on-screen buttons -----------------------------------------------------
 
-/// The on-screen buttons (our pictures, all alike) and their actions (pad bits): along the
-/// bottom on the right the camera (left, right), the tool, the spell and the jump; at the top on
-/// the right the quest log, the map, the rucksack and the pause menu. Pointing, the action and
-/// walking stay the fingers' (as the mouse).
+/// The on-screen buttons (our pictures, all alike) and their actions (pad bits): down the right
+/// edge the camera (left, right), the tool, the spell and the jump; at the top on the right the
+/// quest log, the map, the rucksack and the pause menu. Walking is the directional pad on the
+/// left half, the action the right half's free part (`rc_platform::touch::finger`).
 const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 9] = {
     use crate::icons::Glyph;
     [
@@ -353,6 +394,13 @@ const TOUCH_BUTTONS: [(crate::icons::Glyph, u16); 9] = {
 /// The buttons as drawn this frame (the game's screen, margins included), for the overlay.
 static TOUCH_SHOWN: Mutex<Vec<[f32; 4]>> = Mutex::new(Vec::new());
 
+/// Whether the directional pad is shown (with the buttons, `touch_bar`).
+static TOUCH_DPAD: AtomicBool = AtomicBool::new(false);
+
+/// Where the directional pad shows while no finger holds it (the game's screen): low on the
+/// left, right of the life and mana tubes.
+const DPAD_IDLE: (f32, f32) = (170.0, 404.0);
+
 /// The game's state while it is played (no menu, map, rucksack or dialogue open).
 const PLAYING_STATE: u32 = 0x800;
 const PAUSE_STATE: u32 = 0x0056_3c84;
@@ -367,11 +415,15 @@ pub fn touch_bar(c: &mut Cpu) {
     if !(rc_platform::touch::in_use() && playing) {
         rc_platform::touch::set_buttons(Vec::new());
         TOUCH_SHOWN.lock().expect("touch buttons").clear();
+        TOUCH_DPAD.store(false, Ordering::Relaxed);
         return;
     }
+    let pad = rc_platform::touch::pad_layout();
+    TOUCH_DPAD.store(pad, Ordering::Relaxed);
     // About an eighth of the screen's height: a finger's width on a phone (the 34 pixels before
-    // were 4 to 5 mm there).
+    // were 4 to 5 mm there); the actions' larger.
     const SIZE: i32 = 52;
+    const BIG: i32 = 66;
     const GAP: i32 = 8;
     const EDGE: i32 = 10;
     let w = m.ld32(SCREEN_W) as i32;
@@ -380,19 +432,22 @@ pub fn touch_bar(c: &mut Cpu) {
     let ox = rc_hle::ddraw::margin() as i32;
     let mut places = Vec::new();
     for k in 0..TOUCH_BUTTONS.len() {
-        // Five along the bottom right, four along the top right (the menu in the corner).
-        let (x, y) = if k < 5 {
+        // The five actions down the right edge (the jump at the bottom), four along the top
+        // right (the menu in the corner); the same with either layout.
+        let (x, y, size) = if k < 5 {
             (
-                w - EDGE - (5 - k as i32) * SIZE - (4 - k as i32) * GAP,
-                480 - EDGE - SIZE,
+                w - EDGE - BIG,
+                480 - EDGE - (5 - k as i32) * BIG - (4 - k as i32) * GAP,
+                BIG,
             )
         } else {
             (
                 w - EDGE - (9 - k as i32) * SIZE - (8 - k as i32) * GAP,
                 EDGE,
+                SIZE,
             )
         };
-        places.push([(x + 2 * ox) as f32, y as f32, SIZE as f32, SIZE as f32]);
+        places.push([(x + 2 * ox) as f32, y as f32, size as f32, size as f32]);
     }
     rc_platform::touch::set_buttons(places.clone());
     *TOUCH_SHOWN.lock().expect("touch buttons") = places;
@@ -466,7 +521,31 @@ const T_MENU: Text = [
     "Menú del juego",
     "Spelmenu",
 ];
-const T_FINGER: Text = [
+const T_LAYOUT: Text = [
+    "Layout",
+    "Layout",
+    "Disposition",
+    "Layout",
+    "Diseño",
+    "Indeling",
+];
+const T_PAD: Text = [
+    "Steuerkreuz",
+    "Directional pad",
+    "Croix",
+    "Croce",
+    "Cruceta",
+    "Richtingspad",
+];
+const T_POINTER: Text = [
+    "Zeiger",
+    "Pointer",
+    "Pointeur",
+    "Puntatore",
+    "Puntero",
+    "Aanwijzer",
+];
+const T_ONE_FINGER: Text = [
     "Ein Finger",
     "One finger",
     "Un doigt",
@@ -474,7 +553,7 @@ const T_FINGER: Text = [
     "Un dedo",
     "Eén vinger",
 ];
-const T_FINGER_DOES: Text = [
+const T_ONE_FINGER_DOES: Text = [
     "Zeiger, linker Mausknopf",
     "Pointer, left button",
     "Pointeur, bouton gauche",
@@ -482,7 +561,7 @@ const T_FINGER_DOES: Text = [
     "Puntero, botón izquierdo",
     "Aanwijzer, linkerknop",
 ];
-const T_SECOND: Text = [
+const T_TWO_FINGER: Text = [
     "Zweiter Finger",
     "Second finger",
     "Deuxième doigt",
@@ -490,13 +569,45 @@ const T_SECOND: Text = [
     "Segundo dedo",
     "Tweede vinger",
 ];
-const T_SECOND_DOES: Text = [
+const T_TWO_FINGER_DOES: Text = [
     "Rechter Mausknopf",
     "Right button",
     "Bouton droit",
     "Tasto destro",
     "Botón derecho",
     "Rechterknop",
+];
+const T_FINGER: Text = [
+    "Linke Hälfte",
+    "Left half",
+    "Moitié gauche",
+    "Metà sinistra",
+    "Mitad izquierda",
+    "Linkerhelft",
+];
+const T_FINGER_DOES: Text = [
+    "Steuerkreuz (in Menüs: Zeiger)",
+    "Directional pad (menus: pointer)",
+    "Croix directionnelle (menus : pointeur)",
+    "Croce direzionale (menu: puntatore)",
+    "Cruceta (menús: puntero)",
+    "Richtingspad (menu's: aanwijzer)",
+];
+const T_SECOND: Text = [
+    "Rechte Hälfte",
+    "Right half",
+    "Moitié droite",
+    "Metà destra",
+    "Mitad derecha",
+    "Rechterhelft",
+];
+const T_SECOND_DOES: Text = [
+    "Aktion, Angriff",
+    "Action, attack",
+    "Action, attaque",
+    "Azione, attacco",
+    "Acción, ataque",
+    "Actie, aanval",
 ];
 const T_BACK: Text = [
     "Zurück-Taste",
@@ -507,12 +618,12 @@ const T_BACK: Text = [
     "Terugknop",
 ];
 const T_BOTTOM: Text = [
-    "Knöpfe unten rechts",
-    "Buttons bottom right",
-    "Boutons en bas",
-    "Tasti in basso",
-    "Botones abajo",
-    "Knoppen onder",
+    "Knöpfe rechts",
+    "Buttons right",
+    "Boutons à droite",
+    "Tasti a destra",
+    "Botones derecha",
+    "Knoppen rechts",
 ];
 const T_BOTTOM_DOES: Text = [
     "Kamera, Tool, Zauber, Sprung",
@@ -670,6 +781,15 @@ fn setup_places(m: Mem) -> (i32, i32, i32, i32, i32) {
     (xs[0], w * 700 / 1000, w * 740 / 1000, w * 775 / 1000, y)
 }
 
+/// Where the touch layout's line is (as the set-up's, wider for its word): its label, the minus,
+/// the value, the plus, the line.
+fn layout_places(m: Mem) -> (i32, i32, i32, i32, i32) {
+    let w = m.ld32(SCREEN_W) as i32;
+    let (label_x, ..) = setup_places(m);
+    let (.., y) = setup_places(m);
+    (label_x, w * 640 / 1000, w * 680 / 1000, w * 900 / 1000, y)
+}
+
 /// The width a tab's label is taken to have, for a click.
 fn tab_width(m: Mem, i: usize) -> i32 {
     let (xs, _) = tab_places(m);
@@ -771,22 +891,44 @@ fn draw_gamepad(c: &mut Cpu, s: &mut Strings, labels: &[u32]) {
     }
 }
 
-/// The touch screen's controls: one finger, a second one, the back button, the on-screen buttons
-/// at the bottom and the top on the right.
+/// The touch screen's controls by the layout (`touch_setting`): the left half, the right half
+/// (or one finger, a second one), the back button, the on-screen buttons on the right; under them
+/// the layout's line to choose it.
 fn draw_touch(c: &mut Cpu, s: &mut Strings) {
     let m = c.mem();
     let l = lang(m);
     let [lx, x1, _] = columns(m);
-    for (row, (what, does)) in [
-        (T_FINGER, T_FINGER_DOES),
-        (T_SECOND, T_SECOND_DOES),
-        (T_BACK, T_MENU),
-        (T_BOTTOM, T_BOTTOM_DOES),
-        (T_TOP, T_TOP_DOES),
-    ]
-    .iter()
-    .enumerate()
-    {
+    let pad = rc_platform::touch::pad_layout();
+    let rows = if pad {
+        [
+            (T_FINGER, T_FINGER_DOES),
+            (T_SECOND, T_SECOND_DOES),
+            (T_BACK, T_MENU),
+            (T_BOTTOM, T_BOTTOM_DOES),
+            (T_TOP, T_TOP_DOES),
+        ]
+    } else {
+        [
+            (T_ONE_FINGER, T_ONE_FINGER_DOES),
+            (T_TWO_FINGER, T_TWO_FINGER_DOES),
+            (T_BACK, T_MENU),
+            (T_BOTTOM, T_BOTTOM_DOES),
+            (T_TOP, T_TOP_DOES),
+        ]
+    };
+    let (label_x, minus_x, value_x, plus_x, y) = layout_places(m);
+    let label = s.put(m, &format!("{}:", T_LAYOUT[l]));
+    draw(c, label, label_x, y, WHITE);
+    let value = if pad { T_PAD[l] } else { T_POINTER[l] };
+    for (t, x, colour) in [
+        ("-", minus_x, CYAN),
+        (value, value_x, YELLOW),
+        ("+", plus_x, CYAN),
+    ] {
+        let t = s.put(m, t);
+        draw(c, t, x, y, colour);
+    }
+    for (row, (what, does)) in rows.iter().enumerate() {
         // The buttons a line further down.
         let row = if row >= 3 { row + 1 } else { row };
         let y = line_y(m, row as u32);
@@ -880,6 +1022,17 @@ pub fn config_page(c: &mut Cpu) {
                     step = 1;
                 }
             }
+        }
+    }
+    if tab() == Tab::Touch {
+        let clicked_step = clicked.and_then(|(x, y)| {
+            let (_, minus_x, _, plus_x, line) = layout_places(m);
+            let on = |at: i32| (at - 8..at + 16).contains(&x);
+            ((line..line + 20).contains(&y) && (on(minus_x) || on(plus_x))).then_some(())
+        });
+        if pressed & (LEFT | RIGHT) != 0 || clicked_step.is_some() {
+            rc_platform::touch::set_pad_layout(!rc_platform::touch::pad_layout());
+            crate::patches::save_settings();
         }
     }
     if step != 0 {

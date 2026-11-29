@@ -53,11 +53,202 @@ pub mod touch {
 
     static BUTTONS: Mutex<Vec<[f32; 4]>> = Mutex::new(Vec::new());
     static IN_USE: AtomicBool = AtomicBool::new(false);
+    static PAD_LAYOUT: AtomicBool = AtomicBool::new(true);
+
+    /// The layout while the game is played: the directional pad and the action (`finger`, the
+    /// default), or the fingers as the mouse as in the menus (the earlier layout).
+    pub fn set_pad_layout(on: bool) {
+        PAD_LAYOUT.store(on, Ordering::Relaxed);
+    }
+
+    pub fn pad_layout() -> bool {
+        PAD_LAYOUT.load(Ordering::Relaxed)
+    }
     static HELD: AtomicU32 = AtomicU32::new(0);
 
-    /// The buttons shown now (x, y, width, height); none when none are.
+    /// The buttons shown now (x, y, width, height); none when none are. With them the fingers
+    /// play (`finger`): without them (the game's menus) they are the mouse again, and what the
+    /// layout held is let go.
     pub fn set_buttons(b: Vec<[f32; 4]>) {
+        let none = b.is_empty();
         *BUTTONS.lock().expect("touch buttons") = b;
+        if none {
+            let mut l = LAYOUT.lock().expect("touch layout");
+            if let Some(d) = l.dpad.take() {
+                press(d.dir, 0);
+            }
+            if l.action.take().is_some() {
+                key(ACTION_KEY, false);
+            }
+        }
+    }
+
+    /// A finger's phase.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Phase {
+        Start,
+        Move,
+        End,
+    }
+
+    /// The directional pad on the left half: where it was put down, where the finger is, the
+    /// direction (0 none, 1 to 8 from right clockwise, y down).
+    #[derive(Clone, Copy, Debug)]
+    pub struct DPad {
+        pub id: u64,
+        pub origin: (f32, f32),
+        pub at: (f32, f32),
+        pub dir: u8,
+    }
+
+    #[derive(Default)]
+    struct Layout {
+        dpad: Option<DPad>,
+        /// The finger on the right half's free part (the action, held while it lies).
+        action: Option<u64>,
+        /// Fingers on the buttons: which finger, which button.
+        on_buttons: Vec<(u64, u8)>,
+    }
+
+    static LAYOUT: Mutex<Layout> = Mutex::new(Layout {
+        dpad: None,
+        action: None,
+        on_buttons: Vec::new(),
+    });
+
+    /// How far (the game's pixels) the finger goes from where it was put down before the pad
+    /// gives a direction, and at most: further, the pad follows the finger.
+    pub const DPAD_DEAD: f32 = 10.0;
+    pub const DPAD_RADIUS: f32 = 56.0;
+
+    /// The action key (Ctrl: act, attack) and the arrows, as scan code and virtual key.
+    const ACTION_KEY: (u8, u32) = (0x1d, 0x11);
+    const ARROWS: [(u8, u32); 4] = [(0xc8, 0x26), (0xd0, 0x28), (0xcb, 0x25), (0xcd, 0x27)];
+
+    fn key((scan, vk): (u8, u32), down: bool) {
+        crate::input(crate::Input::Key { scan, vk, down });
+    }
+
+    /// The arrows a direction holds: up, down, left, right.
+    fn arrows(dir: u8) -> [bool; 4] {
+        match dir {
+            1 => [false, false, false, true],
+            2 => [false, true, false, true],
+            3 => [false, true, false, false],
+            4 => [false, true, true, false],
+            5 => [false, false, true, false],
+            6 => [true, false, true, false],
+            7 => [true, false, false, false],
+            8 => [true, false, false, true],
+            _ => [false; 4],
+        }
+    }
+
+    /// From direction `from` to `to`: the arrows that change go up or down.
+    fn press(from: u8, to: u8) {
+        let (a, b) = (arrows(from), arrows(to));
+        for k in 0..4 {
+            if a[k] != b[k] {
+                key(ARROWS[k], b[k]);
+            }
+        }
+    }
+
+    /// The direction from `origin` to `at`: 0 within the dead zone, else 1 to 8 (eight equal
+    /// sectors from the right, clockwise on the screen).
+    fn direction(origin: (f32, f32), at: (f32, f32)) -> u8 {
+        let (dx, dy) = (at.0 - origin.0, at.1 - origin.1);
+        if dx * dx + dy * dy < DPAD_DEAD * DPAD_DEAD {
+            return 0;
+        }
+        let sector = (dy.atan2(dx) / std::f32::consts::FRAC_PI_4).round() as i32;
+        (sector.rem_euclid(8) + 1) as u8
+    }
+
+    /// A finger on the touch screen, at `(x, y)` of the game's screen (`width` wide, margins
+    /// included). While the buttons are shown (the game is played): a finger put down on a
+    /// button holds it, on the left half the directional pad (it appears where the finger is put
+    /// down, eight directions as the arrows, and follows a finger going past its edge), on the
+    /// right half's free part the action (held while it lies). Returns whether the layout took
+    /// the finger; the others are the mouse's (the menus).
+    pub fn finger(id: u64, phase: Phase, x: f32, y: f32, width: f32) -> bool {
+        let mut l = LAYOUT.lock().expect("touch layout");
+        let held_bits = |l: &Layout| l.on_buttons.iter().fold(0, |m, (_, b)| m | 1 << b);
+        match phase {
+            Phase::Start => {
+                if let Some(b) = hit(x, y) {
+                    l.on_buttons.push((id, b));
+                    set_held(held_bits(&l));
+                    return true;
+                }
+                if !pad_layout() || BUTTONS.lock().expect("touch buttons").is_empty() {
+                    return false;
+                }
+                if x < width / 2.0 {
+                    if l.dpad.is_none() {
+                        l.dpad = Some(DPad {
+                            id,
+                            origin: (x, y),
+                            at: (x, y),
+                            dir: 0,
+                        });
+                    }
+                } else if l.action.is_none() {
+                    l.action = Some(id);
+                    key(ACTION_KEY, true);
+                }
+                true
+            }
+            Phase::Move => {
+                if l.on_buttons.iter().any(|(f, _)| *f == id) || l.action == Some(id) {
+                    return true;
+                }
+                let Some(d) = l.dpad.as_mut().filter(|d| d.id == id) else {
+                    return false;
+                };
+                d.at = (x, y);
+                let (dx, dy) = (x - d.origin.0, y - d.origin.1);
+                let far = (dx * dx + dy * dy).sqrt();
+                if far > DPAD_RADIUS {
+                    let k = (far - DPAD_RADIUS) / far;
+                    d.origin = (d.origin.0 + dx * k, d.origin.1 + dy * k);
+                }
+                let dir = direction(d.origin, d.at);
+                if dir != d.dir {
+                    press(d.dir, dir);
+                    d.dir = dir;
+                }
+                true
+            }
+            Phase::End => {
+                if let Some(i) = l.on_buttons.iter().position(|(f, _)| *f == id) {
+                    l.on_buttons.remove(i);
+                    set_held(held_bits(&l));
+                    return true;
+                }
+                if l.dpad.is_some_and(|d| d.id == id) {
+                    let d = l.dpad.take().expect("checked");
+                    press(d.dir, 0);
+                    return true;
+                }
+                if l.action == Some(id) {
+                    l.action = None;
+                    key(ACTION_KEY, false);
+                    return true;
+                }
+                false
+            }
+        }
+    }
+
+    /// The directional pad while a finger holds it.
+    pub fn dpad() -> Option<DPad> {
+        LAYOUT.lock().expect("touch layout").dpad
+    }
+
+    /// Whether a finger holds the action.
+    pub fn action_held() -> bool {
+        LAYOUT.lock().expect("touch layout").action.is_some()
     }
 
     /// The button at a point, if any.
@@ -592,7 +783,7 @@ pub mod fps {
         }
     }
 
-    /// The text into the top right corner of a `width` × `height` RGBA8 picture: white on a
+    /// The text into the top left corner of a `width` × `height` RGBA8 picture: white on a
     /// dark box, a glyph pixel as large as the picture is tall in multiples of 240.
     pub fn draw_text(rgba: &mut [u8], width: u32, height: u32, text: &str) {
         draw_lines(
@@ -604,7 +795,8 @@ pub mod fps {
         );
     }
 
-    /// Lines into the top right corner, one under another, glyph pixels `px` large.
+    /// Lines into the top left corner (the right one has the touch screen's buttons), one under
+    /// another, glyph pixels `px` large.
     fn draw_lines(rgba: &mut [u8], width: u32, height: u32, lines: &[String], px: usize) {
         let (w, h) = (width as usize, height as usize);
         if rgba.len() < 4 * w * h || lines.is_empty() {
@@ -613,7 +805,7 @@ pub mod fps {
         let n = lines.iter().map(String::len).max().unwrap_or(0);
         let box_w = (4 * n + 1) * px;
         let box_h = (6 * lines.len() + 1) * px;
-        let (x0, y0) = (w.saturating_sub(box_w + 2 * px), 2 * px);
+        let (x0, y0) = (2 * px, 2 * px);
         let mut put = |x: usize, y: usize, c: [u8; 3], keep: u32| {
             if x < w && y < h {
                 let i = 4 * (y * w + x);
@@ -629,8 +821,8 @@ pub mod fps {
             }
         }
         for (l, text) in lines.iter().enumerate() {
-            // Right-aligned, as the frame rate alone always was.
-            let pad = n - text.len();
+            // Left-aligned, at the left edge.
+            let pad = 0;
             for (k, ch) in text.bytes().enumerate() {
                 let g = glyph(ch);
                 for (row, bits) in g.iter().enumerate() {
@@ -665,7 +857,7 @@ pub mod fps {
     }
 
     /// The frame rate as a picture over a `width` × `height` frame (the GPU's), if shown.
-    pub fn overlay_image(width: u32, height: u32) -> Option<crate::overlay::OverlayImage> {
+    pub fn overlay_image(_width: u32, height: u32) -> Option<crate::overlay::OverlayImage> {
         if crate::render::show_fps() == 0 {
             return None;
         }
@@ -673,7 +865,7 @@ pub mod fps {
         let px = (height / 240).max(1) as usize;
         let n = lines.iter().map(String::len).max().unwrap_or(0);
         let (bw, bh) = ((4 * n + 3) * px, (6 * lines.len() + 3) * px);
-        let x = width as i32 - bw as i32;
+        let x = 0;
         let key = {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
