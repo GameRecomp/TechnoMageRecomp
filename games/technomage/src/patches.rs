@@ -2002,6 +2002,14 @@ pub(crate) fn ui_shift(m: Mem, bucket: u32, centre: i32, top: i32, gw: i32, ox: 
     {
         return 0;
     }
+    // A boss's life tube down the right side (buckets 20 to 23, the character menu's): to the
+    // right edge, where the menu's right half goes too.
+    if (16..=24).contains(&bucket)
+        && centre >= gw - 140
+        && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return 2 * ox;
+    }
     // The selected weapon, spell, defence item and tool (four boxes down the left side, buckets
     // 9 and 10) and the sparkles over them (bucket 2) keep to the left edge as well. Only those
     // buckets: a level up shows the stat bars as the character menu does, their labels

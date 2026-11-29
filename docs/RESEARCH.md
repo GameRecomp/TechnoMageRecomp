@@ -259,7 +259,10 @@ format needs a host service **(open)**.
   past the middle) stays in one piece on the left with the boxes, which the split by halves tore apart. A level
   up shows the character menu with the stat bars to raise (pause state 0x1040: the menu's 0x40 and 0x1000) and is
   split as the menu: the bars' ends are models at their place on the 640 pixels (as the compass), which only the
-  split brings the bars to. The compass (shown with
+  split brings the bars to. A boss's life tube down the right side (seen at the last boss,
+  Dagomar in the ruins' arena) lies in buckets 20 to 23, the character menu's: outside the menu they went to the
+  middle, one margin short of the edge; what lies there at the right goes to the right edge while the world is
+  drawn. The compass (shown with
   the item, top right) is a model drawn right before the camera: it has the world's first buckets (`0x80` to
   `0x8f`) to itself and stays at its place on the 640 pixels whatever the projection, so `draw_split` moves it two
   margins right, into the corner. A rectangle in the
