@@ -59,6 +59,8 @@ fn on_input(i: rc_platform::Input) {
     const HWND: u32 = 0x10010;
     match i {
         Input::Key { scan, vk, down } => {
+            // A repeat (held already) says so, as Windows does (bit 30, the previous state).
+            let repeat = down && dinput::key_down(scan);
             rc_platform::cursor::key_used();
             dinput::key(scan, down);
             let msg = if down {
@@ -66,7 +68,17 @@ fn on_input(i: rc_platform::Input) {
             } else {
                 user32::WM_KEYUP
             };
-            let lp = (u32::from(scan) << 16) | 1 | if down { 0 } else { 0xc000_0000 };
+            let lp = (u32::from(scan) << 16)
+                | 1
+                | if down {
+                    if repeat {
+                        0x4000_0000
+                    } else {
+                        0
+                    }
+                } else {
+                    0xc000_0000
+                };
             user32::post_input(user32::Msg {
                 hwnd: HWND,
                 msg,
@@ -217,7 +229,8 @@ pub(crate) fn frame_done(c: &mut Cpu) {
 }
 
 /// `RC_INPUT="150:esc 400:enter 450:click@320,240 500:pad-cross"`: at the given frames, a key
-/// is pressed for one frame (DirectInput and window messages), the left button clicked at a
+/// is pressed for one frame (DirectInput and window messages; `a-b:key` held between, `a-b:key+`
+/// with the window's repeats), the left button clicked at a
 /// position, or a button of the gamepad (`pad-square` … `pad-start`, `pad-l1` …, a direction
 /// `pad-left` …) held for four frames, or the touch screen's on-screen button at `tap@x,y`;
 /// `fullscreen` switches the window to full screen and back (F11); `point@x,y` moves the pointer
@@ -266,9 +279,22 @@ fn scripted_input(frame: u64) {
         let Some((f, what)) = item.split_once(':') else {
             continue;
         };
-        // `a-b:key`: the key held from frame a to frame b.
+        // `a-b:key`: the key held from frame a to frame b; `a-b:key+` with the window's repeats
+        // each frame between (a held key as the platform's keyboard reports it).
         if let Some((a, b)) = f.split_once('-') {
             let (a, b) = (a.parse::<u64>().unwrap_or(0), b.parse::<u64>().unwrap_or(0));
+            if let Some(what) = what.strip_suffix('+') {
+                if (a..=b).contains(&frame) {
+                    if let Some((scan, vk)) = scripted_key(what) {
+                        on_input(rc_platform::Input::Key {
+                            scan,
+                            vk,
+                            down: frame < b,
+                        });
+                    }
+                }
+                continue;
+            }
             if frame == a || frame == b {
                 if let Some((scan, vk)) = scripted_key(what) {
                     let down = frame == a;

@@ -390,15 +390,27 @@ function vibrate() {
 }
 
 function hookInput(canvas) {
+  // The keys held: when the page loses the focus their release goes elsewhere (another window,
+  // the address bar), and the hero walked on until the key was pressed again; they let go then.
+  const held = new Map();
   const key = (down) => (e) => {
     const k = KEYS[e.code];
     if (!k || !player) return;
     e.preventDefault();
     if (down && e.repeat) return;
+    if (down) held.set(e.code, k);
+    else held.delete(e.code);
     player.key(k[0], k[1], down);
+  };
+  const letGo = () => {
+    if (!player) return;
+    for (const k of held.values()) player.key(k[0], k[1], false);
+    held.clear();
   };
   window.addEventListener('keydown', key(true));
   window.addEventListener('keyup', key(false));
+  window.addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') letGo(); });
   const pos = (e) => {
     const r = canvas.getBoundingClientRect();
     const x = Math.floor(((e.clientX - r.left) * canvas.width) / r.width);
