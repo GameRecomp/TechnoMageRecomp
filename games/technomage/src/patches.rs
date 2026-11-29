@@ -1746,9 +1746,14 @@ fn camera(c: &mut Cpu) {
     wide_screen(c, |c| call_original(c, CAMERA));
 }
 
-/// The world's objects and effects (`WORLD[1]`), and the primitives it made last (from, to).
+/// The world's objects and effects (`WORLD[1]`).
 const EFFECTS: u32 = 0x0040_1ff0;
-static EFFECTS_PRIMS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The primitives the world's functions made since the last table was drawn: which function,
+/// from, to (in the arena, `PRIM_NEXT`). Those in the interface's buckets (a bomb's countdown,
+/// the damage done, over who took it) are at their place on the wider screen already: the
+/// widened projection put them there (`draw_split`).
+static WORLD_PRIMS: Mutex<Vec<(u32, u32, u32)>> = Mutex::new(Vec::new());
 
 /// A light's lens flare (quads in bucket 2, made by `EFFECTS`): the game puts its pieces on the
 /// line from the light, at its place on the wider screen, through (320, 240), the middle of the
@@ -1788,10 +1793,10 @@ macro_rules! world_fns {
             WORLD_DRAWN.store(true, std::sync::atomic::Ordering::Relaxed);
             let from = c.mem().ld32(PRIM_NEXT);
             wide_screen(c, |c| call_original(c, WORLD[$i]));
-            if WORLD[$i] == EFFECTS {
-                // The primitives it made (`lens_flare`).
-                let to = c.mem().ld32(PRIM_NEXT);
-                EFFECTS_PRIMS.store(u64::from(from) << 32 | u64::from(to), std::sync::atomic::Ordering::Relaxed);
+            // The primitives it made (`draw_split`).
+            let to = c.mem().ld32(PRIM_NEXT);
+            if to > from {
+                WORLD_PRIMS.lock().expect("world primitives").push((WORLD[$i], from, to));
             }
         })*
         const WORLD_FNS: [fn(&mut Cpu); WORLD.len()] = [$($name),*];
@@ -1875,8 +1880,13 @@ fn draw_split(c: &mut Cpu) {
     // (`lens_flare_shift`), and the effects' primitives (the flare's among them).
     let mut corners: std::collections::HashMap<(i32, i32), u32> = std::collections::HashMap::new();
     let mut stars: Option<Vec<(i32, i32)>> = None;
-    let effects = EFFECTS_PRIMS.load(std::sync::atomic::Ordering::Relaxed);
-    let effects = (effects >> 32) as u32..effects as u32;
+    let world_prims = std::mem::take(&mut *WORLD_PRIMS.lock().expect("world primitives"));
+    let made_by = |node: u32| {
+        world_prims
+            .iter()
+            .find(|(_, from, to)| (*from..*to).contains(&node))
+            .map(|w| w.0)
+    };
     while node != 0 && guard < 1 << 20 {
         if (first..=last).contains(&node) {
             bucket = (node - first) / 16;
@@ -1941,8 +1951,9 @@ fn draw_split(c: &mut Cpu) {
                 }
             }
         } else if bucket < WORLD_BUCKET {
+            let by = made_by(node);
             if bucket == 2
-                && effects.contains(&node)
+                && by == Some(EFFECTS)
                 && m.ld8(node + 0xf) & 0xfc == 0x2c
                 && WORLD_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
             {
@@ -1973,6 +1984,14 @@ fn draw_split(c: &mut Cpu) {
                     set(node + o, v as u8);
                     set(node + o + 1, (v >> 8) as u8);
                 }
+                prev = node;
+                node = m.ld32(node);
+                guard += 1;
+                continue;
+            }
+            // Made by a world function: at its place on the wider screen already
+            // (`WORLD_PRIMS`).
+            if by.is_some() {
                 prev = node;
                 node = m.ld32(node);
                 guard += 1;
