@@ -160,6 +160,24 @@ Android jobs (`android`): a version tag restores what the last Pages run on `mai
 (`concurrency`, keyed by the workflow and the ref); a new Pages run cancels the one before. Release runs are
 never cancelled.
 
+### Windows under Wine
+
+A Windows shell can be built and tried on Linux without Windows' SDK: the GNU target with MinGW, then a template
+and a package as above, run with 64-bit Wine (`wine64`; Debian's packages can be unpacked with `dpkg-deb -x`
+where there is no root, with `zlib1.dll` from `libz-mingw-w64` beside Wine's DLLs).
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+RC_NO_GENERATED=1 CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
+  cargo build --release -p technomage --target x86_64-pc-windows-gnu
+cargo run -p rc-cli --release -- template --game technomage --system windows \
+  --shell target/x86_64-pc-windows-gnu/release/technomage.exe -o templates/TechnoMage-windows.zip
+cargo run -p rc-cli --release -- convert orig/2004-03.BIN --templates templates --system windows
+```
+
+The releases are built with MSVC on GitHub's Windows runners; the program is the same apart from the C runtime.
+`WGPU_BACKEND` picks the backend there too (under Wine, Direct3D 12 goes through vkd3d).
+
 ### Android
 
 ```sh

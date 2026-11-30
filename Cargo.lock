@@ -4393,6 +4393,7 @@ dependencies = [
  "objc2-game-controller",
  "pollster",
  "wgpu",
+ "winit",
 ]
 
 [[package]]
@@ -4979,6 +4980,7 @@ dependencies = [
  "rc-manifest",
  "rc-platform",
  "rc-runtime",
+ "resvg",
  "sha2",
  "technomage-shard-00",
  "technomage-shard-01",

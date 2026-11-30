@@ -189,6 +189,8 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
     }
     #[cfg(target_os = "android")]
     app.add_systems(Update, (refocused, android_mouse));
+    #[cfg(windows)]
+    app.add_systems(Update, window_icon);
     {
         use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
         let render = app.sub_app_mut(RenderApp);
@@ -492,6 +494,24 @@ fn wake_on_frames(proxy: Res<bevy::winit::EventLoopProxyWrapper>) {
     crate::set_wake(Box::new(move || {
         let _ = proxy.send_event(bevy::winit::WinitUserEvent::WakeUp);
     }));
+}
+
+/// Windows: the program's icon (its resources' first icon group, `games/<game>/build.rs`) on the
+/// window's title bar and the taskbar; winit gives a window none of its own.
+#[cfg(windows)]
+fn window_icon(_main_thread: bevy::ecs::system::NonSendMarker, mut done: Local<bool>) {
+    use winit::platform::windows::{IconExtWindows, WindowExtWindows};
+    use winit::window::Icon;
+    if *done {
+        return;
+    }
+    bevy::winit::WINIT_WINDOWS.with_borrow(|ww| {
+        for w in ww.windows.values() {
+            w.set_window_icon(Icon::from_resource(1, None).ok());
+            w.set_taskbar_icon(Icon::from_resource(1, None).ok());
+            *done = true;
+        }
+    });
 }
 
 fn setup(
