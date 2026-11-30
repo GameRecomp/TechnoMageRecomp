@@ -1,5 +1,26 @@
 # Release notes
 
+## v1.0.1 (not tagged yet)
+
+A fix for Windows, and smoother videos. Convert your game again with the new converter (or on the converter
+page); saved games and settings stay where they are.
+
+### Fixed
+
+- **Windows: the game stopped as it started** ("the GPU device instance has been suspended", an internal error
+  in `ShaderStages`). It drew with Direct3D 12, whose shaders Windows can only compile with Microsoft's DXC,
+  which Windows does not include. The game now draws with Vulkan on Windows, with Direct3D 12 only where DXC is
+  installed, and with OpenGL where neither works. `WGPU_BACKEND=dx12` (or `vulkan`, `gl`) still picks one.
+- **Windows: no console window.** `technomage.exe` opens only the game's window. Started from a command
+  prompt, it writes its messages there.
+- **Windows: the program has its icon** in Explorer, on the window and on the taskbar, and its version and
+  description in the file's properties.
+
+### Improved
+
+- **Videos and the way into a new game**: Bink's video thread no longer holds up the game while it waits
+  between frames; the intro's frames come about 15% sooner.
+
 ## v1.0.0 (2026-11-29)
 
 The first release of TechnoMageRecomp: *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der
