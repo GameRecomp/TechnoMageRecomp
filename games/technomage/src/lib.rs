@@ -362,6 +362,10 @@ fn renderer_setting() {
 }
 
 /// The program: the game in a window (or headless, see [`Args`]).
+/// The application id (reverse DNS): the window's name for the desktop, as in
+/// `linux/<APP_ID>.desktop` and `.metainfo.xml` (and Android's package).
+pub const APP_ID: &str = "io.github.gamerecomp.technomagerecomp";
+
 pub fn main() -> ExitCode {
     crash_log();
     renderer_setting();
@@ -373,7 +377,7 @@ pub fn main() -> ExitCode {
             check: false,
             headless: false,
         };
-        rc_platform::bevy_app::run("TechnoMage", move || {
+        rc_platform::bevy_app::run("TechnoMage", APP_ID, move || {
             if let Err(e) = run(&a) {
                 eprintln!("technomage: {e}");
                 std::process::exit(2);
