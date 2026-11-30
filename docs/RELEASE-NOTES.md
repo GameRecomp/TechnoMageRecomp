@@ -1,6 +1,6 @@
 # Release notes
 
-## v1.0.1 (not tagged yet)
+## v1.0.1 (2026-11-30)
 
 A fix for Windows, and smoother videos. Convert your game again with the new converter (or on the converter
 page); saved games and settings stay where they are.
