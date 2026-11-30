@@ -1,5 +1,14 @@
 # Release notes
 
+## Next version (not released yet)
+
+### Improved
+
+- **Linux: the AppImage describes itself.** It carries AppStream metadata and a full desktop entry, in
+  German, English, French, Italian and Spanish: AppImageLauncher, appimaged and software centres show the
+  game's name in your language, its description, icon, links and releases. The window tells the desktop who
+  it is, so the task bar shows the game's icon and name (on Wayland too).
+
 ## v1.0.1 (2026-11-30)
 
 A fix for Windows, and smoother videos. Convert your game again with the new converter (or on the converter

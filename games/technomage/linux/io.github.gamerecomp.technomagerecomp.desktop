@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# The Linux AppImage's desktop entry, put into the template by `recomp template`, which adds
+# X-AppImage-Version (docs/DEVELOPMENT.md, "Linux: AppStream and the desktop entry").
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=TechnoMage: Return of Eternity
+Name[de]=TechnoMage – Die Rückkehr der Ewigkeit
+Name[fr]=TechnoMage – En quête de l'éternité
+Name[it]=TechnoMage – Ritorno dell'eternità
+Name[es]=TechnoMage – El retorno de la Eternidad
+GenericName=Action Role-Playing Game
+GenericName[de]=Action-Rollenspiel
+GenericName[fr]=Jeu d'action et de rôle
+GenericName[it]=Gioco di ruolo d'azione
+GenericName[es]=Juego de rol de acción
+Comment=The 2000 action role-playing game, recompiled from your own copy
+Comment[de]=Das Action-Rollenspiel von 2000, neu übersetzt aus deiner eigenen Kopie
+Comment[fr]=Le jeu d'action et de rôle de 2000, recompilé à partir de votre propre copie
+Comment[it]=Il gioco di ruolo d'azione del 2000, ricompilato dalla tua copia
+Comment[es]=El juego de rol de acción de 2000, recompilado a partir de tu propia copia
+Keywords=TechnoMage;Sunflowers;RPG;adventure;fantasy;steampunk;
+Keywords[de]=TechnoMage;Sunflowers;Rollenspiel;Abenteuer;Fantasy;Steampunk;
+Keywords[fr]=TechnoMage;Sunflowers;jeu de rôle;aventure;fantastique;steampunk;
+Keywords[it]=TechnoMage;Sunflowers;gioco di ruolo;avventura;fantasy;steampunk;
+Keywords[es]=TechnoMage;Sunflowers;juego de rol;aventura;fantasía;steampunk;
+Exec=AppRun
+Icon=io.github.gamerecomp.technomagerecomp
+Terminal=false
+Categories=Game;ActionGame;RolePlaying;
+StartupNotify=true
+StartupWMClass=io.github.gamerecomp.technomagerecomp
+SingleMainWindow=true
+PrefersNonDefaultGPU=true

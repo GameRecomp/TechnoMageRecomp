@@ -132,9 +132,48 @@ the code; a zip, for Android an APK, and for Linux one AppImage holding everythi
 the same). The AppImage is the AppImage runtime (type2-runtime, static, MIT; the template carries the one for
 its machine) followed by a SquashFS image that `rc_convert::squashfs` writes itself, uncompressed (the game's
 files are mostly compressed already, and a browser needs no compressor): `AppRun` (the shell, which finds
-`data/` beside it), `technomage.desktop`, `technomage.svg`, `data/code-*.bin` and `data/game/`. The image's
-tables are laid out from the file list first, so the files stream straight in. It needs FUSE to start;
-without it `--appimage-extract-and-run`. A template made without `--runtime` gives a zip as before.
+`data/` beside it), the desktop entry, the icon and the AppStream metadata (below), `data/code-*.bin` and
+`data/game/`. The image's tables are laid out from the file list first, so the files stream straight in. It
+needs FUSE to start; without it `--appimage-extract-and-run`. A template made without `--runtime` gives a zip
+as before.
+
+### Linux: AppStream and the desktop entry
+
+The game's desktop integration is in `games/technomage/linux/`, named by its application id
+`io.github.gamerecomp.technomagerecomp` (reverse DNS, as AppStream wants it; Android's package has the same,
+and the window gives it to the desktop as Wayland's app id and X11's `WM_CLASS`, `technomage::APP_ID`):
+
+- `<id>.metainfo.xml`: the AppStream metadata, in English, German, French, Italian and Spanish (`xml:lang`):
+  name (each CD's own title), summary, description, keywords, the releases with their notes; the licences
+  (metadata CC0-1.0, the project MIT), the developer, the links (homepage, issues, repository, help, FAQ,
+  contributing), the launchable desktop entry, the categories, the game's languages, the controls
+  (keyboard and pointer recommended, gamepad and touch supported), the smallest display, offline only, the
+  memory, the OARS content rating (fantasy violence, moderate) and the branding colours. It has no screenshots
+  (they would show the game's art, which the repository never holds) and no update contact (an e-mail address).
+- `<id>.desktop`: the desktop entry, with the same names, a generic name, comment and keywords in the five
+  languages, `StartupWMClass` (the window's id), `SingleMainWindow` and `PrefersNonDefaultGPU` (the discrete GPU
+  of a laptop with two).
+
+`recomp template --runtime … --icon …` puts them into the AppImage template's AppDir, and with them the icon:
+
+| In the AppDir | From |
+|---|---|
+| `<id>.desktop`, `usr/share/applications/<id>.desktop` | the desktop entry, with `X-AppImage-Version` the converter's version added |
+| `usr/share/metainfo/<id>.metainfo.xml` | the AppStream metadata |
+| `<id>.svg`, `usr/share/icons/hicolor/scalable/apps/<id>.svg` | `--icon` |
+| `.DirIcon`, `usr/share/icons/hicolor/256x256/apps/<id>.png` | `--icon`, drawn at 256 pixels |
+
+AppImageLauncher, appimaged and software centres take the name, icon and description from there. A game
+without `linux/` gets a plain desktop entry named after it, as before.
+
+**A new version**: add its `<release>` (version, date, notes in the five languages, its GitHub release page) at
+the top of `<releases>`; a test (`rc-cli`, `the_linux_files_name_this_version`) fails while the newest release
+is not the workspace's version. Check both files after a change:
+
+```sh
+appstreamcli validate --pedantic games/technomage/linux/*.metainfo.xml
+desktop-file-validate games/technomage/linux/*.desktop
+```
 
 The systems are `windows`, `linux` (x86-64), `windows-arm64`, `linux-arm64`, `macos`, `android` and `ios` (macOS: an
 app bundle, `TechnoMage.app`, its shell universal and signed ad hoc on the macOS runner; iOS: an unsigned IPA, the

@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The AppStream metadata of the Linux AppImage (usr/share/metainfo/), put into the template by
+     `recomp template` (docs/DEVELOPMENT.md, "Linux: AppStream and the desktop entry").
+     The newest <release> is the workspace's version (a test in rc-cli checks it). -->
+<component type="desktop-application">
+  <id>io.github.gamerecomp.technomagerecomp</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>TechnoMage: Return of Eternity</name>
+  <name xml:lang="de">TechnoMage – Die Rückkehr der Ewigkeit</name>
+  <name xml:lang="fr">TechnoMage – En quête de l'éternité</name>
+  <name xml:lang="it">TechnoMage – Ritorno dell'eternità</name>
+  <name xml:lang="es">TechnoMage – El retorno de la Eternidad</name>
+
+  <summary>Action role-playing game from 2000, recompiled from your own copy</summary>
+  <summary xml:lang="de">Action-Rollenspiel von 2000, neu übersetzt aus deiner eigenen Kopie</summary>
+  <summary xml:lang="fr">Jeu d'action et de rôle de 2000, recompilé à partir de votre propre copie</summary>
+  <summary xml:lang="it">Gioco di ruolo d'azione del 2000, ricompilato dalla tua copia</summary>
+  <summary xml:lang="es">Juego de rol de acción de 2000, recompilado a partir de tu propia copia</summary>
+
+  <developer id="io.github.gamerecomp">
+    <name>GameRecomp</name>
+  </developer>
+
+  <description>
+    <p>
+      Steamers build machines, Dreamers work magic, and the two peoples live apart. As Melvin, the son of
+      both, you set out through eight worlds, from Dreamertown to the Ruins, fighting with sword and magic,
+      solving puzzles and talking to the people you meet.
+    </p>
+    <p xml:lang="de">
+      Die Steamer bauen Maschinen, die Dreamer wirken Magie, und beide Völker leben getrennt. Als Melvin, Sohn
+      beider, ziehst du durch acht Welten, von Dreamertown bis zu den Ruinen: mit Schwert und Magie, mit
+      Rätseln und mit den Leuten, denen du begegnest.
+    </p>
+    <p xml:lang="fr">
+      Les Steamers construisent des machines, les Dreamers pratiquent la magie, et les deux peuples vivent
+      séparés. Dans la peau de Melvin, fils des deux, vous traversez huit mondes, de Dreamertown aux Ruines, en
+      combattant par l'épée et la magie, en résolvant des énigmes et en parlant aux gens que vous rencontrez.
+    </p>
+    <p xml:lang="it">
+      Gli Steamer costruiscono macchine, i Dreamer praticano la magia, e i due popoli vivono separati. Nei panni
+      di Melvin, figlio di entrambi, attraversi otto mondi, da Dreamertown alle Rovine, combattendo con spada e
+      magia, risolvendo enigmi e parlando con le persone che incontri.
+    </p>
+    <p xml:lang="es">
+      Los Steamers construyen máquinas, los Dreamers practican la magia, y los dos pueblos viven separados. Como
+      Melvin, hijo de ambos, recorres ocho mundos, de Dreamertown a las Ruinas, luchando con espada y magia,
+      resolviendo acertijos y hablando con la gente que encuentras.
+    </p>
+    <p>
+      This is the original game by Sunflowers, recompiled to native code: no emulator, no Wine. The game's files
+      come from your own copy; the converter downloads it from archive.org or takes the CD you have. It plays
+      from the intro to the end, in German, English, French, Italian and Spanish, with:
+    </p>
+    <p xml:lang="de">
+      Dies ist das Originalspiel von Sunflowers, neu übersetzt in nativen Code: kein Emulator, kein Wine. Die
+      Dateien des Spiels stammen aus deiner eigenen Kopie; der Konverter lädt sie von archive.org oder nimmt die
+      CD, die du hast. Es ist vom Intro bis zum Ende spielbar, auf Deutsch, Englisch, Französisch, Italienisch
+      und Spanisch, mit:
+    </p>
+    <p xml:lang="fr">
+      Il s'agit du jeu original de Sunflowers, recompilé en code natif : ni émulateur, ni Wine. Les fichiers du
+      jeu viennent de votre propre copie ; le convertisseur la télécharge depuis archive.org ou utilise le CD
+      que vous avez. Le jeu se joue de l'introduction à la fin, en allemand, anglais, français, italien et
+      espagnol, avec :
+    </p>
+    <p xml:lang="it">
+      È il gioco originale di Sunflowers, ricompilato in codice nativo: niente emulatore, niente Wine. I file del
+      gioco provengono dalla tua copia; il convertitore la scarica da archive.org o usa il CD che hai. Si gioca
+      dall'introduzione alla fine, in tedesco, inglese, francese, italiano e spagnolo, con:
+    </p>
+    <p xml:lang="es">
+      Es el juego original de Sunflowers, recompilado a código nativo: sin emulador y sin Wine. Los archivos del
+      juego proceden de tu propia copia; el conversor la descarga de archive.org o usa el CD que tengas. Se
+      juega de la introducción al final, en alemán, inglés, francés, italiano y español, con:
+    </p>
+    <ul>
+      <li>Higher resolutions up to your screen's, and widescreen up to 32:9 without stretching</li>
+      <li xml:lang="de">höheren Auflösungen bis zu der deines Bildschirms und Breitbild bis 32:9 ohne Verzerrung</li>
+      <li xml:lang="fr">des résolutions plus élevées, jusqu'à celle de votre écran, et l'écran large jusqu'en 32:9 sans étirement</li>
+      <li xml:lang="it">risoluzioni più alte fino a quella del tuo schermo e widescreen fino a 32:9 senza deformazioni</li>
+      <li xml:lang="es">resoluciones más altas hasta la de tu pantalla, y pantalla panorámica hasta 32:9 sin estirar</li>
+      <li>Smooth textures and sharp fonts at any size</li>
+      <li xml:lang="de">glatten Texturen und scharfen Schriften in jeder Größe</li>
+      <li xml:lang="fr">des textures lissées et des polices nettes à toute taille</li>
+      <li xml:lang="it">texture levigate e caratteri nitidi a qualsiasi dimensione</li>
+      <li xml:lang="es">texturas suavizadas y fuentes nítidas a cualquier tamaño</li>
+      <li>Gamepads, as the PlayStation version's pad, with vibration</li>
+      <li xml:lang="de">Gamepads, wie das Pad der PlayStation-Fassung, mit Vibration</li>
+      <li xml:lang="fr">les manettes, comme celle de la version PlayStation, avec vibration</li>
+      <li xml:lang="it">gamepad, come il controller della versione PlayStation, con vibrazione</li>
+      <li xml:lang="es">mandos, como el de la versión de PlayStation, con vibración</li>
+      <li>Antialiasing, a frame rate limit and a hardware mouse pointer</li>
+      <li xml:lang="de">Kantenglättung, einer Begrenzung der Bildrate und einem Hardware-Mauszeiger</li>
+      <li xml:lang="fr">l'anticrénelage, une limite d'images par seconde et un pointeur de souris matériel</li>
+      <li xml:lang="it">antialiasing, un limite ai fotogrammi al secondo e un puntatore del mouse hardware</li>
+      <li xml:lang="es">antialiasing, un límite de fotogramas por segundo y un puntero de ratón por hardware</li>
+    </ul>
+    <p>The game is the property of its rights holders. This program contains no game code; it runs the code of
+      your copy.</p>
+    <p xml:lang="de">Das Spiel ist Eigentum seiner Rechteinhaber. Dieses Programm enthält keinen Code des
+      Spiels; es führt den Code deiner Kopie aus.</p>
+    <p xml:lang="fr">Le jeu appartient à ses ayants droit. Ce programme ne contient aucun code du jeu ; il
+      exécute le code de votre copie.</p>
+    <p xml:lang="it">Il gioco è proprietà dei rispettivi titolari dei diritti. Questo programma non contiene
+      codice del gioco; esegue il codice della tua copia.</p>
+    <p xml:lang="es">El juego es propiedad de sus titulares de derechos. Este programa no contiene código del
+      juego; ejecuta el código de tu copia.</p>
+  </description>
+
+  <launchable type="desktop-id">io.github.gamerecomp.technomagerecomp.desktop</launchable>
+
+  <url type="homepage">https://gamerecomp.github.io/TechnoMageRecomp/</url>
+  <url type="bugtracker">https://github.com/GameRecomp/TechnoMageRecomp/issues</url>
+  <url type="vcs-browser">https://github.com/GameRecomp/TechnoMageRecomp</url>
+  <url type="help">https://github.com/GameRecomp/TechnoMageRecomp#readme</url>
+  <url type="faq">https://github.com/GameRecomp/TechnoMageRecomp/blob/main/docs/RELEASE-NOTES.md</url>
+  <url type="contribute">https://github.com/GameRecomp/TechnoMageRecomp/blob/main/CONTRIBUTING.md</url>
+
+  <categories>
+    <category>Game</category>
+    <category>ActionGame</category>
+    <category>RolePlaying</category>
+  </categories>
+
+  <keywords>
+    <keyword>TechnoMage</keyword>
+    <keyword>Sunflowers</keyword>
+    <keyword>action role-playing game</keyword>
+    <keyword>adventure</keyword>
+    <keyword>fantasy</keyword>
+    <keyword>steampunk</keyword>
+    <keyword>recompilation</keyword>
+    <keyword xml:lang="de">Action-Rollenspiel</keyword>
+    <keyword xml:lang="de">Abenteuer</keyword>
+    <keyword xml:lang="de">Fantasy</keyword>
+    <keyword xml:lang="de">Steampunk</keyword>
+    <keyword xml:lang="fr">jeu d'action et de rôle</keyword>
+    <keyword xml:lang="fr">aventure</keyword>
+    <keyword xml:lang="fr">fantastique</keyword>
+    <keyword xml:lang="fr">steampunk</keyword>
+    <keyword xml:lang="it">gioco di ruolo d'azione</keyword>
+    <keyword xml:lang="it">avventura</keyword>
+    <keyword xml:lang="it">fantasy</keyword>
+    <keyword xml:lang="it">steampunk</keyword>
+    <keyword xml:lang="es">juego de rol de acción</keyword>
+    <keyword xml:lang="es">aventura</keyword>
+    <keyword xml:lang="es">fantasía</keyword>
+    <keyword xml:lang="es">steampunk</keyword>
+  </keywords>
+
+  <!-- The game's languages (its texts, speech and videos): the package holds the one converted. -->
+  <languages>
+    <lang>de</lang>
+    <lang>en</lang>
+    <lang>fr</lang>
+    <lang>it</lang>
+    <lang>es</lang>
+  </languages>
+
+  <requires>
+    <display_length compare="ge">480</display_length>
+    <internet>offline-only</internet>
+  </requires>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <memory>2048</memory>
+  </recommends>
+  <supports>
+    <control>gamepad</control>
+    <control>touch</control>
+  </supports>
+
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-fantasy">moderate</content_attribute>
+  </content_rating>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#e8a05a</color>
+    <color type="primary" scheme_preference="dark">#5e2810</color>
+  </branding>
+
+  <releases>
+    <release version="1.0.1" date="2026-11-30" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.1</url>
+      <description>
+        <p>A fix for Windows, and smoother videos.</p>
+        <p xml:lang="de">Eine Korrektur für Windows und flüssigere Videos.</p>
+        <p xml:lang="fr">Une correction pour Windows et des vidéos plus fluides.</p>
+        <p xml:lang="it">Una correzione per Windows e video più fluidi.</p>
+        <p xml:lang="es">Una corrección para Windows y vídeos más fluidos.</p>
+        <ul>
+          <li>Windows: the game no longer stops as it starts; it draws with Vulkan</li>
+          <li xml:lang="de">Windows: Das Spiel bricht beim Start nicht mehr ab; es zeichnet mit Vulkan</li>
+          <li xml:lang="fr">Windows : le jeu ne s'arrête plus au démarrage ; il dessine avec Vulkan</li>
+          <li xml:lang="it">Windows: il gioco non si interrompe più all'avvio; disegna con Vulkan</li>
+          <li xml:lang="es">Windows: el juego ya no se detiene al iniciarse; dibuja con Vulkan</li>
+          <li>Windows: no console window, and the program has its icon</li>
+          <li xml:lang="de">Windows: kein Konsolenfenster, und das Programm hat sein Symbol</li>
+          <li xml:lang="fr">Windows : plus de fenêtre de console, et le programme a son icône</li>
+          <li xml:lang="it">Windows: nessuna finestra di console, e il programma ha la sua icona</li>
+          <li xml:lang="es">Windows: sin ventana de consola, y el programa tiene su icono</li>
+          <li>Videos no longer hold up the game</li>
+          <li xml:lang="de">Videos halten das Spiel nicht mehr auf</li>
+          <li xml:lang="fr">Les vidéos ne ralentissent plus le jeu</li>
+          <li xml:lang="it">I video non rallentano più il gioco</li>
+          <li xml:lang="es">Los vídeos ya no frenan el juego</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-11-29" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.0</url>
+      <description>
+        <p>The first release: the whole game, from the intro to the end, in five languages.</p>
+        <p xml:lang="de">Die erste Version: das ganze Spiel, vom Intro bis zum Ende, in fünf Sprachen.</p>
+        <p xml:lang="fr">La première version : le jeu entier, de l'introduction à la fin, en cinq langues.</p>
+        <p xml:lang="it">La prima versione: il gioco completo, dall'introduzione alla fine, in cinque lingue.</p>
+        <p xml:lang="es">La primera versión: el juego completo, de la introducción al final, en cinco idiomas.</p>
+      </description>
+    </release>
+  </releases>
+</component>
