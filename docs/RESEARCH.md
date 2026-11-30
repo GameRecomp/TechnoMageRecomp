@@ -489,6 +489,15 @@ words (drills, turtles).
   the window needs `WGPU_BACKEND=vulkan`. With a window it now draws on the window's device (the frame shown
   without leaving the GPU), so on the window's backend; without one (scripted runs) on its own, which follows
   `WGPU_BACKEND` too since 2026-11-28 (unset: any backend, as before).
+- Sleeping guest threads (2026-11-30, from TheStingRecomp): binkw32 plays a video on a thread of its own, which
+  calls `Sleep(5)` between its turns (about 1,070 times in the two intro videos). `Sleep` slept on the host while
+  holding the baton, so the main thread waited too: 2.6 of the first 100 frames' 4.5 seconds, and as much again
+  for the new game's video. `rc_runtime::threads::sleep_ms` passes the baton on until the wake-up time and sleeps
+  the process only when every guest thread sleeps: the sleeps held 0.25 s instead, the videos' frames came about
+  15% sooner and the scripted run to the first room took 28.6 s instead of 30.4. Play itself has no guest thread
+  besides the main one and did not change. TheStingRecomp's other two gains of that day are not needed here: the
+  game sets no Direct3D lights, and play reads nothing back from the GPU (no `flush_read`/`flush_write` in the
+  profile after the first room's start).
 - Windows, Direct3D 12 (2026-11-30): the v1.0.0 program stopped as it started on Windows ("the GPU device instance
   has been suspended", an internal error in `ShaderStages`; under Wine `RequestDeviceError { Device(Lost) }` in
   Bevy's renderer). wgpu compiles Direct3D 12's shaders with Microsoft's DXC when `dxcompiler.dll` is there

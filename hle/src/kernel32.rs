@@ -579,12 +579,11 @@ fn RtlUnwind(c: &mut Cpu) {
 
 fn Sleep(c: &mut Cpu) {
     let ms = arg(c, 0);
-    if clock::is_virtual() {
-        clock::advance_ms(u64::from(ms));
-    } else {
-        crate::profile::time(crate::profile::Section::Sleep, || host::sleep_ms(ms));
-    }
-    crate::yield_point(c);
+    // The other guest threads run while this one sleeps (Bink's thread sleeps 5 ms at a time
+    // while a video plays; holding the baton, it kept the main thread waiting too).
+    crate::profile::time(crate::profile::Section::Sleep, || {
+        rc_runtime::threads::sleep_ms(ms)
+    });
     ret_stdcall(c, 0, 1);
 }
 
