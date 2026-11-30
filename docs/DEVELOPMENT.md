@@ -5,12 +5,12 @@
 - Rust stable (`rust-toolchain.toml` installs `rustfmt`, `clippy` and the `wasm32-unknown-unknown` target).
 - Nothing else: no C compiler, no SDL. CMake (3.25) and Ninja only for the optional IDE front end below. On Linux Bevy needs the usual system libraries (Vulkan or GL driver,
   X11 or Wayland, ALSA or PulseAudio/PipeWire, udev for gamepads) and their development packages to build.
-- For the difftests (M3): the `i686-unknown-linux-gnu` target.
-- For the browser build (M8): `wasm-bindgen-cli` matching the crate version.
+- For the browser build: `wasm-bindgen-cli` matching the crate version (0.2.130), for the converter page's
+  module; the player itself needs none.
 
 ## Inputs
 
-Put the media into `orig/` (git-ignored), or let the recompiler download them (from M1):
+Put the media into `orig/` (git-ignored), or let the recompiler download them:
 
 ```sh
 cargo run -p rc-cli --release -- download --dest orig technomage de   # archive.org, checked by SHA-256

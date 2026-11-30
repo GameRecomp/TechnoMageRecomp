@@ -1,9 +1,10 @@
 # Release notes
 
-## v1.0.0 (draft, not tagged yet)
+## v1.0.0 (2026-11-29)
 
-The first build of TechnoMageRecomp: *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*)
-recompiled into Rust, without an emulator or Wine, for Linux, Windows and the browser.
+The first release of TechnoMageRecomp: *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der
+Ewigkeit*) recompiled into Rust, without an emulator or Wine, for Windows, Linux, macOS, Android, iOS and the
+browser. The game can be played from the intro to the end, in German, English, French, Italian and Spanish.
 
 ### What you need
 
@@ -14,42 +15,67 @@ by its SHA-256. You can use copies you already have instead.
 |----------|--------|-----------------|
 | German | SCREENFUN 03/2004 cover CD (`2004-03.BIN`, 806 MiB), version 1.04 | 20 sound banks from the retail CD 1.00 (`data1.hdr`/`data1.cab`, 160 MiB): the archived cover CD has unreadable sectors in them |
 | English | European release (`TECHNOMAGE.mdf`, 802 MiB) | the German cover CD (806 MiB): its executable runs the English data, as the English one is wrapped in SecuROM |
+| French | `TECHNOMAGE.ISO` (698 MiB) | the German cover CD, as for English |
+| Italian | `tecnomage.img` (796 MiB) | the German cover CD, as for English |
+| Spanish | `TechnoMage_PC_CD_2000_ES.tar.001` and `.002` (623 MiB together, a 7z holding the CD) | the German cover CD, as for English |
 
 ### How to play
 
-- **Linux, Windows**: `recomp download --dest media technomage de` (or `en`), then
-  `recomp convert media/2004-03.BIN --system linux` (English: `media/TECHNOMAGE.mdf`; `--system windows`). On
-  Linux the result is one AppImage holding the whole game: start it. On Windows unzip it and start
-  `technomage.exe`. Alt+Enter or F11 switches to full screen.
-- **Browser**: on the converter page choose "Browser" and a language. The game is stored in the browser and
-  plays on its page. It needs WebAssembly stack switching (JSPI): a current Chrome, Edge or Firefox.
+- **On the converter page** (<https://gamerecomp.github.io/TechnoMageRecomp/>): choose your system and a
+  language; it builds the game in the browser and hands you the package, or (with "Browser") stores the game in
+  the browser and plays it on its page. The browser needs WebAssembly stack switching (JSPI): a current Chrome,
+  Edge or Firefox.
+- **With the converter program** (attached below for Linux and Windows on x86-64 and ARM64, and macOS on Apple
+  silicon): `recomp download --dest media technomage de` (or `en`, `fr`, `it`, `es`), then
+  `recomp convert media/2004-03.BIN --system linux` (`windows`, `linux-arm64`, `windows-arm64`, `macos`,
+  `android`, `ios`).
+- **Linux**: one AppImage holding the whole game; start it (without FUSE: `--appimage-extract-and-run`).
+- **Windows**: unzip it and start `technomage.exe`.
+- **macOS**: `TechnoMage.app` (Apple silicon and Intel); not signed with a developer ID, so open it the first
+  time with right-click → Open.
+- **Android**: install the APK; the first start unpacks the game's files once.
+- **iOS**: an IPA to sideload (AltStore, Sideloadly), which signs it with the game's code when it installs it.
 
-Saved games and settings go to your user directory (`~/.local/share/technomagerecomp`,
-`%APPDATA%\technomagerecomp`), or stay in the browser.
+Alt+Enter or F11 switches to full screen. Saved games and settings go to your user directory
+(`~/.local/share/technomagerecomp`, `%APPDATA%\technomagerecomp`), the app's storage on Android, the app's
+Documents on iOS (shown in the Files app), or stay in the browser.
 
 ### What works
 
-- The intro and cut scenes (Bink, through the game's own `binkw32.dll`, recompiled too), the menus, a new game in
-  German and English, the first world's first rooms, dialogue and tutorial.
-- Direct3D 7 on the GPU (wgpu natively, WebGL2 in the browser) at the game's 640×480, with a software renderer as
-  fallback (`RC_RENDERER=soft`).
-- Miles sound (samples, 3D samples, music) and Bink's sound through one mixer; speech and music from the
-  virtual CD drive.
-- Keyboard and mouse (DirectInput and window messages).
-- Leaving through the main menu; the game's settings file.
-- Scripted runs (`RC_INPUT`, `RC_FRAMES`, `RC_SCREENSHOT`): 20,000 frames in the first world without a fault.
+- The whole game: the intro and cut scenes (Bink, through the game's own `binkw32.dll`, recompiled too), the
+  menus, all eight worlds to the end, dialogue and speech, saving and loading. Every language runs on the same
+  executable, with its own texts, speech and videos.
+- Direct3D 7 on the GPU (wgpu natively: Vulkan, Direct3D 12, Metal or OpenGL; WebGL2 in the browser), with a
+  software renderer as fallback (`RC_RENDERER=soft`).
+- Miles sound (samples, 3D samples, music) and Bink's sound through one mixer; speech and music from the virtual
+  CD drive. On Linux straight to PulseAudio (or PipeWire), else through ALSA.
+- Keyboard and mouse, gamepads (as the PlayStation version's pad, with vibration), and touch.
+
+New beside the original (options in the pause menu's "Configure graphics" and the input page, kept between
+starts; README.md has the list):
+
+- **Resolution**: original, 1.5×, 2×, 2.5×, 3× or native; **widescreen** up to 32:9 without stretching;
+  **antialiasing**; a **frame rate limit** (unlimited, 30, 60, 90, 120, vsync); the **frame rate** shown, also
+  with where a frame's time goes.
+- **Refine graphics**: smooth textures (enlarged by an edge-directed scaler) and smooth fonts (the game's fonts
+  redrawn sharp at any resolution).
+- **Gamepad**: the PlayStation version's buttons and its four controller set-ups; the texts' key pictures show
+  the gamepad's buttons (PlayStation, Xbox or Nintendo style).
+- **Touch**: a directional pad on the left, the action on the right, buttons for the camera, tool, spell, jump,
+  quest log, map, rucksack and menu; dialogues and menus get the pad and an OK or close button.
+- **Hardware cursor**: the game's stone pointer as the system's cursor, without delay.
+- **Show information**: the program's version, build and commit, the platform, the game's version and language.
+- A **developer menu** (switched on from the information page; off by default): full equipment, the game's own
+  cheat mode and a start in any level.
 
 ### Known issues
 
-- **Not played through yet.** Only the beginning has been played; later worlds may stop on something the
-  runtime does not implement yet. Please report where (the console shows the address).
-- **Saving and loading a game** have not been tried in a real playthrough.
-- **Sound** has been checked by tests and traces, not by ear on every system.
-- **Windows** builds are made and checked by CI but have not been played on Windows by hand.
-- **macOS** is not offered.
-- No gamepad support yet.
-- The browser player keeps the game in the browser's storage (about 900 MiB); a browser may clear it when
-  space runs low unless the page was allowed to keep it.
+- The German build's sound bank of the Hive's boss (`HBoss.SBK`) is version 1.00's: the 1.04 one is only in the
+  patch, a RAR archive the converter does not read.
+- The browser player keeps the game in the browser's storage (about 900 MiB); a browser may clear it when space
+  runs low unless the page was allowed to keep it.
+- Should the game stop somewhere, the console (and `crash.log` in the user directory) shows where; please report
+  it with that.
 
 ### Thanks
 

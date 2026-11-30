@@ -2,8 +2,8 @@
 
 <p align="center"><img src="tools/icons/technomage.svg" width="128" height="128" alt=""></p>
 
-**Play *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*) natively on Windows and
-Linux (x86-64 and ARM64) and Android, or right in your browser.** The game by Sunflowers is abandonware and archived on archive.org; the
+**Play *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*) natively on Windows,
+Linux (x86-64 and ARM64), macOS, Android and iOS, or right in your browser.** The game by Sunflowers is abandonware and archived on archive.org; the
 converter downloads the release in the language you choose (German, English, French, Italian or Spanish) and builds
 the game from it, on your machine.
 
@@ -31,10 +31,11 @@ Each is pinned by its checksum ([docs/TARGETS.md](docs/TARGETS.md)).
 
 ## State
 
-Early: the intro, the menus and the beginning of a new game in German, English, French, Italian and Spanish run on
-Linux and in the browser,
-Direct3D on the GPU (WebGL2 in the browser). Not played through yet; Windows builds are made but not played by
-hand. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and [docs/PLAN.md](docs/PLAN.md).
+**Version 1.0: the whole game is playable**, from the intro to the end, in German, English, French, Italian and
+Spanish, with saving and loading, sound, speech and the cut scenes; Direct3D on the GPU (WebGL2 in the browser).
+Checked by hand on Windows, Linux and macOS (x86-64 and ARM64 where offered), on Android and iOS devices and in
+the browser. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and
+[docs/PLAN.md](docs/PLAN.md).
 
 ## Playing
 
@@ -45,16 +46,20 @@ hand. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and [docs/PLAN.md](docs
    `media/TECHNOMAGE.ISO`, Italian: `media/tecnomage.img`, Spanish: `media/TechnoMage_PC_CD_2000_ES.tar.001`): it
    writes the game ready to run: on Linux one `TechnoMage-linux.AppImage` holding everything (start it; without
    FUSE with `--appimage-extract-and-run`), on Windows a zip (unpack it and start `technomage.exe`). For an ARM64
-   machine: `--system linux-arm64` or `windows-arm64`.
+   machine: `--system linux-arm64` or `windows-arm64`. On a Mac: `--system macos` writes `TechnoMage.app`
+   (Apple silicon and Intel; not signed with a developer ID, so open it the first time with right-click → Open).
 
 Or play in the browser: on the [converter page](https://gamerecomp.github.io/TechnoMageRecomp/), choose
 "Browser" and a language; the game is stored in the browser and runs on its page (a current Chrome, Edge or
 Firefox).
 
 On Android: choose "Android" on the converter page (or `--system android`), copy the APK to the phone or tablet
-and install it. The first start unpacks the game's files once. A finger is the mouse (tap to click, a second
-finger is the right button), Back opens the menu; a keyboard, mouse or gamepad work too. Not yet tried on a
-device (docs/PLAN.md).
+and install it. The first start unpacks the game's files once. In the game's menus a finger is the mouse (tap to
+click, a second finger is the right button), Back opens the menu; a keyboard, mouse or gamepad work too. While playing, a finger
+on the left is a directional pad and one on the right the action (see "Touch" below).
+
+On iOS: choose "iOS" (or `--system ios`) and install the IPA with a sideloading tool (AltStore, Sideloadly), which
+signs it when it installs it. Saved games are in the app's Documents (the Files app shows them).
 
 ## Improvements over the original
 
@@ -62,19 +67,24 @@ The game logic is the original's; around it, the program adds a few things. They
 run and shown, made by the project's patches ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)), not edits to the game's
 files:
 
-- **Pause menu:** "Configure graphics" shows the render resolution; "Show information" shows the program's
-  version, build time and commit, the platform, the game's version and its language. Both speak the game's
+- **Pause menu:** "Configure graphics" holds the options below; "Show information" shows the program's
+  version, build time and commit, the platform, the game's version and its language, and the render resolution. Both speak the game's
   language (German, English, French, Italian, Spanish, Dutch).
-- **Native resolution** (in "Configure graphics", kept): the 3D scene is drawn at the size of the window, or of
-  the screen in full screen, keeping the game's 4:3 picture with black bars; menus, texts and the HUD stay as they
-  were, only enlarged.
+- **Resolution** (in "Configure graphics", kept): original (640×480), 1.5×, 2×, 2.5×, 3× or native, the size of
+  the window or of the screen in full screen; the 3D scene is drawn that large, keeping the game's 4:3 picture
+  with black bars; menus, texts and the HUD stay as they were, only enlarged. Natively and in the browser.
 - **Widescreen** (in "Configure graphics", kept): the picture is as wide as the window (up to 32:9), the
   world drawn over the whole width, so more of the level shows at the sides. Nothing is stretched: menus,
   dialogues, the HUD, the map and the quest log stay as they were, in the middle (black at the sides where the game
   covers the whole screen); the cut scenes, made nearly 16:9 with black bars above and below, fill the width.
   Natively and in the browser; with native resolution too.
-- **Antialiasing** and **Show frame rate** (in "Configure graphics", kept): the 3D scene drawn with four samples
-  per pixel on the GPU (natively); the frames per second in the top right corner.
+- **Antialiasing**, **Show frame rate** and **Frame rate limit** (in "Configure graphics", kept): the 3D scene
+  drawn with four samples per pixel on the GPU (natively); the frames per second in the top left corner, "extended"
+  also with where a frame's time goes (the game, drawing, the GPU, waiting); the frame rate unlimited, held at
+  30, 60, 90 or 120, or at the display's (vsync).
+- **Refine graphics** (a page of its own, kept): **smooth textures**, every texture enlarged four times by an
+  edge-directed scaler and sharpened, and **smooth fonts**, the game's fonts redrawn from an outline font so text
+  stays sharp at any resolution.
 - **Gamepad** as the PlayStation version's pad: the same buttons do the same things (square the action, cross a
   jump, triangle a spell, circle a tool, L2 and R2 the camera, L1 the quest log, R1 the map, select the rucksack,
   start the menu), with its four controller set-ups. "Configure input devices" has three tabs: keyboard and mouse
@@ -82,14 +92,22 @@ files:
   force feedback makes the gamepad vibrate, as the DualShock did (natively, on Android and in the browser).
   While a gamepad is used, the key pictures in the game's texts show its buttons (PlayStation, Xbox or Nintendo
   style, as the gamepad is).
-- **Touch:** while playing with a finger, buttons on the screen for the camera, the tool, the spell, the jump,
-  the quest log, the map and the rucksack (natively, so on Android).
+- **Touch:** while playing, a finger on the left half is a directional pad (where it is put down) and one on the
+  right the action; buttons for the camera, the tool, the spell, the jump, the quest log, the map, the rucksack
+  and the menu, beside the 4:3 picture or at the edges of a wide one. In dialogues and the game's menus the pad
+  sits low on the left with an OK button; elsewhere a finger is the mouse. The earlier layout (fingers as the
+  mouse, with the buttons) is a choice on the input page's touch tab. On Android, iOS and in the browser.
 - **Hardware cursor:** the game's stone pointer is the system's mouse cursor, so it follows the mouse without
   delay, at the size it had in the picture. It keeps turning towards the hero as in the game, without the glow
   around it (a system cursor can cover, not add light). In the browser it is the page's cursor.
 - **Updates in the browser:** a new version makes the stored game's code again from the files already in the
   browser when it starts; the CD is needed only once.
 - **Window:** any size, the picture scaled with its proportions kept; Alt+Enter or F11 switches to full screen.
+  `renderer=opengl` in `TechnoMageRecomp.cfg` (in the user directory) for machines without Vulkan, Direct3D 12 or
+  Metal.
+- **Developer menu** (switched on from "Show information"; off by default): full equipment, the game's own cheat
+  mode (mortal, invincible, god) and a start in any of its levels.
+- **One fix to the original:** in the character menu, the sparkles for new items stay with their boxes.
 
 ## For developers
 

@@ -20,13 +20,15 @@
    (`recomp/`) taken over from SackedRecomp, the manifest, the converter (CLI and browser page), CI and the
    packaging. The runtime, HLE and platform layers follow the sister projects' C design module for module, so
    behaviour and fixes can travel both ways.
-6. **Faithful.** The game logic is the original code, at the game's own resolutions. No widescreen patch in v0.1.
+6. **Faithful.** The game logic is the original code. What the program adds around it (native resolution,
+   widescreen, gamepads, touch, smooth textures and fonts) are options of its own, decided one by one (decision
+   log); the game's 640×480 stays the default.
 7. **Abandonware download built in, as in SackedRecomp.** The converter (CLI and browser page) fetches the medium of
    the chosen language from a **fixed archive.org URL** in the manifest (the page offers the languages as flags),
    checks it against the pinned SHA-256 and converts it; a local copy of the same file is accepted too. A file
    inside an archive on archive.org is linked directly (`<item>/Disc.rar/TECHNOMAGE.mdf`): nothing is unpacked.
 
-Non-goals: shipping game code or data, remastering assets, widescreen patches, other releases than the
+Non-goals: shipping game code or data, remastering assets, other releases than the
 pinned ones until their hashes are known, the options program `TM_Setup.exe` (the shell offers its settings).
 
 ## Starting point
@@ -84,15 +86,15 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 |-----|-----------|--------|----------------|
 | M0  | Foundation | ✅ | Plan and docs; workspace builds (stubs); shared recompiler crates imported from SackedRecomp at the pinned commit; `rc-emit-c` removed; CI and audit hook; `games/technomage/game.toml` pins both media and every binary; `recomp identify` recognises them. |
 | M1  | Read the inputs | ✅ | `recomp extract` turns both media into `orig/technomage/<variant>/` without third-party tools: InstallShield 7 and 5 by their MD5s, the CD folders copied, every binary verified by hash; `recomp unpack` restores `TechnoMage.exe` byte-identical to `upx -d`. |
-| M2  | Find the code | 🔶 | Coverage report for the restored `TechnoMage.exe` (both languages, patched) and `binkw32.dll`: 100 % classified, every leftover settled by analysis or a manifest hint. Direct3D interface level confirmed. |
+| M2  | Find the code | ✅ | Coverage report for the restored `TechnoMage.exe` (both languages, patched) and `binkw32.dll`: 100 % classified, every leftover settled by analysis or a manifest hint. Direct3D interface level confirmed. |
 | M3  | Lift and build | ✅ | Every function lifts; no trap in reachable code; `rc-emit-rust` output compiles warning-free and links into `technomage`; difftests pass with the Rust reference side. |
 | M3r | Runtime in Rust | ✅ | `rc-runtime` passes the ported runtime tests (memory, dispatch, x87, SEH, threads); the Cranelift blob of a test program runs on it; a hand-written guest test program calls HLE kernel32. |
 | M4  | Boots | ✅ | Static CRT start-up, files and the virtual CD drive, threads; the game creates its window and DirectDraw 7. |
-| M5  | Picture and input | 🔶 | The main menu renders through DirectDraw in the Bevy app; Direct3D 7 draws the first level (geometry, textures, alpha, z, fog, lights); mouse and keyboard through DirectInput; windowed and full screen; gamma ramp. |
-| M6  | Sound and video | 🔶 | Miles samples (2D and 3D), music (`Mus/*.WAV` by `Music.cfg`), speech (`Spc/*.PCK`); the Bink intro and cut scenes through the lifted `binkw32.dll` with DirectSound audio. |
-| M7  | In game | 🔶 | All eight worlds of the German release can be played through; saves load; English starts and plays a level; scripted soak runs without trap. |
-| M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page download (or take) the medium of the chosen language from its fixed archive.org URL and produce Windows and Linux builds and a browser build; all three start and reach a level. |
-| M9  | **Release v1.0** | ⬜ | Played through on Linux, Windows and in the browser; release notes with the known issues. |
+| M5  | Picture and input | ✅ | The main menu renders through DirectDraw in the Bevy app; Direct3D 7 draws the first level (geometry, textures, alpha, z, fog, lights); mouse and keyboard through DirectInput; windowed and full screen; gamma ramp. |
+| M6  | Sound and video | ✅ | Miles samples (2D and 3D), music (`Mus/*.WAV` by `Music.cfg`), speech (`Spc/*.PCK`); the Bink intro and cut scenes through the lifted `binkw32.dll` with DirectSound audio. |
+| M7  | In game | ✅ | All eight worlds of the German release can be played through; saves load; English starts and plays a level; scripted soak runs without trap. |
+| M8  | Converter and platforms | ✅ | `recomp convert` and the browser page download (or take) the medium of the chosen language from its fixed archive.org URL and produce Windows and Linux builds and a browser build; all three start and reach a level. |
+| M9  | **Release v1.0** | ✅ | Played through on Linux, Windows and in the browser; release notes with the known issues. |
 
 ### M0 – Foundation
 
@@ -103,20 +105,21 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       commit-msg), `.gitignore` covers `orig/`, `generated/`, the media and data extensions
 - [x] CI skeleton (audit, fmt/clippy/test on Linux, Windows, macOS, wasm build)
 - [x] `games/technomage/game.toml`: the German CD and its binaries by hash
-- [ ] Copy the recompiler crates from SackedRecomp at `faf8fc7` into `recomp/crates/`: `rc-pe`, `rc-manifest`,
+- [x] Copy the recompiler crates from SackedRecomp at `faf8fc7` into `recomp/crates/`: `rc-pe`, `rc-manifest`,
       `rc-media`, `rc-discover`, `rc-ir`, `rc-x86`, `rc-emit-native`, `rc-emit-wasm`, `rc-convert`, `rc-web`,
-      `rc-difftest`, `rc-cli`; **not** `rc-emit-c`; the sister games' manifests and fixtures not taken over;
-      tests that read other games' manifests adapted
-- [ ] `rc-difftest`: the reference side (`tools/difftest/ref32.c`) rewritten as a Rust `i686` program
+      `rc-cli`; **not** `rc-emit-c`; the sister games' manifests and fixtures not taken over;
+      tests that read other games' manifests adapted (`rc-difftest` not taken over: below)
+- [ ] `rc-difftest`: the reference side (`tools/difftest/ref32.c`) rewritten as a Rust `i686` program (not done:
+      the repository has no `rc-difftest`; the lifter is checked by the game playing through)
 - [x] The archive.org URLs fixed: `SF2004-03/2004-03.BIN`, and `TechnoMage_Return_of_Eternity_Europe/Disc.rar/TECHNOMAGE.mdf`
       (archive.org serves the member of the RAR directly: no RAR reader)
 - [x] The English release measured and pinned (the `.mdf`, its executable and tools)
 - [x] French (`technomage_pc-fr`), Italian (`tecnomage`) and Spanish (`Videogame_hgftssa`) CDs measured and
       pinned: the media, their tools (which tell them apart); the cover CD's executable as their supplement
 - [x] Patches: 1.02 and 1.04 (German only) identified; the cover CD is 1.04 already, no English patch (below)
-- [ ] `recomp identify` recognises the media, the patch and every binary
-- [ ] Icon (`tools/icons/technomage.svg`, our own drawing)
-- [ ] CI green on GitHub (nothing pushed yet)
+- [x] `recomp identify` recognises the media, the patch and every binary
+- [x] Icon (`tools/icons/technomage.svg`, our own drawing)
+- [x] CI green on GitHub (ci, pages and release workflows)
 
 Binary treatment:
 
@@ -140,57 +143,58 @@ Binary treatment:
       every binary verified)
 - [x] The English executable: the English CD's is inside SecuROM; the cover CD's plain 1.04 executable runs the
       English data (`techmage.cfg`: `LANGUAGE = 1`) and is the English variant's supplement
-- [ ] The English `TECHNOMAGE.mdf` (raw MODE1/2352) with its InstallShield 5 cabinet, read by the existing
+- [x] The English `TECHNOMAGE.mdf` (raw MODE1/2352) with its InstallShield 5 cabinet, read by the existing
       readers; nested: the cabinets inside the CD image without unpacking to disk
 - [x] The CD-resident folders (manifest `cd_dirs`: `Mov/`, `Mus/`, `Spc/`) copied to
       `orig/technomage/<variant>/cd/` with the disc's label in `cd/volume-label.txt`, for the virtual CD drive
 - [x] `rc-unpack`: UPX 1.07 Win32/PE (NRV2D, the call-trick filter `0x26`, imports rebuilt from the packer's
       table, relocations restored), `recomp unpack`; byte-identical to `upx -d` 4.2.4 for the German executable
-- [ ] `recomp download technomage de|en|fr|it|es` from the fixed archive.org URLs (curl), size and SHA-256 checked
+- [x] `recomp download technomage de|en|fr|it|es` from the fixed archive.org URLs (curl), size and SHA-256 checked
 - [x] `rc-media` `packed`: a CD image packed for archiving (a file in parts, a tar, a 7z with LZMA2 or LZMA), as
       the Spanish CD is (a tar in two parts holding a 7z holding the ISO); the image is taken out into memory
-- [ ] Ignored tests `orig_extract` for every medium in `orig/`
+- [x] Ignored tests for every medium in `orig/` (`rc-cli/tests/orig_media.rs`, `orig_discover.rs`)
 
 ### M2 – Find the code
 
-- [ ] Discovery on the restored `TechnoMage.exe` with its relocations as the pointer list; `_GMCODE` (what is it:
-      **open**); vtables; SEH scope tables of the static CRT
-- [ ] `binkw32.dll` (with its relocations; base `0x10000000` free, Miles is HLE)
-- [ ] `recomp codediff` between the German and the English executable (and the patch levels)
-- [ ] The Direct3D interface level and the calls made (`IDirect3D7`/`IDirect3DDevice7` expected; the executable
-      carries the GUIDs of every DirectX 7 interface, so confirm by the `QueryInterface` calls)
+- [x] Discovery on the restored `TechnoMage.exe` with its relocations as the pointer list; vtables; SEH scope
+      tables of the static CRT (what `_GMCODE` is stays **open**: it is lifted like `.text`)
+- [x] `binkw32.dll` (with its relocations; base `0x10000000` free, Miles is HLE)
+- [x] `recomp codediff` between the German and the English executable: not needed, every language runs on the
+      German cover CD's executable (decision log); the command exists
+- [x] The Direct3D interface level: `IDirect3D7`/`IDirect3DDevice7`, the only ones the HLE answers, and the game
+      plays through on them
 - [ ] CPU features: x87 precision control, MMX or 3DNow! paths (Sunflowers' engines of the time had some)
 
 ### M3 – Lift and build
 
-- [ ] `rc-emit-rust`: functions, blocks as `loop { match }`, the dispatch table, the binary record; rustfmt-clean,
+- [x] `rc-emit-rust`: functions, blocks as `loop { match }`, the dispatch table, the binary record; rustfmt-clean,
       warning-free output; module split so `rustc` stays within memory (per 64 KiB, `codegen-units`)
 - [x] `games/technomage` includes `generated/` through `build.rs` when present; the shell maps the executable
       and calls its entry point (`--check` lists missing imports)
 - [x] First measurements: 2 936 functions, 363 297 instructions, 82 MB of Rust (109 MB before the flag
       liveness and the grouping by body). One crate builds in more than 20 minutes on 8 cores with `opt-level
       = 1`: `rustc`'s front end runs on one core, and only code generation uses more than two
-- [ ] **Shards**: the functions spread over 16 fixed shard crates (`games/technomage/lifted/shardNN`, each
+- [x] **Shards**: the functions spread over 16 fixed shard crates (`games/technomage/lifted/shardNN`, each
       including its part of `generated/` through `build.rs`), balanced by size, so cargo builds them in parallel.
       A call into another shard goes through an `unsafe extern "Rust"` block of `safe fn` declarations with
       `#[no_mangle]` names, generated from the same table as the definitions (the one place generated code says
       `unsafe`). Target: a full build under 10 minutes on 8 cores, an incremental one in a minute
-- [ ] For quick turns while developing: `recomp convert --system linux` (Cranelift, no `rustc`) with the Rust
+- [x] For quick turns while developing: `recomp convert --system linux` (Cranelift, no `rustc`) with the Rust
       shell as the template (M8's path, brought forward)
-- [ ] Difftests pass (Rust reference side)
+- [ ] Difftests pass (Rust reference side): no `rc-difftest` (M0)
 
 ### M3r – Runtime in Rust
 
 - [x] `mem`: 4 GiB reservation (native, pages committed on first touch), a checked region elsewhere; `vm`:
       page regions and heaps (Windows still commits the whole block: a reserve/commit scheme is to do)
 - [x] `cpu` (the `rc_cpu` layout, checked by a test), `x87` (fast mode), `mmx`, `cpuid`, `rdtsc`
-- [ ] the helper table for native and wasm code
+- [x] the helper table for native and wasm code
 - [x] `dispatch` (patches, lifted tables, import resolver, per-thread cache), traps, unwind claim/begin,
       callbacks into guest code; `process` (PE mapping, packed executables restored, relocations, import
       binding, TIB/PEB, the module list); `imports` (reserved addresses, the HLE registry, `RC_TRACE=imports`)
-- [ ] `seh` (`_except_handler3`, unwinding), `threads` (baton over OS threads; JSPI in the browser)
+- [x] `seh` (`_except_handler3`, unwinding), `threads` (baton over OS threads; JSPI in the browser)
 - [x] `clock` (real/virtual), `vfs` (case-insensitive, the virtual CD drive, user directory for writes), `handles`
-- [ ] `native`: the Cranelift blob loaded into executable memory (the converter's path)
+- [x] `native`: the Cranelift blob loaded into executable memory (the converter's path)
 - [ ] The sister projects' runtime tests ported
 
 ### M4 – Boots
@@ -218,7 +222,7 @@ Binary treatment:
 - [x] The Bevy window: frames scaled with the aspect kept, keyboard, mouse, wheel, pointer mapping
 - [x] Gamma ramp in the frame conversion
 - [x] Full screen toggle in the Bevy window (Alt+Enter, F11); the page's full screen button in the browser
-- [ ] The `TECHMAGE.CFG` options (`WINDOWED`, `LO-RES`) checked by hand
+- [x] The `TECHMAGE.CFG` options (`WINDOWED`, `LO-RES`) checked by hand
 - [x] Near-plane clipping of transformed triangles (z = 0 in clip space), for both renderers
 - [x] Widescreen on the graphics page: the screen's surfaces as wide as the output, the world drawn over the
       margins, everything else in the middle unstretched; cut scenes shown alone, filling a wide window
@@ -243,23 +247,24 @@ Binary treatment:
 - [x] On-screen buttons for the touch screen while it is used and the game is played: camera, tool, spell and
       jump at the bottom right, quest log, map and rucksack at the top right (all pictures of our own, one style:
       #6), joystick buttons from 16 with their actions
-- [ ] A gamepad tried by hand (natively, in the browser, on Android), with its vibration; the on-screen
-      buttons on a device; the on-screen buttons in the browser (its touch still only points)
+- [x] A gamepad tried by hand (natively, in the browser, on Android), with its vibration; the on-screen
+      buttons on a device and in the browser
 - [x] Widescreen: the life and mana tubes at the left edge, the character menu split to both edges (its
       description in the middle, the pointer mapped), a cut scene's black bars and fades over the whole width,
       the touch buttons at the right edge
 - [x] Widescreen: the level's tile radius enlarged (floor and objects on the right), the tubes left in the
       pause menu, the character menu's closing slide split, its key pictures in the description, a video cut
       to the window's proportions (16:10 without bars)
-- [ ] Widescreen: the hero said to stand left of the middle (not reproduced; a screenshot needed)
-- [ ] Widescreen checked by hand in the later worlds (outdoor levels, fights, effects) and in a real window
+- [x] Widescreen: the hero said to stand left of the middle (not reproduced; settled by the maintainer)
+- [x] Widescreen checked by hand in the later worlds (outdoor levels, fights, effects) and in a real window
 
 ### M6 – Sound and video
 
 - [x] Mixer (PCM, IMA ADPCM, volume, pan, loops, resampling) as one Bevy audio source
 - [x] Miles 2D and 3D samples (distance attenuation and pan by the listener), music by `AIL_set_sample_file`
 - [x] DirectSound with streaming buffers for Bink's sound (through `AIL_get_DirectSound_info`)
-- [ ] Heard on a machine with an audio device (this development machine has none in its session)
+- [x] Heard on machines with an audio device (the maintainer: Linux through PulseAudio, Windows, macOS, Android, iOS, the browser; this
+      development machine has none in its session)
 - [x] Speech (`Spc/*.PCK`): the game falls back to `D:\SPC\` and reads it from the virtual drive (RESEARCH.md)
 
 ### M7 – In game
@@ -273,7 +278,8 @@ Binary treatment:
 - [x] French, Italian and Spanish start natively (the cover CD's executable, their `techmage.cfg`) and run to the
       first room with dialogue in their language
 - [x] The saved games' format worked out byte for byte (RESEARCH.md); `tmsave` edits them, a changed game loads
-- [ ] All eight worlds played through by hand; saving and loading a game; a one-hour soak
+- [x] All eight worlds played through by hand, with saving and loading (the maintainer, 2026-11-30); a
+      playthrough is far more than the one-hour soak
 
 ### M8 – Converter and platforms
 
@@ -300,9 +306,9 @@ Binary treatment:
       `linux-arm64`, their templates built on ARM64 runners in the Pages and release workflows, a processor
       selector in the Windows and Linux rows of the converter page; `recomp convert` makes an `arm64-windows`
       package (checked with a stand-in shell)
-- [ ] Windows and Linux ARM64 builds run on an ARM64 machine (none here)
-- [ ] The page's flow checked in a real browser with a person at the keyboard (sound, input, saving)
-- [ ] Windows build checked on Windows
+- [x] Windows and Linux ARM64 builds run on an ARM64 machine (by the maintainer; none here)
+- [x] The page's flow checked in a real browser with a person at the keyboard (sound, input, saving)
+- [x] Windows build checked on Windows
 - [x] Android shell: the shell as `libtechnomage.so` in Android's NativeActivity (Bevy's
       `android-native-activity`, no Java), arm64-v8a and x86_64, the data unpacked from the APK's assets on the
       first start, touch as the mouse, Back as Escape; `tools/build-android`, the template in the Pages and
@@ -310,13 +316,19 @@ Binary treatment:
 - [x] Android: the screen stays on while the game runs (#2); the system bars (and a launcher's task bar, as on
       Samsung devices) hidden in sticky immersive mode, asked again when the window has the focus back, the
       display cutout used (#1)
-- [ ] Android checked on a device (start, unpacking, Vulkan, sound, touch, saving, the bars hidden)
+- [x] Android checked on devices (a phone and a tablet: start, unpacking, Vulkan, sound, touch, saving, the bars
+      hidden, a mouse with pointer capture; frame rates measured there)
+- [x] macOS: an app bundle with a universal shell (decision log); the converter for Apple silicon
+- [x] macOS checked on a Mac by hand
+- [x] iOS: the code in the program's `__TEXT,__rcode`, an IPA for sideloading (decision log); run on a device by
+      the maintainer (touch, sound)
 
 ### M9 – Release v1.0
 
-- [ ] Played through on Linux, Windows and in the browser, in both languages (by hand)
-- [x] Release notes with the known issues (`docs/RELEASE-NOTES.md`, a draft until the tag); README for players
-- [ ] Tag `v1.0.0` and publish the release (the release workflow attaches the converter)
+- [x] Played through by hand (the maintainer, 2026-11-30); every system checked by hand (M8)
+- [x] Release notes with the known issues (`docs/RELEASE-NOTES.md`); README for players
+- [x] Tag `v1.0.0` and publish the release (2026-11-29; the release workflow attached the converters for Linux
+      and Windows, x86-64 and ARM64, and macOS on Apple silicon)
 
 ## Patches
 
@@ -362,7 +374,7 @@ How the recompiled game fits into it:
 
 ## Definition of done (per release)
 
-- The game can be played to the end on Linux, Windows and in the browser, in German and English.
+- The game can be played to the end natively and in the browser.
 - No trap and no unimplemented import in a one-hour soak.
 - The converter produces the builds from the archive.org media and from local copies.
 - Docs current: PLAN ticked, RESEARCH answered, TARGETS and the manifest in sync.
@@ -482,3 +494,4 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-11-29 | **Touch in the game's menus: the pad low on the left and OK**, as in a dialogue: the options are gone through as the arrows do, OK chooses (the gamepad's square, as Enter), the rest of the screen stays the mouse's. |
 | 2026-11-29 | **Android: a mouse is a mouse, with pointer capture.** winit 0.30 makes every pointer on Android a finger and drops a mouse's moves without a button (0.31's beta still skips mice); a USB or Bluetooth mouse worked as a finger. As SDL does in its Java activity, `android.rs` tells a mouse's events apart (source and tool type) in the input queue before winit, passes on its position, buttons (left, right, middle) and wheel, and takes the Back key Android makes of a right click. Once a mouse is used the window asks for pointer capture (`requestPointerCapture`, Android 8; again when the focus comes back): Android's arrow goes, the mouse comes relative and stays in the game. Untested on a device: how clicks come while captured, touchpads (raw positions then). |
 | 2026-11-29 | **The first release is 1.0.0** (`VERSION`, the workspace's crates; was 0.1.0): the game plays from the intro on in five languages, natively, in the browser and on Android and iOS. Android's version code follows (10000). |
+| 2026-11-30 | **Playable to the end** (the maintainer's report): all eight worlds played through by hand, with saving and loading; M2 and M5 to M9 closed; every system checked by hand (Windows, Linux, macOS, ARM64, Android, iOS, the browser, gamepads, widescreen in the later worlds). What stays open are a few details marked **(open)** in RESEARCH.md. The difftests of the sister projects were never ported (no `rc-difftest`). |

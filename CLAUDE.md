@@ -7,13 +7,15 @@ wgpu). Fifth project on the toolchain of `../TropicoRecomp`, `../CulturesRecomp`
 projects there is **no C anywhere** (not even for lifted code) and **no SDL**. Start here, then read
 `docs/PLAN.md` (milestones, checklists, decision log), `docs/RESEARCH.md` and `docs/TARGETS.md`.
 
-## State (2026-11-24)
+## State (2026-11-30)
 
-M0–M4 done; M5–M8 nearly (docs/PLAN.md). The game boots natively (Bevy window, Direct3D on wgpu) and in the
-browser (`technomage-web` + `web/player.js`, JSPI, WebGL2), German, English, French, Italian and Spanish, intro to
-the first rooms; the
-converter (CLI and page) builds packages from the archive.org media. Open: playing through by hand, saving and
-loading, sound by ear, Windows by hand, the v1.0 tag (draft notes in `docs/RELEASE-NOTES.md`).
+**v1.0.0 released** (2026-11-29). M0–M9 done (docs/PLAN.md). The game is
+playable from the intro to the end (the maintainer played it through, with saving and loading), natively (Bevy
+window, Direct3D on wgpu) and in the browser (`technomage-web` + `web/player.js`, JSPI, WebGL2), in German,
+English, French, Italian and Spanish. The converter (CLI and page) builds packages from the archive.org media for
+Windows and Linux (x86-64, ARM64), macOS, Android, iOS (sideloaded) and the browser. Every system checked by hand by
+the maintainer. Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
+`docs/RELEASE-NOTES.md`.
 
 ```sh
 cargo run -p rc-cli --release -- lift orig/technomage/cd-de # generated/ (16 shards), then:

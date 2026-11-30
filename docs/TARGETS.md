@@ -71,8 +71,8 @@ reader is needed**. The `.mdf` is one Mode 1 track of 357 432 raw sectors, read 
 | 1.04 | German | 2001-03-23 | [`TechnoMageRoE/technomage_patch104_ger.exe`](https://archive.org/download/TechnoMageRoE/technomage_patch104_ger.exe) | 7 392 269 | `5ccb0d8e97378f3578d02fbf21c718bb6b5447493b9d230ed6e80830322d2b36` | **no**: `cd-de` is 1.04 already (served through `/cors/` with CORS headers; a RAR SFX) |
 
 There is no English patch (the official English download page listed only the German 1.02). The English CD was
-mastered after 1.04; whether it carries 1.04's fixes is measured in M0 (its `DATA.TAG`, the executable's link
-time). The patch 1.04 is kept as a **reference** (it identifies the German build), not as an input.
+mastered after 1.04 (its executable linked 2001-04-25); it is played on the cover CD's 1.04 executable either way,
+as are French, Italian and Spanish. The patch 1.04 is kept as a **reference** (it identifies the German build), not as an input.
 
 ## Binaries
 

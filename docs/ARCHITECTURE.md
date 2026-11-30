@@ -56,8 +56,8 @@ pinned commit in M0. New or changed crates are marked.
 | discover | `rc-discover` | The code map. Recursive descent from the entry point, exports and manifest seeds; `switch` tables; **the relocation table gives every absolute pointer** in code and data, so candidates are exact (as the sister projects already do for DLLs). Then gap filling, no-return functions, the coverage report. `_GMCODE` is a second code section. |
 | lift     | `rc-x86` → `rc-ir` | Decode with `iced-x86`; integer, string, x87 (fast mode) and MMX into IR; unmodelled instructions become named traps. Shared unchanged. |
 | emit     | **`rc-emit-rust`** (new) | One Rust function per guest function (`technomage_exe_00401000(c: &mut Cpu)`), grouped as `code_XXXX.rs` per 64 KiB, a sorted dispatch table and the binary record. Blocks as `loop { match }`. Deterministic. Replaces `rc-emit-c`. |
-| verify   | `rc-difftest` (dev only) | Each instruction form run on the real CPU and as lifted code from random states. The sister projects' reference side is freestanding C built with `clang -m32`; here it is Rust for `i686-unknown-linux-gnu` with `core::arch::asm!`. |
-| convert  | `rc-convert`, `rc-emit-native`, `rc-emit-wasm`, `rc-web` | Without a compiler: medium → identify → unpack → lift → native code (Cranelift) into a shell template (Windows, Linux), or WebAssembly into the browser's storage. Shared; the templates are the Rust shell. |
+| verify   | *(not ported)* | The sister projects' `rc-difftest` runs each instruction form on the real CPU and as lifted code from random states, its reference side freestanding C built with `clang -m32`. A Rust reference side (`i686`, `core::arch::asm!`) was planned and never written: here the lifter is checked by its unit tests and by the game playing through. |
+| convert  | `rc-convert`, `rc-emit-native`, `rc-emit-wasm`, `rc-web` | Without a compiler: medium → identify → unpack → lift → native code (Cranelift) into a shell template (Windows, Linux, macOS, Android, iOS), or WebAssembly into the browser's storage. Shared; the templates are the Rust shell. |
 | CLI      | `rc-cli` (`recomp`) | `identify`, `info`, `extract`, `download`, `unpack`, `discover`, `codediff`, `lift`, `convert`, `template`. |
 
 ## Runtime model (runtime/, crate `rc-runtime`)
@@ -125,13 +125,21 @@ A thin Rust API between the HLE layer and the host; nothing above it names Bevy 
 
 - The **frame sink** (`submit_frame`, `latest_frame`, a present hook), **input** (`Input` to the HLE layer's sink)
   and the **audio mixer** connection (`audio::mix`, 44.1 kHz stereo).
-- **`bevy`** (the game natively): one window, the frame as a sprite scaled with its aspect kept, keyboard, mouse
-  (relative motion for DirectInput, the pointer mapped through the letterboxing), the mixer as one endless
-  `bevy_audio` source. The guest runs on its own thread.
-- **`gpu`**: Direct3D's pixel pipeline offscreen. Natively a wgpu device of its own with one WGSL shader (two
-  texture stages, colour keys, alpha test, blending, depth, vertex and table fog) and pipelines per blend and
-  depth setting; in the browser the same batches go to `web/gl.js` (WebGL2, a GLSL port of the shader). Both read
-  the result back synchronously.
+- **`bevy_app`** (the game natively): one window, the frame as a sprite scaled with its aspect kept, keyboard,
+  mouse (relative motion for DirectInput, the pointer mapped through the letterboxing), gamepads, the hardware
+  cursor, the mixer as one endless `bevy_audio` source (on Linux `pulse` instead, straight to PulseAudio). The
+  guest runs on its own thread; the window draws when it hands over a frame.
+- **`gpu`**: Direct3D's pixel pipeline. With a window it draws on the window's wgpu device and keeps the render
+  target there (`resident`): nothing is read back unless the game touches the surface, and the frame shown is
+  made on the GPU, overlays included (decision log, 2026-11-28). Without one (scripted runs) on a device of its
+  own, read back into guest memory. One WGSL shader (two texture stages, colour keys, alpha test, blending, depth,
+  vertex and table fog), pipelines per blend and depth setting, the render resolution and multisampling; in the
+  browser the same batches go to `web/gl.js` (WebGL2, a GLSL port).
+- **`render`**, **`overlay`**, **`touch`**, **`pad`**, **`rumble`**, **`cursor`**, **`fps`**: the options (resolution,
+  widescreen margins, smooth textures, frame limit), the pictures laid over the frame (touch buttons, key
+  pictures, the frame rate), the touch layout, the gamepads and their vibration, the hardware cursor.
+- **`android`**, **`ios`**: what the two need beside Bevy (Android's input queue for gamepads and mice, the
+  system bars, the display mode; iOS's gamepads through the GameController framework).
 - Without a window (`--headless`, `RC_HEADLESS`) frames are kept for screenshots (`RC_SCREENSHOT`); scripted input
   (`RC_INPUT`) and the virtual clock come from the HLE layer and the runtime.
 
@@ -141,8 +149,10 @@ A thin Rust API between the HLE layer and the host; nothing above it names Bevy 
 |------|---------|
 | `game.toml` | Manifest: variants and media (URL, size, SHA-256), binaries with role, treatment, packing and hashes; per binary a `[binary.discover]` table with seeds and hints; patches. |
 | `Cargo.toml`, `src/main.rs` | The shell: arguments, locating the install, the hash check, boot. Includes the lifted code when `generated/` holds it (a `build.rs` finds it; without it the shell still builds). |
-| `src/patches.rs` *(none yet)* | Hooks at guest addresses (for example the CD check, if the virtual drive is not enough). Every patch is opt-in or documented. |
+| `src/patches.rs` | Hooks at guest addresses (`[binary.patch] hooks` in `game.toml`): the pause menu's pages of our own (graphics, refine graphics, information, developer menu), widescreen, the settings file `TechnoMageRecomp.cfg`. Every patch is opt-in or documented. |
+| `src/controls.rs`, `src/icons.rs` | The gamepad's set-ups and the input page's tabs, the touch layout; the key and button pictures of our own. |
 | `lifted/` | The 16 shard crates the lifted Rust is built in (`shard-build.rs` includes their part of `generated/`). |
+| `../technomage-save/` | `tmsave`, the saved game editor for testing (DEVELOPMENT.md). |
 | `../technomage-web/` | The player's runtime module for the browser: the same start-up as `main.rs` for `/game` and `/user`, the exports `web/player.js` calls. |
 
 ## Generated code (generated/, git-ignored)
@@ -154,11 +164,13 @@ it locally from the user's own files.
 ## Repository layout
 
 ```
-.github/workflows/   CI: audit, fmt/clippy/test, builds for Linux, Windows (macOS built, not offered), web
+.github/workflows/   CI: audit, fmt/clippy/test; pages and release: the templates for every system, the converters
 Cargo.toml           the workspace
 docs/                PLAN, ARCHITECTURE, DEVELOPMENT, TARGETS, RESEARCH
 android/             the Android shell's manifest and icon (tools/build-android)
+assets/fonts/        DejaVu Sans for the smooth fonts option (its own license)
 games/technomage/    game.toml, the shell crate, the lifted-code shards
+games/technomage-save/ tmsave, the saved game editor
 games/technomage-web/ the browser player's runtime module
 hle/                 Win32/DirectX/Miles reimplementations (crate rc-hle, one module per DLL)
 platform/            the Bevy app, the GPU renderer, the frame sink (crate rc-platform)

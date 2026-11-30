@@ -26,7 +26,7 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
 - No English patch: the English download page (2001-04-27) offered only the German 1.02.
 - **The SCREENFUN 03/2004 cover CD is version 1.04.** Its `TechnoMage.exe` has the same link time as the patch's
   (2001-03-19 18:43:50), and every level and data file the patch carries is byte-identical to the cover CD's
-  (`Sfx/HBoss.SBK` not yet compared: see the InstallShield 7 note below). The patch's executable is the same
+  (patch 1.04's `Sfx/HBoss.SBK` matches the MD5 the cover CD's cabinet records: see "Media" below). The patch's executable is the same
   build wrapped in SecuROM (sections `.cms_t`, `.cms_d` after UPX's); the cover CD's has no SecuROM. So no patch is
   applied for German, and the copy protection is gone.
 - English CD (`TECHNOMAGE.mdf` SHA-256 `178a16bf…`): `Technomage.EXE` 885 379 bytes, linked 2001-04-25, a later
@@ -108,8 +108,9 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
   (`CoInitialize`, `CoCreateInstance`, `CoUninitialize`), winmm 1 (`timeGetTime`), mss32 45, binkw32 10.
 - DirectX: `ddraw.dll` and `dinput.dll` by `LoadLibraryA`; error strings for DirectDraw and Direct3D (immediate
   mode, execute buffers included: the D3DERR table of the SDK), "You need DirectX Version >= 7.0". The GUIDs of
-  every DirectX 7 interface are present (the SDK's GUID library), so the interface level is confirmed by the
-  `QueryInterface` calls **(open)**.
+  every DirectX 7 interface are present (the SDK's GUID library). The interface level is Direct3D 7: the HLE
+  answers only `IDirect3D7` from DirectDraw 7 and gives `IDirect3DDevice7`, and the game plays through on them
+  (2026-11-30).
 - Fog: strings `F_FOGPATCH`, `F_FOGPATCH2`, `F_FOGPATCH_N`, `FFOGPATCH` (level data names) **(open)**.
 - CD check: `GetLogicalDrives`, `GetDriveTypeA`, `GetVolumeInformationA` are imported; the readme's FAQ has
   "Die TechnoMage CD-ROM befindet sich nicht im Laufwerk". The volume label is `TECHNOMAGE` on both CDs.
@@ -279,7 +280,7 @@ format needs a host service **(open)**.
   hero; the input sees his place a margin to the left. Many functions also branch on
   `SCREEN_W == 640` (else the 320-pixel mode's halved steps, e.g. texture scrolling at `0x405f69`); inside the
   widened world functions they take the 320 path: harmless so far **(open)**. The hero off the middle could not
-  be reproduced (in the middle at 16:9 and 16:10, standing, after walks) **(open)**.
+  be reproduced (in the middle at 16:9 and 16:10, standing, after walks); settled (the maintainer, 2026-11-30).
 - **Where a frame's time goes** (`RC_TRACE=profile`, Full HD output, widescreen, in a virtual machine whose GPU is
   Mesa's llvmpipe, so the GPU's share is far too high there). The game's own code takes about 2 ms a frame;
   the rest is the picture. Every frame the batch of draws is rendered on the GPU and waited for, read back
