@@ -489,6 +489,14 @@ words (drills, turtles).
   the window needs `WGPU_BACKEND=vulkan`. With a window it now draws on the window's device (the frame shown
   without leaving the GPU), so on the window's backend; without one (scripted runs) on its own, which follows
   `WGPU_BACKEND` too since 2026-11-28 (unset: any backend, as before).
+- Windows, Direct3D 12 (2026-11-30): the v1.0.0 program stopped as it started on Windows ("the GPU device instance
+  has been suspended", an internal error in `ShaderStages`; under Wine `RequestDeviceError { Device(Lost) }` in
+  Bevy's renderer). wgpu compiles Direct3D 12's shaders with Microsoft's DXC when `dxcompiler.dll` is there
+  (Windows has none of its own, the program brings none), else with the old FXC (`d3dcompiler_47`), which fails on
+  the compute shaders wgpu makes with the device (its indirect-call validation: "firstbithigh" undefined) and Bevy's
+  ("shader model 5.1+ resource array", `RWTexture2D` loads). On Windows the window therefore takes Vulkan when it
+  has an adapter, Direct3D 12 only with DXC there, else OpenGL (WGL), else Direct3D 12 all the same
+  (`bevy_app::windows_backends`); all three seen under Wine 10 (Vulkan on lavapipe, OpenGL on virgl).
 - wgpu's OpenGL backend (in that virtual machine, Mesa's llvmpipe) drops copies into a texture that a render pass
   sampled before: after the first present, the edge strips of a target drawn larger (copies from the column and
   row after them) stayed as drawn, while lavapipe (Vulkan) fills them. The reduce pass hid it before, as it went
