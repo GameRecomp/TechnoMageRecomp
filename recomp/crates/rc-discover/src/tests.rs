@@ -444,3 +444,75 @@ fn a_failed_gap_guess_does_not_block_a_pointer() {
     assert!(m.functions.iter().all(|f| f.entry.0 != 0x40_1003));
     assert!(m.unknown.is_empty(), "unknown: {:?}", m.unknown);
 }
+
+#[test]
+fn switch_first_reached_past_its_compare() {
+    // A case of its own that jumps into the switch behind its compare, with an index table:
+    // that path is decoded first and must not make the table one without a bound.
+    let table: Vec<u8> = [0x40_1050u32, 0x40_1053]
+        .iter()
+        .flat_map(|&a| le(a))
+        .collect();
+    let c = code(
+        0x70,
+        &[
+            (0x40_1000, &[0x8b, 0x44, 0x24, 0x04]), // mov eax, [esp+4]
+            (0x40_1004, &[0x83, 0xf8, 0x0a]),       // cmp eax, 10
+            (0x40_1007, &[0x75, 0x07]),             // jne 0x401010
+            (0x40_1009, &[0xb8, 2, 0, 0, 0]),       // mov eax, 2
+            (0x40_100e, &[0xeb, 0x05]),             // jmp 0x401015
+            (0x40_1010, &[0x83, 0xf8, 0x02]),       // cmp eax, 2
+            (0x40_1013, &[0x77, 0x41]),             // ja 0x401056
+            (0x40_1015, &[0x31, 0xc9]),             // xor ecx, ecx
+            (0x40_1017, &[0x8a, 0x88, 0x48, 0x10, 0x40, 0x00]), // mov cl, [eax+0x401048]
+            (0x40_101d, &[0xff, 0x24, 0x8d, 0x40, 0x10, 0x40, 0x00]), // jmp [ecx*4+0x401040]
+            (0x40_1040, &table),
+            (0x40_1048, &[0, 1, 0]),
+            (0x40_1050, &[0x31, 0xc0, 0xc3]),       // case 0
+            (0x40_1053, &[0x40, 0xc3]),             // case 1: inc eax; ret
+            (0x40_1056, &[0x83, 0xc8, 0xff, 0xc3]), // default
+        ],
+    );
+    let m = discover(&image(&c, &[0; 8]), &Options::default(), "t.exe", "00");
+    let t = m
+        .jump_tables
+        .iter()
+        .find(|t| t.at.0 == 0x40_101d)
+        .expect("table");
+    assert_eq!((t.count, t.bound.as_str()), (2, "compare"));
+    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+}
+
+#[test]
+fn text_that_looks_like_a_pointer_does_not_hide_a_function() {
+    // The data holds a false pointer into a function's index table (bytes that decode as code)
+    // before the real pointer to that function.
+    let table: Vec<u8> = [0x40_1050u32, 0x40_1053]
+        .iter()
+        .flat_map(|&a| le(a))
+        .collect();
+    let c = code(
+        0x70,
+        &[
+            (0x40_1000, &[0xc3]),                                     // ret
+            (0x40_1010, &[0x8b, 0x44, 0x24, 0x04]),                   // mov eax, [esp+4]
+            (0x40_1014, &[0x83, 0xf8, 0x02]),                         // cmp eax, 2
+            (0x40_1017, &[0x77, 0x3d]),                               // ja 0x401056
+            (0x40_1019, &[0x31, 0xc9]),                               // xor ecx, ecx
+            (0x40_101b, &[0x8a, 0x88, 0x48, 0x10, 0x40, 0x00]),       // mov cl, [eax+0x401048]
+            (0x40_1021, &[0xff, 0x24, 0x8d, 0x40, 0x10, 0x40, 0x00]), // jmp [ecx*4+0x401040]
+            (0x40_1040, &table),
+            (0x40_1048, &[0, 1, 0, 0xc3]), // from 0x401049: add [eax], eax; ret
+            (0x40_1050, &[0x31, 0xc0, 0xc3]), // case 0
+            (0x40_1053, &[0x40, 0xc3]),    // case 1: inc eax; ret
+            (0x40_1056, &[0x83, 0xc8, 0xff, 0xc3]), // default
+        ],
+    );
+    let mut rdata = vec![0u8; 0x20];
+    rdata[0x10..0x14].copy_from_slice(&le(0x40_1049));
+    rdata[0x14..0x18].copy_from_slice(&le(0x40_1010));
+    let m = discover(&image(&c, &rdata), &Options::default(), "t.exe", "00");
+    let entries: Vec<u32> = m.functions.iter().map(|f| f.entry.0).collect();
+    assert!(entries.contains(&0x40_1010), "{entries:x?}");
+    assert!(!entries.contains(&0x40_1049), "{entries:x?}");
+}

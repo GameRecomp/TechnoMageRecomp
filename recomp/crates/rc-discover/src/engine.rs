@@ -344,6 +344,9 @@ pub(crate) struct Engine<'a> {
     data_refs: Vec<u32>,
     tried: HashSet<u32>,
     work: Vec<u32>,
+    /// Jumps through an index table whose bound was not found yet: the paths still to decode
+    /// may hold the compare (see `drain`).
+    unbounded: Vec<u32>,
     /// Addresses right after calls that do not return.
     after_noret: HashSet<u32>,
     /// Dead code after such calls, decoded but not a function: `(start, end)`.
@@ -531,6 +534,7 @@ impl<'a> Engine<'a> {
             data_refs: Vec::new(),
             tried: HashSet::new(),
             work: Vec::new(),
+            unbounded: Vec::new(),
             after_noret: HashSet::new(),
             dead: Vec::new(),
             tx: None,
@@ -631,6 +635,7 @@ impl<'a> Engine<'a> {
         self.data_refs.truncate(tx.refs);
         self.warnings.truncate(tx.warnings);
         self.work.clear();
+        self.unbounded.clear();
     }
 
     /// A problem on a path: fatal for a candidate, a warning for trusted code.
@@ -644,10 +649,34 @@ impl<'a> Engine<'a> {
     }
 
     fn drain(&mut self, trusted: bool) -> Result<(), String> {
-        while let Some(va) = self.work.pop() {
-            self.run(va, trusted)?;
+        loop {
+            while let Some(va) = self.work.pop() {
+                self.run(va, trusted)?;
+            }
+            // A switch reached first by a branch past its compare (`mov eax, 15; jmp switch`)
+            // had no bound then; with every path decoded the compare is known. One table's
+            // cases may lead to another's compare, so go on while any gets its bound.
+            let waiting = std::mem::take(&mut self.unbounded);
+            if waiting.is_empty() {
+                return Ok(());
+            }
+            let before = waiting.len();
+            for va in waiting {
+                let Some(i) = decode_at(self.img, va) else {
+                    continue;
+                };
+                let flow = self.jump_table(&i, va, trusted)?;
+                if let Some(ins) = self.ins.get_mut(&va) {
+                    ins.flow = flow;
+                }
+            }
+            if self.work.is_empty() && self.unbounded.len() == before {
+                for va in std::mem::take(&mut self.unbounded) {
+                    self.conflict(va, "index table without a bound", trusted)?;
+                }
+                return Ok(());
+            }
         }
-        Ok(())
     }
 
     fn mark_data(
@@ -1127,7 +1156,7 @@ impl<'a> Engine<'a> {
                 _ => (n, k),
             },
             _ if index_table.is_some() => {
-                self.conflict(va, "index table without a bound", trusted)?;
+                self.unbounded.push(va);
                 return Ok(Flow::JmpInd);
             }
             _ => {
@@ -1356,7 +1385,10 @@ impl<'a> Engine<'a> {
         let weak = Source::DataPointer.bit() | Source::CodePointer.bit();
         let mut out = HashSet::new();
         for (_, src, why) in &self.rejected {
-            if !(why.contains("overlaps known bytes") || why.contains("enters an instruction")) {
+            if !(why.contains("overlaps known bytes")
+                || why.contains("enters an instruction")
+                || why.contains("data overlaps code"))
+            {
                 continue;
             }
             // A gap candidate is a guess at unreferenced code; that it fails against a pointer's
@@ -1623,11 +1655,23 @@ impl<'a> Engine<'a> {
                 }
             }
         }
-        let mut progress = false;
-        for (t, s, from) in found {
-            progress |= self.try_candidate(t, s, from);
+        // Without fixups any four bytes may look like a pointer: text above all ("MAH\0" is
+        // 0x48414d), which leads into the middle of functions and, decoded first, keeps them
+        // from being found. Targets placed as functions are (aligned, after padding) come
+        // first, with all the code they lead to; the others only when nothing is left of those.
+        let (placed, others): (Vec<_>, Vec<_>) = found
+            .into_iter()
+            .partition(|&(t, s, _)| s == Source::Reloc || (t % 16 == 0 && self.after_padding(t)));
+        for batch in [placed, others] {
+            let mut progress = false;
+            for (t, s, from) in batch {
+                progress |= self.try_candidate(t, s, from);
+            }
+            if progress {
+                return true;
+            }
         }
-        progress
+        false
     }
 
     /// Unknown runs in the code sections: padding, then code that nothing references yet.

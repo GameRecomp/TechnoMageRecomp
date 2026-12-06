@@ -121,6 +121,17 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
 - Threads: `CreateSemaphoreA`, `CreateMutexA`, `SetThreadPriority`, but no `CreateThread` import: threads may come
   from the CRT's `_beginthread` (static) or from Miles/Bink **(open)**.
 
+- The restored image's `.reloc` section is empty (zeros), so discovery has no list of pointers and takes every
+  aligned dword of the data that points into code as a candidate (text too: "MAH" is `0x48414d`).
+- **The worlds' script handlers**: a table of three functions a world at `0x558d34 + 12 * world` (worlds from 1),
+  called with an object's or a trigger's name; the second is called for what the hero uses (doors, switches,
+  people; from `0x4086da` and `0x4090b2`), the third from `0x409134`. Steamertown's second (`0x4cd590`, behind the
+  thunk `0x4019b5`) was missing from the lifted code until 2026-12-06 (decision log, #7).
+- **Changing levels**: `0x450da0` (world, stage, entry, variant; behind the thunk `0x40257c`; -1 keeps a value).
+- **Sounds**: the game keeps the time of its one-shot sounds itself (a length in the bank's entry, rounded up) and
+  ends them when it is over; it sets a 3D sample's loop count only for sounds that loop, so
+  `AIL_set_3D_sample_info` must set it back to one.
+
 ## Data formats (only as far as the HLE needs them)
 
 `.TPL` graphics, `.cmp` levels/maps, `.LVL`, `.RUL`, `.SBK` sound banks, `.PCK` speech, `.dlg` dialogue text,
