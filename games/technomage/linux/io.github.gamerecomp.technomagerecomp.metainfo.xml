@@ -185,6 +185,28 @@
   </branding>
 
   <releases>
+    <release version="1.0.2" date="2026-12-06" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.2</url>
+      <description>
+        <p>A fix for Steamertown, where the game could not go on.</p>
+        <p xml:lang="de">Eine Korrektur für Steamertown, wo das Spiel nicht weiterging.</p>
+        <p xml:lang="fr">Une correction pour Steamertown, où le jeu ne pouvait pas continuer.</p>
+        <p xml:lang="it">Una correzione per Steamertown, dove il gioco non poteva proseguire.</p>
+        <p xml:lang="es">Una corrección para Steamertown, donde el juego no podía continuar.</p>
+        <ul>
+          <li>Steamertown: the game no longer stops when a door, a switch or a person is used</li>
+          <li xml:lang="de">Steamertown: Das Spiel bricht nicht mehr ab, wenn man Türen, Schalter oder Personen benutzt</li>
+          <li xml:lang="fr">Steamertown : le jeu ne s'arrête plus quand on utilise une porte, un interrupteur ou un personnage</li>
+          <li xml:lang="it">Steamertown: il gioco non si interrompe più quando si usa una porta, un interruttore o un personaggio</li>
+          <li xml:lang="es">Steamertown: el juego ya no se detiene al usar una puerta, un interruptor o un personaje</li>
+          <li>Sound effects are no longer heard twice</li>
+          <li xml:lang="de">Soundeffekte sind nicht mehr doppelt zu hören</li>
+          <li xml:lang="fr">Les effets sonores ne s'entendent plus en double</li>
+          <li xml:lang="it">Gli effetti sonori non si sentono più due volte</li>
+          <li xml:lang="es">Los efectos de sonido ya no se oyen dos veces</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-11-30" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.1</url>
       <description>

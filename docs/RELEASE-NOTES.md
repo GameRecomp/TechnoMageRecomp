@@ -1,6 +1,18 @@
 # Release notes
 
-## Next version (not released yet)
+## v1.0.2 (not tagged yet)
+
+A fix for Steamertown, where the game could not go on. Convert your game again with the new converter (the
+converter page's player does so by itself); saved games and settings stay where they are.
+
+### Fixed
+
+- **Steamertown: the game stopped at the first door, switch or person used** (#7; "The game stopped (3)" in the
+  browser). The converter had left out a part of the game's code, what happens in Steamertown when something is
+  used. Three more pieces were missing for the same kind of reason, among them the use of the antidote in the
+  fairy forest; they are there now.
+- **Sound effects heard twice** (#7): once a looping sound had played, others played after it started over
+  before they ended.
 
 ### Improved
 
