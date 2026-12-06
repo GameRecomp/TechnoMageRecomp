@@ -1803,7 +1803,38 @@ fn video_picture(m: Mem) -> Option<rc_hle::ddraw::Picture> {
 }
 
 fn camera(c: &mut Cpu) {
+    scripted_level(c);
     wide_screen(c, |c| call_original(c, CAMERA));
+}
+
+/// `change_level(world, stage, entry, variant)`, cdecl: what the game's doors call.
+const CHANGE_LEVEL: u32 = 0x0040_257c;
+
+/// `RC_LEVEL="1100:2,16,0 1500:2,8,3"` (scripted runs): at the given frames through a door into
+/// world, stage and entry, as the game's own doors go.
+fn scripted_level(c: &mut Cpu) {
+    static DONE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let Some(script) = rc_runtime::host::env("RC_LEVEL") else {
+        return;
+    };
+    let now = rc_platform::frame_number();
+    for item in script.split_whitespace() {
+        let Some((frame, to)) = item.split_once(':') else {
+            continue;
+        };
+        let frame = frame.parse::<u64>().unwrap_or(u64::MAX);
+        let to: Vec<u32> = to.split(',').filter_map(|v| v.parse().ok()).collect();
+        let [world, stage, entry] = to[..] else {
+            continue;
+        };
+        // The first frame of a level at or after the one given (a video may be playing then).
+        if frame <= now && frame > DONE.load(std::sync::atomic::Ordering::Relaxed) {
+            DONE.store(frame, std::sync::atomic::Ordering::Relaxed);
+            rc_runtime::log!("[level] frame {now}: world {world} stage {stage} entry {entry}");
+            rc_runtime::dispatch::call_guest(c, CHANGE_LEVEL, &[world, stage, entry, 0]);
+            return;
+        }
+    }
 }
 
 /// The world's objects and effects (`WORLD[1]`).
