@@ -441,6 +441,9 @@ fn AIL_set_3D_sample_info(c: &mut Cpu) {
         s.len = len;
         s.rate = rate;
         s.pcm = Some(std::sync::Arc::new(pcm));
+        // A new sound plays once unless told otherwise: the game sets the loop count only for
+        // sounds that loop, and uses the handle for others afterwards.
+        s.loops = 1;
         s.status = SMP_DONE;
     })
     .is_some();
