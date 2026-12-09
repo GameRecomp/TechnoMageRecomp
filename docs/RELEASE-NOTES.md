@@ -11,6 +11,8 @@ converter page's player does so by itself); saved games and settings stay where 
   browser). The converter had left out a part of the game's code, what happens in Steamertown when something is
   used. Three more pieces were missing for the same kind of reason, among them the use of the antidote in the
   fairy forest; they are there now.
+- **Crashes at a change of worlds or after a crystal** (#8): after a long session the game's memory grew over
+  the video player's data, and the next video (a change of worlds, a crystal's cutscene) stopped the game.
 - **Sound effects heard twice** (#7): once a looping sound had played, others played after it started over
   before they ended.
 

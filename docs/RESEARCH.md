@@ -549,6 +549,16 @@ the wider screen (the projection is) while C stays at 320: the game takes its ce
 than `SCREEN_W` or `CENTER_X`, which are the wider screen's in that function. Where **(open)**: none of the
 code linking into bucket 2 (`0x795860`) nor the constants 320 and 240 near each other lead to it.
 
+### Heap growth over `binkw32.dll` (2026-12-08)
+
+The guest's dynamic memory starts at `0x02000000` and `binkw32.dll` is mapped at `0x10000000`, 224 MiB above it.
+Until `process::map` reserved the images, the heap's address search did not know the DLL, and a long session (about
+fifteen level changes with the 37 levels' loads, scripted) let a block overlap the DLL's data: its import for
+`QueryPerformanceFrequency` read as `0x442109aa`, and the next `BinkOpen` (any video: a change of worlds, a
+crystal's vision) stopped with "not a lifted function". Reproduced and fixed; the same check holds for the web player,
+whose guest top is lower. **(open)**: whether a level change leaves blocks behind (the game's own or ours); the heap
+needs about 224 MiB after fifteen levels.
+
 ### The boxes' sparkles in the character menu: an original bug, fixed (2026-11-29)
 
 When the four boxes (weapon, spell, defence item, tool) get new items, the game makes them sparkle at the

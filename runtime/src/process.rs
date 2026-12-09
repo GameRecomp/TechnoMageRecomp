@@ -82,6 +82,8 @@ pub fn map(
             m.write(base.wrapping_add(s.virtual_address), &image[start..end]);
         }
     }
+    // The image is taken: dynamic allocations growing up from `vm::DYN_LO` must go around it.
+    crate::vm::region_alloc(base, pe.size_of_image);
     let delta = base.wrapping_sub(pe.image_base);
     if delta != 0 {
         for &rva in &pe.relocs {

@@ -181,6 +181,16 @@ mod tests {
     use crate::mem::GuestMemory;
 
     #[test]
+    fn allocations_go_around_a_reserved_image() {
+        let (image, size) = (0x4000_0000, 0x1_0000);
+        assert_eq!(region_alloc(image, size), image);
+        let big = region_alloc(0, image - DYN_LO + GRANULE);
+        assert!(big >= image + size, "{big:#x} overlaps the image");
+        region_free(big);
+        region_free(image);
+    }
+
+    #[test]
     fn heap_blocks_are_distinct_and_reused() {
         let m = GuestMemory::get(1 << 30).mem();
         let a = heap_alloc(m, 100, true);
