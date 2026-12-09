@@ -549,6 +549,17 @@ the wider screen (the projection is) while C stays at 320: the game takes its ce
 than `SCREEN_W` or `CENTER_X`, which are the wider screen's in that function. Where **(open)**: none of the
 code linking into bucket 2 (`0x795860`) nor the constants 320 and 240 near each other lead to it.
 
+### A light's beams at the Magic Flower (2026-12-09)
+
+Filling the empty ray glass at the Magic Flower in Jelon (world 4, stage 2) shows beams, a glow and a
+horizontal streak meeting at the hero's hand. In widescreen they met a margin to the left of it (GitHub issue #8).
+They are made by `0x401fa0`, which the main loop calls right after the level's geometry (`0x40148d`) and
+which projects with the 640 pixels: textured quads (code 0x3e) and stars of triangles (0x32) in the world's
+buckets, and the streak, one long quad (0x2e) in bucket 2 centred on its light's star. It is a world
+function now (`WORLD`): on the wider screen everything lies at its place, the streak included (it is
+centred on the light, not on the screen's middle, unlike `0x401ff0`'s flare). Seen only in that scene so
+far; whether a teleport or a spell draws through it too is **(open)**.
+
 ### Heap growth over `binkw32.dll` (2026-12-08)
 
 The guest's dynamic memory starts at `0x02000000` and `binkw32.dll` is mapped at `0x10000000`, 224 MiB above it.

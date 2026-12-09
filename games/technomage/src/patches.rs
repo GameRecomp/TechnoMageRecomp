@@ -101,7 +101,7 @@ const CLIP_W: u32 = 0x014f_6ce8;
 /// into the ordering table (the level's geometry first: projected, culled to the screen,
 /// `SCREEN_W`), and functions that tell which objects are on the screen.
 const CAMERA: u32 = 0x0040_10b9;
-const WORLD: [u32; 9] = [
+const WORLD: [u32; 10] = [
     0x0040_148d, // the level's geometry
     0x0040_1ff0, // objects, effects
     0x0040_25ef,
@@ -113,6 +113,10 @@ const WORLD: [u32; 9] = [
     // bubbles and ripples among them): on the narrower screen they lay a margin to the left.
     0x0040_1f6e,
     0x0040_22f2,
+    // A light's beams and glow (the ray glass filled at the Magic Flower): quads and triangles
+    // in the world's buckets, and a horizontal streak through the light in bucket 2 (at its
+    // place as made, centred on the light); on the narrower screen they lay a margin to the left.
+    0x0040_1fa0,
 ];
 /// Sets how many tiles around the camera the level's geometry is drawn for (its argument, 12
 /// in the rooms seen; the square's corner shows on a wider screen as floor cut off in steps).
@@ -1902,7 +1906,8 @@ world_fns!(
     w5 = 5,
     w6 = 6,
     w7 = 7,
-    w8 = 8
+    w8 = 8,
+    w9 = 9
 );
 
 /// The offsets of a primitive's screen positions (x, then y: two i16), by its command byte
