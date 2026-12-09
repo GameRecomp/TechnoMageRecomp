@@ -188,17 +188,27 @@
     <release version="1.0.3" date="2026-12-09" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.3</url>
       <description>
-        <p>A fix for the crashes at a change of worlds and after a crystal.</p>
-        <p xml:lang="de">Eine Korrektur für die Abstürze beim Weltenwechsel und nach einem Kristall.</p>
-        <p xml:lang="fr">Une correction pour les plantages lors d'un changement de monde et après un cristal.</p>
-        <p xml:lang="it">Una correzione per gli arresti anomali al cambio di mondo e dopo un cristallo.</p>
-        <p xml:lang="es">Una corrección para los cierres inesperados al cambiar de mundo y después de un cristal.</p>
+        <p>A fix for the crashes at a change of worlds and after a crystal, and for effects out of place in widescreen.</p>
+        <p xml:lang="de">Eine Korrektur für die Abstürze beim Weltenwechsel und nach einem Kristall sowie für verrutschte Effekte im Breitbild.</p>
+        <p xml:lang="fr">Une correction pour les plantages lors d'un changement de monde et après un cristal, et pour les effets mal placés en écran large.</p>
+        <p xml:lang="it">Una correzione per gli arresti anomali al cambio di mondo e dopo un cristallo, e per gli effetti fuori posto in widescreen.</p>
+        <p xml:lang="es">Una corrección para los cierres inesperados al cambiar de mundo y después de un cristal, y para los efectos fuera de lugar en pantalla panorámica.</p>
         <ul>
           <li>The game no longer stops at a change of worlds or in the cutscene after a crystal</li>
           <li xml:lang="de">Das Spiel bricht beim Weltenwechsel und in der Zwischensequenz nach einem Kristall nicht mehr ab</li>
           <li xml:lang="fr">Le jeu ne s'arrête plus lors d'un changement de monde ni dans la cinématique après un cristal</li>
           <li xml:lang="it">Il gioco non si interrompe più al cambio di mondo né nella scena dopo un cristallo</li>
           <li xml:lang="es">El juego ya no se detiene al cambiar de mundo ni en la escena tras un cristal</li>
+          <li>Widescreen: the light at the Magic Flower meets at the hero's hand again</li>
+          <li xml:lang="de">Breitbild: Das Licht an der Mondblume trifft sich wieder an der Hand des Helden</li>
+          <li xml:lang="fr">Écran large : la lumière de la Fleur magique se rejoint de nouveau à la main du héros</li>
+          <li xml:lang="it">Widescreen: la luce del Fiore magico si riunisce di nuovo nella mano dell'eroe</li>
+          <li xml:lang="es">Pantalla panorámica: la luz de la Flor mágica vuelve a unirse en la mano del héroe</li>
+          <li>Widescreen: sparkles, numbers over the world and dialogue windows as in 4:3</li>
+          <li xml:lang="de">Breitbild: Funken, Zahlen über der Welt und Dialogfenster wie in 4:3</li>
+          <li xml:lang="fr">Écran large : étincelles, nombres au-dessus du monde et fenêtres de dialogue comme en 4:3</li>
+          <li xml:lang="it">Widescreen: scintille, numeri sopra il mondo e finestre di dialogo come in 4:3</li>
+          <li xml:lang="es">Pantalla panorámica: chispas, números sobre el mundo y ventanas de diálogo como en 4:3</li>
         </ul>
       </description>
     </release>

@@ -2,13 +2,21 @@
 
 ## v1.0.3
 
-A fix for the crashes at a change of worlds and after a crystal. Convert your game again with the new converter
-(the converter page's player does so by itself); saved games and settings stay where they are.
+A fix for the crashes at a change of worlds and after a crystal, and for effects out of place in widescreen.
+Convert your game again with the new converter (the converter page's player does so by itself); saved games and
+settings stay where they are.
 
 ### Fixed
 
 - **Crashes at a change of worlds or after a crystal** (#8): after a long session the game's memory grew over
   the video player's data, and the next video (a change of worlds, a crystal's cutscene) stopped the game.
+- **Widescreen: the light at the Magic Flower to the left of the hero** (#8): when the ray glass is filled in
+  the fairy town, the beams, the glow and the streak of light met a margin to the left of his hand; they meet
+  at it now.
+- **Widescreen: small sparkles, numbers too high, dialogues right of the middle.** The green sparks over a
+  teleporter were about half as large as in 4:3, a bomb's countdown and the damage done stood higher over the
+  world, and a dialogue opened by the level (on arriving in a world) stood right of the middle. All three are
+  as in 4:3 now.
 
 ## v1.0.2 (2026-12-06)
 
