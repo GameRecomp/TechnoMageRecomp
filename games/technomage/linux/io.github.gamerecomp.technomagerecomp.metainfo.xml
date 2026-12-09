@@ -185,6 +185,23 @@
   </branding>
 
   <releases>
+    <release version="1.0.3" date="2026-12-09" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.3</url>
+      <description>
+        <p>A fix for the crashes at a change of worlds and after a crystal.</p>
+        <p xml:lang="de">Eine Korrektur für die Abstürze beim Weltenwechsel und nach einem Kristall.</p>
+        <p xml:lang="fr">Une correction pour les plantages lors d'un changement de monde et après un cristal.</p>
+        <p xml:lang="it">Una correzione per gli arresti anomali al cambio di mondo e dopo un cristallo.</p>
+        <p xml:lang="es">Una corrección para los cierres inesperados al cambiar de mundo y después de un cristal.</p>
+        <ul>
+          <li>The game no longer stops at a change of worlds or in the cutscene after a crystal</li>
+          <li xml:lang="de">Das Spiel bricht beim Weltenwechsel und in der Zwischensequenz nach einem Kristall nicht mehr ab</li>
+          <li xml:lang="fr">Le jeu ne s'arrête plus lors d'un changement de monde ni dans la cinématique après un cristal</li>
+          <li xml:lang="it">Il gioco non si interrompe più al cambio di mondo né nella scena dopo un cristallo</li>
+          <li xml:lang="es">El juego ya no se detiene al cambiar de mundo ni en la escena tras un cristal</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.2" date="2026-12-06" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.2</url>
       <description>
