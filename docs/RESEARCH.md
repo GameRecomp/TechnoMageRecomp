@@ -210,8 +210,10 @@ format needs a host service **(open)**.
   functions that put the world's primitives into the ordering table: the level's geometry (`0x40148d`, most of
   them), objects and effects (`0x401ff0`, `0x4025ef`, `0x401721`); then the camera (`0x4010b9`: the projection's
   centre `0x14fc7a0`/`0x14fc7a4` is half the screen size less the camera's shake); `0x4021da`, `0x401357`,
-  `0x40201d` read the screen size to tell which objects are on it and add no primitives. Two more, called between
-  them without the screen size (`0x401f6e` before the camera, `0x4022f2` after it), project points of the world
+  `0x40201d` tell which objects are on it (`0x401357` against the clip rectangle `0x14f6ce0`); `0x401357` also
+  makes sparkles (quads sized by a value divided by the screen width) and `0x4021da` the numbers over the world
+  (a hop of a sine times half the screen width), and those two use the screen width for nothing else. Two more,
+  called between them without the screen size (`0x401f6e` before the camera, `0x4022f2` after it), project points of the world
   with the projection's centre and chain primitives by depth (a water's bubbles and ripples seen a margin to the
   left until they were widened too; which effects exactly is **(open)**); `0x4022b6` after them draws texts into
   the interface's buckets and stays as it is. They cull against the
@@ -558,7 +560,26 @@ which projects with the 640 pixels: textured quads (code 0x3e) and stars of tria
 buckets, and the streak, one long quad (0x2e) in bucket 2 centred on its light's star. It is a world
 function now (`WORLD`): on the wider screen everything lies at its place, the streak included (it is
 centred on the light, not on the screen's middle, unlike `0x401ff0`'s flare). Seen only in that scene so
-far; whether a teleport or a spell draws through it too is **(open)**.
+far: the Hive's teleporters and the seven spells do not draw through it.
+
+### Widescreen against 4:3, scene by scene (2026-12-09)
+
+Scripted runs of the same scenes at 1280 × 960 and at 2560 × 1080, the middle 640 pixels of the wider picture
+beside the 4:3 one: the Magic Flower's beams, a teleporter in the Hive (HIVE_4_B, world 3 stage 6: walking onto a
+field whose plant is on, `world.teleporter_a`), all seven spells, the sword, a bomb, a jump, the hero's death, and
+the first level of every world. The world lies at the same pixels in all of them; three things did not, each
+from a function that took the wider `SCREEN_W` for a size or a place rather than for the screen's extent:
+
+- sparkles (the green sparks over a teleporter field, `0x401357`): their size divided by the width, so a little
+  over half as large;
+- numbers over the world (a bomb's countdown, the damage done, `0x4021da`): their hop times half the width,
+  about 10 pixels higher;
+- a dialogue's window (`0x401708`, called from within a world function when a trigger in the level opens it): its
+  place in thousandths of the width (175 of 640 is 112, of 1136 it was 198), right of the middle.
+
+All three now see the game's own width; the first two run on the wider screen otherwise (its projection's centre
+and clip rectangle). Left as they are: where the wider screen draws more of a level (the tile radius), a tile
+beyond the 4:3 picture's top edge shows within the middle 640 pixels too (the Ruins' first level).
 
 ### Heap growth over `binkw32.dll` (2026-12-08)
 

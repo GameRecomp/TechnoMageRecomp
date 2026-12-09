@@ -130,7 +130,15 @@ const TILE_RADIUS_WIDER: u32 = 3;
 /// 320-pixel mode: texture scrolling and sprite animation at half the steps, a cape wrong).
 /// Also one that sizes a sprite by `320 / SCREEN_W` (the hero's body; on the wider screen he
 /// shrank by its share, smaller than his cape).
-const ASKS_640: [u32; 3] = [0x0040_1654, 0x0040_2135, 0x0040_1910];
+/// And one that opens a dialogue's window, its place in thousandths of the screen (a trigger
+/// in the world opens it from within a world function: on the wider screen it stood right of
+/// the middle).
+const ASKS_640: [u32; 4] = [0x0040_1654, 0x0040_2135, 0x0040_1910, 0x0040_1708];
+/// World functions that use `SCREEN_W` only for sizes: on the wider screen (its projection's
+/// centre and clip rectangle) with the game's own `SCREEN_W`. `0x401357` divides a sparkle's
+/// size by it (a teleporter field's green sparks were half as large), `0x4021da` multiplies a
+/// number's hop over the world by half of it (a bomb's countdown, the damage done, stood higher).
+const SIZED_BY_W: [u32; 2] = [0x0040_1357, 0x0040_21da];
 /// Reads the input; with the mouse it compares the pointer with the hero's place on the screen
 /// (`HERO`'s +0x38, +0x3a), which the widened projection put a margin further right.
 const READ_INPUT: u32 = 0x0040_2504;
@@ -1717,6 +1725,10 @@ fn asks_640_2(c: &mut Cpu) {
     narrow(c, ASKS_640[2]);
 }
 
+fn asks_640_3(c: &mut Cpu) {
+    narrow(c, ASKS_640[3]);
+}
+
 /// The input read with the hero's place on the screen in the game's pixels, as the pointer is.
 fn read_input(c: &mut Cpu) {
     let m = c.mem();
@@ -1887,7 +1899,13 @@ macro_rules! world_fns {
         $(fn $name(c: &mut Cpu) {
             WORLD_DRAWN.store(true, std::sync::atomic::Ordering::Relaxed);
             let from = c.mem().ld32(PRIM_NEXT);
-            wide_screen(c, |c| call_original(c, WORLD[$i]));
+            wide_screen(c, |c| {
+                if SIZED_BY_W.contains(&WORLD[$i]) {
+                    narrow(c, WORLD[$i]);
+                } else {
+                    call_original(c, WORLD[$i]);
+                }
+            });
             // The primitives it made (`draw_split`).
             let to = c.mem().ld32(PRIM_NEXT);
             if to > from {
@@ -2809,6 +2827,7 @@ pub fn register() {
     hook(ASKS_640[0], asks_640_0);
     hook(ASKS_640[1], asks_640_1);
     hook(ASKS_640[2], asks_640_2);
+    hook(ASKS_640[3], asks_640_3);
     hook(READ_INPUT, read_input);
     hook(PLAY_VIDEO, play_video);
     hook(DRAW_TEXT, draw_text);
