@@ -1,6 +1,10 @@
 # Release notes
 
-## Unreleased
+## v1.0.4
+
+A fix for two more things out of place in widescreen: a teleporter's light and a merchant's wares. Convert your
+game again with the new converter (the converter page's player does so by itself); saved games and settings stay
+where they are.
 
 ### Fixed
 
@@ -11,7 +15,7 @@
   prices stood at the screen's left edge, his window empty; they are in the window now, and the rucksack to
   sell from is at the right edge.
 
-## v1.0.3
+## v1.0.3 (2026-12-09)
 
 A fix for the crashes at a change of worlds and after a crystal, and for effects out of place in widescreen.
 Convert your game again with the new converter (the converter page's player does so by itself); saved games and

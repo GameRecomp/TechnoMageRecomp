@@ -185,6 +185,28 @@
   </branding>
 
   <releases>
+    <release version="1.0.4" date="2026-12-10" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.4</url>
+      <description>
+        <p>A fix for a teleporter's light and a merchant's wares out of place in widescreen.</p>
+        <p xml:lang="de">Eine Korrektur für das Licht eines Teleporters und die Waren eines Händlers, die im Breitbild verrutscht waren.</p>
+        <p xml:lang="fr">Une correction pour la lumière d'un téléporteur et les marchandises d'un marchand mal placées en écran large.</p>
+        <p xml:lang="it">Una correzione per la luce di un teletrasporto e le merci di un mercante fuori posto nello schermo panoramico.</p>
+        <p xml:lang="es">Una corrección para la luz de un teletransportador y las mercancías de un comerciante fuera de lugar en pantalla panorámica.</p>
+        <ul>
+          <li>Widescreen: a teleporter's column of light stands around the hero</li>
+          <li xml:lang="de">Breitbild: Die Lichtsäule eines Teleporters steht um den Helden</li>
+          <li xml:lang="fr">Écran large : la colonne de lumière d'un téléporteur entoure le héros</li>
+          <li xml:lang="it">Schermo panoramico: la colonna di luce di un teletrasporto circonda l'eroe</li>
+          <li xml:lang="es">Pantalla panorámica: la columna de luz de un teletransportador rodea al héroe</li>
+          <li>Widescreen: a merchant's wares and prices are in his window</li>
+          <li xml:lang="de">Breitbild: Die Waren und Preise eines Händlers stehen in seinem Fenster</li>
+          <li xml:lang="fr">Écran large : les marchandises et les prix d'un marchand sont dans sa fenêtre</li>
+          <li xml:lang="it">Schermo panoramico: le merci e i prezzi di un mercante sono nella sua finestra</li>
+          <li xml:lang="es">Pantalla panorámica: las mercancías y los precios de un comerciante están en su ventana</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.3" date="2026-12-09" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.3</url>
       <description>
