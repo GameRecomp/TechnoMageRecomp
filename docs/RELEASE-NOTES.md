@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **Widescreen: a teleporter's light to the left of the hero** (#8): when the hero steps onto a teleporter pad
+  in the Hive, the column of light he is beamed away in stood a margin to the left of him; it stands around him
+  now.
+
 ## v1.0.3
 
 A fix for the crashes at a change of worlds and after a crystal, and for effects out of place in widescreen.

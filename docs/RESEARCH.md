@@ -581,6 +581,14 @@ All three now see the game's own width; the first two run on the wider screen ot
 and clip rectangle). Left as they are: where the wider screen draws more of a level (the tile radius), a tile
 beyond the 4:3 picture's top edge shows within the middle 640 pixels too (the Ruins' first level).
 
+A teleporter's column of light (2026-12-10, GitHub issue #8 again): stepping into the Hive's teleporter pad
+(`OLD_TELE`, the box with the green light at the room's edge; world 3 stage 6 with `world.teleporter_a`) beams
+the hero away in a column of light, with a horizontal streak through it. In widescreen the column stood a
+margin to the left. It is made by `0x401b22`, which the main loop calls between the world's functions and
+which draws only while a teleport runs (about 70 frames): textured quads (0x3e) in the world's buckets,
+projected with the 640 pixels. It is a world function now (`WORLD`); found by listing the world buckets'
+primitives that no world function made, in that scene the only ones.
+
 ### Heap growth over `binkw32.dll` (2026-12-08)
 
 The guest's dynamic memory starts at `0x02000000` and `binkw32.dll` is mapped at `0x10000000`, 224 MiB above it.
