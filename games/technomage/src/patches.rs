@@ -1603,6 +1603,7 @@ fn draw_ot(c: &mut Cpu) {
     }
     let open = character_menu(c.mem().ld32(PAUSE_STATE));
     SPLIT.store(open, Ordering::Relaxed);
+    TRADE.store(trade_screen(c.mem().ld32(PAUSE_STATE)), Ordering::Relaxed);
     let since = if open {
         0
     } else {
@@ -2370,6 +2371,11 @@ pub(crate) fn ui_shift(
     if !rc_platform::render::widescreen() {
         return ox;
     }
+    // The trade screen's wares and prices, in the merchant's window (`trade_screen`): with the
+    // window, before the corners' and boxes' rules take its left column.
+    if trade_screen(m.ld32(PAUSE_STATE)) && (TRADE_WINDOW_LEFT..gw / 2).contains(&centre) {
+        return ox;
+    }
     // The tubes and the coins: their buckets' bottom and top left corners (the pause menu's
     // title shares them).
     if (12..=15).contains(&bucket)
@@ -2415,6 +2421,11 @@ pub(crate) fn ui_shift(
     // and the sparkles over the boxes: on the left with the boxes, in one piece. What those
     // buckets show in the book on the right (from x 438: the rucksack's picture at a hint) goes
     // with the book.
+    // Its right half, the rucksack, to the right edge as the menu's (the book's rule would take
+    // what lies left of the book to the left edge).
+    if trade_screen(state) && (2..=5).contains(&bucket) && centre >= gw / 2 {
+        return 2 * ox;
+    }
     if menu && (2..=5).contains(&bucket) {
         return if centre < BOOK_LEFT { 0 } else { 2 * ox };
     }
@@ -2438,6 +2449,30 @@ fn character_menu(state: u32) -> bool {
     state & 0x40 != 0
 }
 
+/// Whether the character menu is a merchant's trade screen (pause state 0x2840: bit 0x2000 with
+/// the menu's): its left half is the merchant's window with his wares, in the middle of the
+/// 640 pixels' left half (its frame is no part of the split's buckets), the right half the
+/// rucksack to sell from. Split as the menu, the wares went to the left edge and left the
+/// window empty; they stay with the window, the rucksack goes to the right edge.
+fn trade_screen(state: u32) -> bool {
+    character_menu(state) && state & 0x2000 != 0
+}
+
+/// The left edge of the trade screen's window (its frame from x 102; the life tubes left of it
+/// end at x 92).
+const TRADE_WINDOW_LEFT: i32 = 100;
+
+/// How far the split interface's left half is moved: the trade screen's stays in the middle.
+fn split_left(ox: i32) -> i32 {
+    if TRADE.load(std::sync::atomic::Ordering::Relaxed) {
+        ox
+    } else {
+        0
+    }
+}
+
+static TRADE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Frames since the character menu was last open (its state 0x40), and how long it slides
 /// out after it is closed (the game played again meanwhile): its parts keep to the edges.
 static MENU_SINCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
@@ -2452,7 +2487,7 @@ fn game_to_screen_shift(x: i32) -> i32 {
         return ox;
     }
     if x < GAME_W / 2 {
-        0
+        split_left(ox)
     } else {
         2 * ox
     }
@@ -2470,8 +2505,8 @@ fn screen_to_game(x: i32) -> i32 {
     }
     let game = if !SPLIT.load(std::sync::atomic::Ordering::Relaxed) {
         x - ox
-    } else if x < GAME_W / 2 {
-        x
+    } else if x < GAME_W / 2 + split_left(ox) {
+        x - split_left(ox)
     } else if x >= GAME_W / 2 + 2 * ox {
         x - 2 * ox
     } else {

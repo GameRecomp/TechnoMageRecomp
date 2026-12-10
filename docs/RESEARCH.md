@@ -589,6 +589,15 @@ which draws only while a teleport runs (about 70 frames): textured quads (0x3e) 
 projected with the 640 pixels. It is a world function now (`WORLD`); found by listing the world buckets'
 primitives that no world function made, in that scene the only ones.
 
+A merchant's trade screen (2026-12-10, issue #8): talking to Torlore in the canyon's camp (world 5 stage 1;
+walk at him with Ctrl after his first talk) opens his window with the wares, and selling opens the rucksack on
+the right. The pause state is then 0x2840: the character menu's bit 0x40 with 0x2000. Split as the character
+menu, the wares and their prices (the split's buckets above y 340, and the left column to the corners' and
+boxes' rules) went to the left edge, the window's frame and the merchant's picture stayed in the middle, so the
+window stood empty beside them. In the trade screen what lies from x 100 (the window's frame from 102, the life
+tubes end at 92) to the middle stays with the window, the rucksack goes to the right edge as the menu's, and
+the pointer maps the left half by one margin.
+
 ### Heap growth over `binkw32.dll` (2026-12-08)
 
 The guest's dynamic memory starts at `0x02000000` and `binkw32.dll` is mapped at `0x10000000`, 224 MiB above it.

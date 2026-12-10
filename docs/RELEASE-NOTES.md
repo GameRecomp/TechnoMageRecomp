@@ -7,6 +7,9 @@
 - **Widescreen: a teleporter's light to the left of the hero** (#8): when the hero steps onto a teleporter pad
   in the Hive, the column of light he is beamed away in stood a margin to the left of him; it stands around him
   now.
+- **Widescreen: a merchant's wares beside his window** (#8): at a merchant (Torlore in the canyon) the wares and
+  prices stood at the screen's left edge, his window empty; they are in the window now, and the rucksack to
+  sell from is at the right edge.
 
 ## v1.0.3
 
