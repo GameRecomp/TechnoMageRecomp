@@ -1,9 +1,17 @@
 # Release notes
 
-## Unreleased
+## v1.0.5
+
+Every language in one game, now with Dutch, the language in the game's options and the system's at the start; the
+Nintendo Switch; the converter page in six languages. Fixes for jumping with the middle mouse button, the
+vibration, a level's fog colour in widescreen and the Switch's start. Convert your game again with the new converter
+(the converter page's player does so by itself); saved games and settings stay where they are.
 
 ### Fixed
 
+- **Widescreen, a level's fog colour**: where the ground fades into a colour at the edge of what is drawn (the
+  top of Dreamertown's outer town by day, green), that colour now spans the whole width; it lay over the middle
+  4:3 part only, black beside.
 - **Jumping with the middle mouse button** (#9): the middle button, the jump's second binding as in the original
   game, did nothing; it jumps.
 - **Vibration for hits, none at every jump**: the game's force feedback pushed a joystick up at a jump and down
@@ -35,22 +43,16 @@
   page) writes `TechnoMage.nro`, the whole game in one program. Copy it to `/switch/` on the SD card and start
   it from the homebrew menu opened over a game (hold R while starting one; from the album there is too little
   memory). The Joy-Cons, attached or held apart, and a Pro Controller play it, with rumble; the touch screen
-  works as on a phone. Tested in an emulator, not yet on a console.
-- **Every language in one game.** The converter builds one game of all five releases: `recomp download --dest
-  media technomage all`, then `recomp convert --system …` with the five media (or `--download technomage
-  --language all`), or "All languages" on the converter page. What the languages share is in it once, only their
-  speech, texts and some graphics several times: about 1.6 GiB instead of 0.9 GiB for one language. It starts in
-  English; "Show information" in the pause menu has the language (German, English, French, Italian, Spanish),
-  kept for the next start. The menus, texts and dialogues change at once, the speech with its next line, the
-  levels' graphics and the cut scenes from the next world on.
+  works as on a phone.
+- **Every language in one game.** The converter builds one game of all six languages (the five PC releases and
+  Dutch from the PlayStation disc): `recomp download --dest media technomage all`, then `recomp convert --system …`
+  with the six media (or `--download technomage --language all`), or "All languages" on the converter page. What
+  the languages share is in it once, only their speech, texts and a few pictures several times: about 1.6 GiB
+  instead of 0.9 GiB for one language. It starts in the system's language; "Options" in the pause menu has the
+  language (below). The menus, texts and dialogues change at once, the speech with its next line, the levels'
+  graphics and the cut scenes from the next world on.
 
-### Fixed
-
-- **Widescreen, a level's fog colour**: where the ground fades into a colour at the edge of what is drawn (the
-  top of Dreamertown's outer town by day, green), that colour now spans the whole width; it lay over the middle
-  4:3 part only, black beside.
-
-## v1.0.4
+## v1.0.4 (2026-12-10)
 
 A fix for two more things out of place in widescreen: a teleporter's light and a merchant's wares. Convert your
 game again with the new converter (the converter page's player does so by itself); saved games and settings stay

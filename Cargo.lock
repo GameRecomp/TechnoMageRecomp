@@ -4272,11 +4272,11 @@ dependencies = [
 
 [[package]]
 name = "rc-abi"
-version = "1.0.4"
+version = "1.0.5"
 
 [[package]]
 name = "rc-cli"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-convert",
  "rc-discover",
@@ -4295,7 +4295,7 @@ dependencies = [
 
 [[package]]
 name = "rc-convert"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "crc32fast",
  "miniz_oxide 0.8.9",
@@ -4314,7 +4314,7 @@ dependencies = [
 
 [[package]]
 name = "rc-discover"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "iced-x86",
  "rc-pe",
@@ -4323,7 +4323,7 @@ dependencies = [
 
 [[package]]
 name = "rc-emit-native"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -4332,7 +4332,7 @@ dependencies = [
 
 [[package]]
 name = "rc-emit-rust"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-emit-wasm",
  "rc-ir",
@@ -4340,7 +4340,7 @@ dependencies = [
 
 [[package]]
 name = "rc-emit-wasm"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-ir",
  "wasm-encoder",
@@ -4349,7 +4349,7 @@ dependencies = [
 
 [[package]]
 name = "rc-hle"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "ab_glyph",
  "ab_glyph_rasterizer",
@@ -4360,11 +4360,11 @@ dependencies = [
 
 [[package]]
 name = "rc-ir"
-version = "1.0.4"
+version = "1.0.5"
 
 [[package]]
 name = "rc-manifest"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "serde",
  "sha2",
@@ -4373,7 +4373,7 @@ dependencies = [
 
 [[package]]
 name = "rc-media"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -4384,11 +4384,11 @@ dependencies = [
 
 [[package]]
 name = "rc-pe"
-version = "1.0.4"
+version = "1.0.5"
 
 [[package]]
 name = "rc-platform"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "bevy",
  "blake3",
@@ -4407,7 +4407,7 @@ dependencies = [
 
 [[package]]
 name = "rc-runtime"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "memmap2",
  "rc-abi",
@@ -4417,11 +4417,11 @@ dependencies = [
 
 [[package]]
 name = "rc-unpack"
-version = "1.0.4"
+version = "1.0.5"
 
 [[package]]
 name = "rc-web"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "js-sys",
  "rc-convert",
@@ -4430,7 +4430,7 @@ dependencies = [
 
 [[package]]
 name = "rc-x86"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "iced-x86",
  "rc-discover",
@@ -4991,7 +4991,7 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "technomage"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "jpeg-encoder",
  "rc-abi",
@@ -5021,7 +5021,7 @@ dependencies = [
 
 [[package]]
 name = "technomage-save"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-pe",
  "rc-unpack",
@@ -5031,119 +5031,119 @@ dependencies = [
 
 [[package]]
 name = "technomage-shard-00"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-01"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-02"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-03"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-04"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-05"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-06"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-07"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-08"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-09"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-10"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-11"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-12"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-13"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-14"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-shard-15"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "technomage-web"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rc-hle",
  "rc-platform",

@@ -186,6 +186,38 @@
   </branding>
 
   <releases>
+    <release version="1.0.5" date="2026-12-11" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.5</url>
+      <description>
+        <p>Every language in one game, now with Dutch, and the language in the game's options; fixes for the mouse and the vibration.</p>
+        <p xml:lang="de">Alle Sprachen in einem Spiel, jetzt mit Niederländisch, und die Sprache in den Optionen des Spiels; Korrekturen für die Maus und die Vibration.</p>
+        <p xml:lang="fr">Toutes les langues en un seul jeu, désormais avec le néerlandais, et la langue dans les options du jeu ; des corrections pour la souris et les vibrations.</p>
+        <p xml:lang="it">Tutte le lingue in un solo gioco, ora con l'olandese, e la lingua nelle opzioni del gioco; correzioni per il mouse e la vibrazione.</p>
+        <p xml:lang="es">Todos los idiomas en un solo juego, ahora con neerlandés, y el idioma en las opciones del juego; correcciones para el ratón y la vibración.</p>
+        <ul>
+          <li>Every language in one game, Dutch among them; the system's language at the start, changed in the game's options</li>
+          <li xml:lang="de">Alle Sprachen in einem Spiel, Niederländisch dabei; zu Beginn die Sprache des Systems, in den Optionen des Spiels änderbar</li>
+          <li xml:lang="fr">Toutes les langues en un seul jeu, dont le néerlandais ; la langue du système au départ, modifiable dans les options du jeu</li>
+          <li xml:lang="it">Tutte le lingue in un solo gioco, olandese compreso; all'inizio la lingua del sistema, modificabile nelle opzioni del gioco</li>
+          <li xml:lang="es">Todos los idiomas en un solo juego, neerlandés incluido; al principio el idioma del sistema, cambiable en las opciones del juego</li>
+          <li>The middle mouse button jumps</li>
+          <li xml:lang="de">Die mittlere Maustaste springt</li>
+          <li xml:lang="fr">Le bouton central de la souris fait sauter</li>
+          <li xml:lang="it">Il tasto centrale del mouse fa saltare</li>
+          <li xml:lang="es">El botón central del ratón salta</li>
+          <li>A gamepad vibrates when the hero is hit, not at every jump</li>
+          <li xml:lang="de">Ein Gamepad vibriert bei Treffern gegen den Helden, nicht bei jedem Sprung</li>
+          <li xml:lang="fr">Une manette vibre quand le héros est touché, pas à chaque saut</li>
+          <li xml:lang="it">Un gamepad vibra quando l'eroe viene colpito, non a ogni salto</li>
+          <li xml:lang="es">Un mando vibra cuando el héroe recibe un golpe, no en cada salto</li>
+          <li>Widescreen: a level's fog colour spans the whole width</li>
+          <li xml:lang="de">Breitbild: Die Nebelfarbe eines Levels reicht über die ganze Breite</li>
+          <li xml:lang="fr">Écran large : la couleur du brouillard d'un niveau couvre toute la largeur</li>
+          <li xml:lang="it">Schermo panoramico: il colore della nebbia di un livello copre tutta la larghezza</li>
+          <li xml:lang="es">Pantalla panorámica: el color de la niebla de un nivel cubre todo el ancho</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.4" date="2026-12-10" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.4</url>
       <description>
