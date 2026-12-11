@@ -6,9 +6,10 @@
 //! lookup. Addresses are of version 1.04 (the only one lifted); docs/RESEARCH.md ("The pause
 //! menu, the options panel and the texts") describes the structures.
 //!
-//! In a package of every language, the information page has a switch for the language: the
-//! game's texts and the pictures it loads at its start are loaded again at once, the speech
-//! from the next line, the levels' graphics with the next world (`change_language`).
+//! In a package of every language, the game's own options panel has a fifth entry, the language
+//! (the system's at first): the game's texts and the pictures it loads at its start are loaded
+//! again at once, the speech from the next line, the levels' graphics with the next world
+//! (`change_language`).
 //!
 //! With a window, the game's mouse pointer becomes a hardware cursor: its draws are taken aside,
 //! rendered into an image and handed to the platform instead of the frame.
@@ -581,13 +582,10 @@ fn rows(m: Mem, page: Page) -> Vec<(&'static str, String)> {
                 (KEY_GAME, GAME_VERSION.to_string()),
             ]
             .into_iter()
-            // With every language, the language is a switch below.
-            .chain((!multilingual()).then(|| {
-                (
-                    KEY_LANGUAGE,
-                    LANGUAGES.get(lang).unwrap_or(&"?").to_string(),
-                )
-            }))
+            .chain([(
+                KEY_LANGUAGE,
+                LANGUAGES.get(lang).unwrap_or(&"?").to_string(),
+            )])
             .collect()
         }
     }
@@ -816,7 +814,12 @@ fn pause_callback(c: &mut Cpu, f: u32, ours: fn(&mut Cpu, Page)) {
         Entry::Game(j) => {
             let m = c.mem();
             if f == PAUSE_CHOSEN && j == 1 {
-                restore_options(m); // the real options, after ours
+                // The real options, after ours; the press that chose them turns no language.
+                restore_options(m);
+                CHECKBOX_QUIET.store(
+                    rc_platform::frame_number() + 15,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
             }
             m.st32(c.r[ESP] + 4, j);
             sync(m, true);
@@ -919,8 +922,8 @@ fn set_page_title(c: &mut Cpu, page: Page) {
     m.st32(OPTIONS_TITLE, title);
 }
 
-/// Set when the language changed while our page was shown: the panel's own entries are set up
-/// again once it has slid out (their labels and its title are texts it looked up).
+/// Set when the language changed: the panel's own entries are set up again (their labels and its
+/// title are texts it looked up), at once when they are shown, else once our page has slid out.
 static OPTIONS_STALE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The options panel's own entries again.
@@ -944,17 +947,71 @@ fn showing() -> Option<Page> {
 fn options_setup(c: &mut Cpu) {
     restore_options(c.mem()); // a level loads: the panel is set up from its own entries
     call_original(c, OPTIONS_SETUP);
+    if multilingual() {
+        add_language_entry(c.mem());
+    }
 }
 
 fn options_frame(c: &mut Cpu) {
+    use std::sync::atomic::Ordering;
     call_original(c, OPTIONS_FRAME);
     let m = c.mem();
-    if showing().is_some() && m.ld32(PAUSE_STATE) & 2 == 0 && m.ld32(OPTIONS_SLIDE) == 0 {
-        restore_options(m); // slid out
-        if OPTIONS_STALE.swap(false, std::sync::atomic::Ordering::Relaxed) {
-            call_guest(c, OPTIONS_SETUP, &[]);
+    if showing().is_some() {
+        if m.ld32(PAUSE_STATE) & 2 == 0 && m.ld32(OPTIONS_SLIDE) == 0 {
+            restore_options(m); // slid out
+            if OPTIONS_STALE.swap(false, Ordering::Relaxed) {
+                call_guest(c, OPTIONS_SETUP, &[]);
+            }
         }
+    } else if OPTIONS_STALE.swap(false, Ordering::Relaxed) {
+        // The panel's own entries in the new language where they are, as they were.
+        let (selected, slide) = (m.ld32(OPTIONS_SELECTED), m.ld32(OPTIONS_SLIDE));
+        call_guest(c, OPTIONS_SETUP, &[]);
+        m.st32(OPTIONS_SELECTED, selected);
+        m.st32(OPTIONS_SLIDE, slide);
     }
+}
+
+/// The options panel's language entry, in a package of every language: the fifth, after the
+/// game's four (the table has room for it); selectable, drawn by us (`options_entry`).
+const OPTIONS_LANGUAGE: u32 = OPTIONS_TABLE + 4 * OPTIONS_ENTRY_SIZE;
+
+/// The language entry put in: the frame has no room below gamma, which lies a gap below the
+/// volumes; gamma moves up into the gap (a line below the speech volume, at the volumes'
+/// distance) and the language takes its place.
+fn add_language_entry(m: Mem) {
+    let entry = |i: u32| OPTIONS_TABLE + i * OPTIONS_ENTRY_SIZE;
+    let (speech, gamma) = (entry(2), entry(3));
+    let key = key_addr(blocks(m), KEY_LANGUAGE);
+    let e = OPTIONS_LANGUAGE;
+    if m.ld32(e) == key {
+        // Put in before (the set-up only looks the labels up again, the places stay).
+        m.st16(e + 0x10, u16::from((LANGUAGE_SWITCH.get)()));
+        return;
+    }
+    // Only after the game's four, into the room left for a fifth.
+    if m.ld32(gamma) == 0 || m.ld32(e) != 0 {
+        return;
+    }
+    let i16_at = |a: u32| m.ld16(a) as i16;
+    let step = i16_at(entry(1) + 6).wrapping_sub(i16_at(entry(0) + 6));
+    let (gamma_y, gamma_slide) = (m.ld16(gamma + 6), m.ld16(gamma + 0xa));
+    m.st16(gamma + 6, i16_at(speech + 6).wrapping_add(step) as u16);
+    let slide_step = i16_at(gamma + 0xa).wrapping_sub(i16_at(speech + 0xa));
+    m.write(e, &[0u8; 2 * OPTIONS_ENTRY_SIZE as usize]);
+    m.st32(e, key);
+    m.st16(e + 4, m.ld16(gamma + 4));
+    m.st16(e + 6, gamma_y);
+    m.st16(e + 8, m.ld16(gamma + 8));
+    m.st16(
+        e + 0xa,
+        (gamma_slide as i16).wrapping_add(slide_step) as u16,
+    );
+    m.st16(e + 0xc, 2);
+    m.st16(e + 0xe, 1);
+    m.st16(e + 0x10, u16::from((LANGUAGE_SWITCH.get)()));
+    m.st16(e + 0x12, u16::from(LANGUAGE_SWITCH.levels() - 1));
+    m.st16(e + 0x20, 0xffff);
 }
 
 /// The distance of our lines (thousandths of the screen height; the volumes' is 70).
@@ -1118,9 +1175,6 @@ const _: () = assert!((2 + INFO.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_
 /// The information page's switch, below its lines: the game's developer entries at the end of
 /// the pause menu (`dev_menu`).
 const INFO: [Switch; 1] = [DEV_MENU_SWITCH];
-/// With every language, the language before it.
-const INFO_MULTILINGUAL: [Switch; 2] = [LANGUAGE_SWITCH, DEV_MENU_SWITCH];
-const _: () = assert!((2 + INFO_MULTILINGUAL.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
 
 const DEV_MENU_SWITCH: Switch = Switch {
     key: KEY_DEV_MENU,
@@ -1135,8 +1189,9 @@ const DEV_MENU_SWITCH: Switch = Switch {
     text: None,
 };
 
-/// The language, in a package of several: German, English, French, Italian, Spanish, Dutch (the
-/// game's order; kept in the settings as `language`, `change_language`).
+/// The language, in a package of several (the options panel's fifth entry): German, English,
+/// French, Italian, Spanish, Dutch (the game's order; kept in the settings as `language` once
+/// chosen, `change_language`).
 const LANGUAGE_SWITCH: Switch = Switch {
     key: KEY_LANGUAGE,
     name: "",
@@ -1328,7 +1383,6 @@ fn switches(page: Page) -> &'static [Switch] {
     match page {
         Page::Graphics => &GRAPHICS,
         Page::Refine => &REFINE,
-        Page::Info if multilingual() => &INFO_MULTILINGUAL,
         Page::Info => &INFO,
         Page::Dev => &DEV,
     }
@@ -1430,25 +1484,29 @@ fn options_entry(c: &mut Cpu) {
             if page == Page::Dev {
                 widen_highlight(c.mem(), from);
             }
-            checkbox(c, page, switch_at(page, e).expect("a switch"));
+            let i = switch_at(page, e).expect("a switch");
+            checkbox(c, &switches(page)[i], e, i);
+        }
+        None if e == OPTIONS_LANGUAGE && multilingual() => {
+            call_original(c, OPTIONS_ENTRY);
+            checkbox(c, &LANGUAGE_SWITCH, e, SWITCHES_MAX);
         }
         _ => call_original(c, OPTIONS_ENTRY),
     }
 }
 
-/// Switch `i` of a page: its value from the panel's left and right keys, Enter or
-/// Space while it is selected, or a click on its line; the setting kept. Shown with the game's
-/// own words for on and off (its font has no box or brackets).
-fn checkbox(c: &mut Cpu, page: Page, i: usize) {
+/// Switch `sw` at options entry `k` (`i`: a page's switch `i`, or `SWITCHES_MAX` for the options
+/// panel's language): its value from the panel's left and right keys, Enter or Space while it is
+/// selected, or a click on its line; the setting kept. Shown with the game's own words for on
+/// and off (its font has no box or brackets).
+fn checkbox(c: &mut Cpu, sw: &Switch, k: u32, i: usize) {
     use std::sync::atomic::{AtomicU8, Ordering};
     /// Per switch, the left button, Enter, Space and the gamepad's confirming button (cross,
     /// Xbox's A) as last seen (bits 0 to 3), to act on presses only.
-    static HELD: [AtomicU8; SWITCHES_MAX] = [const { AtomicU8::new(0) }; SWITCHES_MAX];
+    static HELD: [AtomicU8; SWITCHES_MAX + 1] = [const { AtomicU8::new(0) }; SWITCHES_MAX + 1];
     const DIK_RETURN: u8 = 0x1c;
     const DIK_SPACE: u8 = 0x39;
     let m = c.mem();
-    let sw = &switches(page)[i];
-    let k = switch_entry(page, i);
     let place = entry_place(m, k);
     let h = m.ld32(SCREEN_H) as i32;
     // The mouse position as the platform has it (the game's own follows a frame later).
@@ -1594,7 +1652,9 @@ fn load_settings() {
     for line in text.unwrap_or_default().lines() {
         if let Some((k, v)) = line.split_once('=') {
             if k.trim() == LANGUAGE_SETTING {
-                choose_language(v.trim());
+                if choose_language(v.trim()) {
+                    LANGUAGE_KEPT.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
             } else if let Some(sw) = all_switches().find(|sw| sw.name == k.trim()) {
                 let v = v.trim().parse::<u8>().unwrap_or(0);
                 (sw.set)(v.min(sw.levels() - 1));
@@ -1629,7 +1689,7 @@ pub(crate) fn save_settings() {
         crate::controls::TOUCH_SETTING,
         crate::controls::touch_setting()
     );
-    if multilingual() {
+    if multilingual() && LANGUAGE_KEPT.load(std::sync::atomic::Ordering::Relaxed) {
         let l = CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed);
         text += &format!("{LANGUAGE_SETTING}={}\n", LANGUAGE_CODES[usize::from(l)]);
     }
@@ -1663,6 +1723,10 @@ const LANGUAGE_CODES: [&str; 6] = ["de", "en", "fr", "it", "es", "nl"];
 /// The settings' line for the language chosen in a package of every language.
 const LANGUAGE_SETTING: &str = "language";
 
+/// Whether the player chose the language (it is kept in the settings then); until they do, the
+/// system's is taken at each start.
+static LANGUAGE_KEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// In a package of every language: the language chosen (the game's index); `u8::MAX` in a
 /// package of one.
 static CHOSEN_LANGUAGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(u8::MAX);
@@ -1672,8 +1736,9 @@ fn multilingual() -> bool {
     CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed) != u8::MAX
 }
 
-/// A package of every language names them in `recomp-languages.txt`, the one a new player
-/// starts in first (English): that one is chosen until the settings name another.
+/// A package of every language names them in `recomp-languages.txt`, the one to start in without
+/// the system's first (English): the system's language is chosen if the package has it, else
+/// that one, until the settings name another.
 fn read_package_languages() {
     let vfs = rc_runtime::vfs::get();
     let Some(text) = rc_runtime::host::read_to_string(&vfs.game_dir.join("recomp-languages.txt"))
@@ -1692,9 +1757,25 @@ fn read_package_languages() {
     have.sort_unstable();
     have.dedup();
     *PACKAGE_LANGUAGES.lock().expect("languages") = have;
-    if let Some(first) = codes.first() {
-        choose_language(first);
+    let system = system_language();
+    if !system.as_deref().is_some_and(choose_language) {
+        if let Some(first) = codes.first() {
+            choose_language(first);
+        }
     }
+}
+
+/// The system's language as the game's code (`de`): the setting `RC_SYSTEM_LANGUAGE` (a
+/// browser's player sets it from the browser's), else the system's (`de-AT` is `de`).
+fn system_language() -> Option<String> {
+    let tag = rc_runtime::host::env("RC_SYSTEM_LANGUAGE").or_else(rc_platform::system_language)?;
+    let code = tag
+        .chars()
+        .take_while(char::is_ascii_alphabetic)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    rc_runtime::log!("technomage: the system's language: {tag}");
+    Some(code)
 }
 
 /// The package's languages (the game's indices, in its order); empty in a package of one.
@@ -1705,17 +1786,20 @@ fn package_languages() -> Vec<u8> {
 }
 
 /// Choose the language with the code `code` (`de`): the game's index, and its files read
-/// first. Nothing in a package of one language, or for a code the game does not know.
-fn choose_language(code: &str) {
+/// first; whether it was. Nothing in a package of one language, or for a code the package does
+/// not have.
+fn choose_language(code: &str) -> bool {
     let have = package_languages();
-    if let Some(i) = LANGUAGE_CODES
+    let Some(i) = LANGUAGE_CODES
         .iter()
         .position(|c| *c == code)
         .filter(|&i| have.contains(&(i as u8)))
-    {
-        CHOSEN_LANGUAGE.store(i as u8, std::sync::atomic::Ordering::Relaxed);
-        rc_runtime::vfs::set_language(Some(code));
-    }
+    else {
+        return false;
+    };
+    CHOSEN_LANGUAGE.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+    rc_runtime::vfs::set_language(Some(code));
+    true
 }
 
 /// The game's start loads its language's texts and pictures: in the language chosen.
@@ -1725,6 +1809,98 @@ fn load_language(c: &mut Cpu) {
         c.mem().st32(LANGUAGE, u32::from(l));
     }
     call_original(c, LOAD_LANGUAGE);
+}
+
+/// The texts' tables (the world's, then the global ones, as the lookup takes them): each key's
+/// text by its address.
+const GLOBAL_TEXT_KEYS: u32 = 0x0059_c628;
+const GLOBAL_TEXT_COUNT: u32 = 0x0059_c630;
+const WORLD_TEXT_KEYS: u32 = 0x0059_c61c;
+
+/// The game's sprite bank: a file of sprite descriptions (`0x14fa780` on) that the loaders of the
+/// load and save menu's and the quest log's pictures read again from the disc and fit to where
+/// their pictures lie, and the pointers into it (to `0x14fc558`). The level adjusts it further;
+/// read again while playing, the quest log was drawn from the wrong places of its picture. Kept
+/// around a change of language, but for the load and save menu's letters (its picture differs
+/// by language: with German's letters, the English menu's "LOAD" lost its L).
+const SPRITE_BANK: u32 = 0x014f_a780;
+const SPRITE_BANK_BYTES: u32 = 0x014f_c55c - SPRITE_BANK;
+/// The load and save menu's letters in the sprite bank.
+const LETTERS: u32 = 0x014f_b100;
+const LETTERS_BYTES: u32 = 0x014f_b420 - LETTERS;
+
+/// The first byte after the game's code sections (`.text`, `_GMCODE`): its data from here to
+/// the image's end.
+const DATA_START: u32 = 0x0055_6000;
+
+/// The loaded texts: each key and the address of its text (the key's string, its NUL, the
+/// text); the world's first, then the global ones (a key in both is the world's).
+fn text_addresses(m: Mem) -> Vec<(Vec<u8>, u32)> {
+    let mut texts = Vec::new();
+    for (keys, count) in [
+        (WORLD_TEXT_KEYS, WORLD_TEXT_COUNT),
+        (GLOBAL_TEXT_KEYS, GLOBAL_TEXT_COUNT),
+    ] {
+        let (at, n) = (m.ld32(keys), m.ld32(count));
+        if at == 0 {
+            continue;
+        }
+        for i in 0..n.min(0x10000) {
+            let k = m.ld32(at + 4 * i);
+            let key = m.cstr(k, 64);
+            let text = k + key.len() as u32 + 1;
+            texts.push((key, text));
+        }
+    }
+    texts
+}
+
+/// After the texts were loaded again: the pointers the game keeps to texts it looked up once
+/// (the items' names in the quick slots, the input page's and the options panel's labels, the
+/// character values' names, the map's legend, the quest log's title, the dialogue's speaker,
+/// the pause menu's lines) point to the same key's text in the new tables. The old tables stay
+/// in memory (the game never frees them), so a pointer missed keeps the old language. Only the
+/// executable's data holds such pointers that stay (a scan of all memory found two more, in
+/// the heap, the gold's name of a message), and only aligned dwords equal to a text's start
+/// are taken.
+fn repoint_texts(m: Mem, old: &[(Vec<u8>, u32)]) {
+    use std::collections::HashMap;
+    let mut new: HashMap<&[u8], u32> = HashMap::new();
+    let now = text_addresses(m);
+    for (key, at) in &now {
+        new.entry(key.as_slice()).or_insert(*at);
+    }
+    let mut moved: HashMap<u32, u32> = HashMap::new();
+    for (key, at) in old {
+        if let Some(&to) = new.get(key.as_slice()) {
+            if to != *at {
+                moved.entry(*at).or_insert(to);
+            }
+        }
+    }
+    if moved.is_empty() {
+        return;
+    }
+    let Some((base, size)) = rc_runtime::vm::region_size(0x0040_0000) else {
+        return;
+    };
+    let (lo, hi) = (
+        moved.keys().copied().min().unwrap_or(0),
+        moved.keys().copied().max().unwrap_or(0),
+    );
+    let mut n = 0;
+    for a in (DATA_START..base + size).step_by(4) {
+        let v = m.ld32(a);
+        if (lo..=hi).contains(&v) {
+            if let Some(&to) = moved.get(&v) {
+                m.st32(a, to);
+                n += 1;
+            }
+        }
+    }
+    if rc_runtime::host::env("RC_TRACE").is_some_and(|t| t.contains("files")) {
+        rc_runtime::log!("technomage: {n} pointers to texts moved to the new language");
+    }
 }
 
 /// The language switch turned to `v`: the language's files read first, and what the game holds
@@ -1738,10 +1914,20 @@ fn change_language(c: &mut Cpu, v: u8) {
         return;
     };
     choose_language(code);
+    LANGUAGE_KEPT.store(true, std::sync::atomic::Ordering::Relaxed);
     save_settings();
     let m = c.mem();
+    let old = text_addresses(m);
     m.st32(LANGUAGE, u32::from(v));
+    // The game's sprite bank as the level has it, but for the load and save menu's letters,
+    // which follow its picture in the new language.
+    let mut sprites = vec![0u8; SPRITE_BANK_BYTES as usize];
+    m.read(SPRITE_BANK, &mut sprites);
     call_guest(c, LOAD_LANGUAGE, &[]);
+    let mut letters = vec![0u8; LETTERS_BYTES as usize];
+    m.read(LETTERS, &mut letters);
+    m.write(SPRITE_BANK, &sprites);
+    m.write(LETTERS, &letters);
     if m.ld32(WORLD_TEXT_COUNT) != 0 {
         let dir = m.cstr(m.ld32(LANGUAGE_DIRS + 4 * u32::from(v)), 8);
         let world = m.cstr(m.ld32(WORLD_NAME), 16);
@@ -1758,10 +1944,11 @@ fn change_language(c: &mut Cpu, v: u8) {
         }
     }
     m.st8(SPEECH_WORLD, 0);
+    repoint_texts(m, &old);
     if let Some(page) = showing() {
         set_page_title(c, page);
-        OPTIONS_STALE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
+    OPTIONS_STALE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 // --- The mouse pointer as a hardware cursor --------------------------------------------------------
