@@ -54,8 +54,9 @@ the browser. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and
 4.3 GB), and `recomp convert --system linux` with all of them (`media/TECHNOMAGE.mdf media/2004-03.BIN
 media/TECHNOMAGE.ISO media/tecnomage.img media/TechnoMage_PC_CD_2000_ES.tar.001 "media/TechnoMage - De Terugkeer der
 Eeuwigheid (Netherlands).chd"`) builds one game of them (about 1.8 GiB instead of 0.9 GiB for one language: what the
-languages share is in it once, only their speech, texts and some graphics several times). It starts in English;
-"Show information" in the pause menu has the language, kept for the next start. On the converter page: "All
+languages share is in it once, only their speech, texts and some graphics several times). It starts in the
+system's language (English if it has not that one); "Options" in the pause menu has the language, kept for the next
+start. On the converter page: "All
 languages".
 
 **Dutch** (Nederlands): no PC release has it; the PlayStation version does. `recomp convert --download technomage
@@ -90,8 +91,8 @@ files:
 - **Pause menu:** "Configure graphics" holds the options below; "Show information" shows the program's
   version, build time and commit, the platform, the game's version and its language, and the render resolution. Both speak the game's
   language (German, English, French, Italian, Spanish, Dutch).
-- **Language** (a game converted with every language: in "Show information", kept): German, English, French,
-  Italian or Spanish, changed at once in the menus, texts and dialogues, the speech from its next line, the
+- **Language** (a game converted with every language: in "Options", kept once chosen; the system's language
+  until then): German, English, French, Italian, Spanish or Dutch, changed at once in the menus, texts and dialogues, the speech from its next line, the
   levels' graphics and the cut scenes from the next world on.
 - **Resolution** (in "Configure graphics", kept): original (640×480), 1.5×, 2×, 2.5×, 3× or native, the size of
   the window or of the screen in full screen; the 3D scene is drawn that large, keeping the game's 4:3 picture

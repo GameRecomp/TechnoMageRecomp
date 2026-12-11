@@ -85,9 +85,24 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
   only looks up (fonts, texts) and may run again. The speech: a line opens the world's `SPC\<world>.PCK` anew
   (`0x51b970`), its directory read again only when the world's name differs from the one kept at `0x7957f0`. The
   game's `fopen` is behind `0x4024ff`, `fclose` at `0x53d345`.
-- **Changing the language while playing** (the information page's switch): the language set, `0x401c44` called
+- **Changing the language while playing** (the options panel's language): the language set, `0x401c44` called
   again, the world's texts loaded again with the game's own functions (the old memory is left: a dialogue open
-  meanwhile may still point into it), the kept speech world cleared. Checked in scripted runs: English to French
+  meanwhile may still point into it), the kept speech world cleared.
+- **Texts the game keeps** (2026-12-11; after a change only some strings had followed). A scan of all guest memory
+  after a change for dwords equal to an old text's address found 97, all in the executable's data but two: the
+  quick slots' item names (`QUICK_*`, from `0x55bd34`, 12 bytes apart), the input page's labels (`KFG_*` in its
+  entries, `KFG_MWHEEL`, `KFG_FORCE_FEEDBACK`), the options panel's (`OPT_*VOL`, `OPT_GAMMA`) and title, the
+  character values (`STAT_*`), the map's legend (`DT_MAPICON_*` from `0x59e068`), the quest log's title and its
+  empty line (`0x5a8234`), the speaker's name (`GL_MELVIN`), the pause menu's open lines (`0x59e1f4`), `OPT_PAUSE`;
+  in the heap only the gold's name of a message (`KEY_GOLD`). After a change every aligned dword of the data
+  (`0x556000` to the image's end) equal to an old text's start is set to the same key's new text.
+- **The sprite bank** (2026-12-11). The load and save menu's and the quest log's picture loaders (`0x4012b7` with
+  `0x402211`, `0x401154` with `0x4019e2`) read a file of sprite descriptions from the disc into `0x14fa780` (count
+  and size first, pointers into it at `0x14fad10` and `0x14fc558`) and fit it to where their pictures lie; the level
+  adjusts it further. Read again while playing, the quest log was drawn from the wrong places of its picture (its
+  title and lines garbled); the bank kept as it was, the load and save menu's letters came out of the German
+  picture's places in English ("1OAD", "?JEE"). So the bank is kept around a change but for `0x14fb100` to
+  `0x14fb420`, the menu's letters, taken from the new reading; both right after English to German and back. Checked in scripted runs: English to French
   and German in the first room, the menus, the information page, the options panel and the next dialogue in the
   new language, the key caps German; a world change after it takes the German level pictures, texts and `Cut1`.
 

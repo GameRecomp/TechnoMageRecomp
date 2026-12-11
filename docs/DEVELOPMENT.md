@@ -47,6 +47,7 @@ the template the converter puts its Cranelift code beside; it runs a package's `
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | write frame `n` (default: the first) |
 | `RC_INPUT="frame:key …"` | scripted input: `esc enter space ctrl alt c v z x m i s q tab f1 f2 f3 f4 f11 f12 up down left right click@x,y move@x,y`, a touch screen's finger `finger@id,x,y` (down), `fmove@id,x,y`, `fup@id,x,y` (`rc_platform::touch::finger`) (`a-b:key` holds a key from frame a to b, `a-b:key+` with the window's repeats each frame), the gamepad held four frames: `pad-square pad-triangle pad-cross pad-circle pad-l1 pad-l2 pad-r1 pad-r2 pad-select pad-start pad-left pad-right pad-up pad-down`, an on-screen button at `tap@x,y`; `fullscreen` switches between window and full screen as F11 does; `point@x,y` moves the pointer to a point of the screen with its margins (`move@` and `click@` take the game's coordinates) |
 | `RC_LEVEL="frame:world,stage,entry …"` | scripted runs: from that frame on (the first one in a level) through a door into that level, as the game's own doors go (`1100:2,16,0`: a house in Steamertown; a change of worlds plays a video first, about 300 frames with `esc`; leave at least 60 frames between two) |
+| `RC_SYSTEM_LANGUAGE=de-DE` | the system's language as a language tag (a package of every language starts in it until one is chosen); in the browser the player sets it from `navigator.language` |
 | `RC_PAD_STYLE=playstation\|xbox\|nintendo`, `RC_TOUCH=1` | scripted runs: the gamepad's buttons as that maker's; touch as the input in use (the on-screen buttons shown) |
 | `RC_WINDOW_SIZE=WxH` | the window's size at the start (scripted runs: another window's proportions; 1280 × 960 otherwise) |
 | `RC_RENDER_OUTPUT=WxH` | without a window: the window size native resolution and widescreen follow (scripted runs) |
@@ -84,7 +85,7 @@ showing the frame, the game's sleeps; `hle::profile`), kept in `TechnoMageRecomp
 user directory; `rc_platform::render`, the HLE's shadows of the screen's surfaces in `d3d.rs`, the margins of the
 screen's surfaces in `ddraw.rs` with the patches' world on the wider screen, multisampling in the GPU renderer,
 `rc_platform::fps`) and "Show information" (the render resolution, this program's version, build time and commit, the
-platform, the game's version and language (in a package of every language a switch, below), and the switch
+platform, the game's version and language, and the switch
 "developer menu": with it the pause menu gets an entry
 "developer menu" of ours, its page "full equipment" and the game's own developer entries, the cheat mode (mortal,
 invincible, god) and "start in level" with 37 levels of all worlds). Their texts are in a table in the game's six languages. The build time
@@ -146,9 +147,13 @@ executable and sound banks), and of the other four only the files `game.toml` li
 `data/game/lang/<language>/` (their CD folders in its `cd/`), and `recomp-languages.txt` naming the languages, English
 first. Only the English medium takes its supplements; the others' other files are not read. The runtime's file
 system (`rc_runtime::vfs::set_language`) looks in the chosen language's folder before the install's. The game
-starts in English or in the language kept in `TechnoMageRecomp.cfg` (`language=de`); "Show information" has the
-switch (`patches::change_language`: the game's own loaders run again for its texts and the pictures it loads at the
-start, RESEARCH.md "Every language in one package"). The converter page's "All languages" does the same
+starts in the system's language if the package has it (`rc_platform::system_language`: the desktop's or the
+phone's locale through sys-locale, the Switch's system language through libnx, the browser's `navigator.language`,
+which `web/player.js` hands over as `RC_SYSTEM_LANGUAGE`; that setting also stands in for it in scripted runs), else
+in the package's first (English), until the player chooses one: the game's own "Options" panel has a fifth line,
+"Language" (`patches::change_language`: the game's own loaders run again for its texts and the pictures it loads at
+the start, and the pointers the game keeps to texts it looked up once are moved to the new ones, RESEARCH.md "Every
+language in one package"), kept in `TechnoMageRecomp.cfg` (`language=de`) only once chosen. The converter page's "All languages" does the same
 (`rc-web`'s `convert_all`, `plan_web_all`, `convert_web_all`); `tools/web-test/flow.html?lang=all` runs it in the
 browser. To try one without a shell template: a template from any file (`recomp template --game technomage
 --system linux --shell FILE -o t.zip`), `convert --template t.zip --out all.zip` with the five media, and the game
@@ -160,8 +165,8 @@ package of English and Dutch started in Dutch (`--language` names the language a
 The CHD is read by `rc_media::chd` and converted when it is opened (`rc_convert::technomage_psx`, about 12 s): the
 texts as they are into `lang/nl/Txt/NL/`, each world's speech from its XA stream into `lang/nl/cd/Spc/<world>.PCK`,
 and `techmage.cfg` (`LANGUAGE = 5`). `RC_PSX_DISC=<disc> RC_PSX_OUT=<folder> cargo test -p rc-convert --release --
---ignored convert_a_disc` writes those files from a disc (a CHD or a raw `.bin`) for a look. The language switch
-offers a package's own languages (`recomp-languages.txt`).
+--ignored convert_a_disc` writes those files from a disc (a CHD or a raw `.bin`) for a look. The options panel's
+language offers a package's own languages (`recomp-languages.txt`).
 
 ### Linux: AppStream and the desktop entry
 
