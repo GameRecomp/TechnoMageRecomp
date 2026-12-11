@@ -53,7 +53,7 @@ the browser. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and
 **Every language in one game:** `recomp download --dest media technomage all` fetches the releases (about
 4.3 GB), and `recomp convert --system linux` with all of them (`media/TECHNOMAGE.mdf media/2004-03.BIN
 media/TECHNOMAGE.ISO media/tecnomage.img media/TechnoMage_PC_CD_2000_ES.tar.001 "media/TechnoMage - De Terugkeer der
-Eeuwigheid (Netherlands).chd"`) builds one game of them (about 1.8 GiB instead of 0.9 GiB for one language: what the
+Eeuwigheid (Netherlands).chd"`) builds one game of them (about 1.6 GiB instead of 0.9 GiB for one language: what the
 languages share is in it once, only their speech, texts and some graphics several times). It starts in the
 system's language (English if it has not that one); "Options" in the pause menu has the language, kept for the next
 start. On the converter page: "All

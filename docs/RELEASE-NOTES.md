@@ -8,7 +8,9 @@
   options panel (no longer in "Show information"), and starts in the system's language (the computer's, the
   phone's, the Switch's, the browser's) until one is chosen there. Changing it now also changes what the game had
   looked up before: the item names, the map's legend, the character values, the input page and the quest log; the
-  quest log and the load and save menu are no longer garbled after a change.
+  quest log and the load and save menu are no longer garbled after a change, and a game started in German no
+  longer loses the accented letters (é, ç, ñ, …) when changed to another language (convert it again: German now
+  uses the international graphics, whose fonts have every language's letters).
 - **The converter page keeps its downloads**: the CD images it fetched from archive.org stay in the browser
   (checked by their SHA-256 as they arrive, not held in memory) and are used again for the next conversion instead
   of downloaded again; a line under the languages tells how much is kept and removes it.

@@ -68,8 +68,8 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
   (the English data run without them on the same executable), and its `HBoss.SBK` is the retail CD 1.00's (taken
   for the damaged one, above); the English CD's is the one the cover CD's cabinet records.
 - **So a package of every language** is the English release whole and, per other language, its speech, texts and
-  differing pictures (and German's `Cut1.BIK`): about 1.6 GiB instead of 0.9 GiB for one language and 4.3 GiB for
-  five (German 360 MiB more, French, Italian and Spanish 140 MiB each). `game.toml`'s `[multilang]` lists those
+  differing pictures (and German's `Cut1.BIK`): about 1.4 GiB instead of 0.9 GiB for one language and 4.3 GiB for
+  five (German 160 MiB more, with only four of its pictures, below; French, Italian and Spanish 140 MiB each). `game.toml`'s `[multilang]` lists those
   files; the media are pinned by their SHA-256, so the list holds for every copy.
 - **Where the language is used.** `TECHMAGE.CFG` sets the language (the index at `0x59de18`), then one function
   (`0x44c6c0`, behind the thunk `0x401c44`, called once from `0x44fdc8`) loads what the game keeps of it: the global
@@ -96,6 +96,14 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
   empty line (`0x5a8234`), the speaker's name (`GL_MELVIN`), the pause menu's open lines (`0x59e1f4`), `OPT_PAUSE`;
   in the heap only the gold's name of a message (`KEY_GOLD`). After a change every aligned dword of the data
   (`0x556000` to the image's end) equal to an old text's start is set to the same key's new text.
+- **The fonts** (2026-12-11; started in German and changed to French, the accented letters were missing). The
+  start menu's font (`STARTMENU`) comes from `GFX\HI\TM_SM.TPL`, read once at the start, the dialogue font
+  (`DIALOGFONT`, also the menus') from the world's picture (`GFX\HI\<world>.TPL`), which stays loaded until the
+  next world. The German cover CD's have 70 and 84 glyphs, of the accented letters only `ÄÖÜßäöü`; the
+  international CDs' 114 and 128, `¡¿` and every accented letter of the five languages, the German ones too. So
+  the package of every language takes the international pictures for German as well (German keeps its key caps,
+  load and save menu and quest log): German looks the same with them (the main menu, dialogues, the character
+  menu, the map, both with and without smooth fonts), and a change of language keeps every letter.
 - **The sprite bank** (2026-12-11). The load and save menu's and the quest log's picture loaders (`0x4012b7` with
   `0x402211`, `0x401154` with `0x4019e2`) read a file of sprite descriptions from the disc into `0x14fa780` (count
   and size first, pointers into it at `0x14fad10` and `0x14fc558`) and fit it to where their pictures lie; the level
