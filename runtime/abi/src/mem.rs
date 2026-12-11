@@ -52,13 +52,23 @@ impl GuestMemory {
     }
 
     fn reserve(len: u64) -> GuestMemory {
-        let len = if WHOLE { FULL } else { len };
+        // `RC_GUEST_CHECKED=1`: a checked region up to `GUEST_TOP` on a 64-bit host too, as the
+        // Switch has it (an access beyond it stops with its address instead of reading the
+        // reserved rest).
+        let whole = WHOLE && std::env::var_os("RC_GUEST_CHECKED").is_none();
+        let len = if whole {
+            FULL
+        } else if WHOLE {
+            u64::from(GUEST_TOP)
+        } else {
+            len
+        };
         // Alignment 16, not a page: then the allocator serves a zeroed block this large with
         // fresh anonymous pages (calloc → mmap) that the host commits on first touch, instead of
         // clearing 4 GiB. (Windows commits the whole block up front: a reserve/commit scheme
         // there is part of M3r.)
         // A checked region has the guard behind it too.
-        let size = if WHOLE { len } else { len + GUARD };
+        let size = if whole { len } else { len + GUARD };
         let layout =
             std::alloc::Layout::from_size_align(size as usize, 16).expect("guest memory layout");
         // SAFETY: the layout has a non-zero size.
