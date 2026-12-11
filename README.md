@@ -94,6 +94,7 @@ files:
 - **Language** (a game converted with every language: in "Options", kept once chosen; the system's language
   until then): German, English, French, Italian, Spanish or Dutch, changed at once in the menus, texts and dialogues, the speech from its next line, the
   levels' graphics and the cut scenes from the next world on.
+- **Skip intro videos** (in "Options", kept): the logos at the start and the intro of a new game are not played.
 - **Resolution** (in "Configure graphics", kept): original (640×480), 1.5×, 2×, 2.5×, 3× or native, the size of
   the window or of the screen in full screen; the 3D scene is drawn that large, keeping the game's 4:3 picture
   with black bars; menus, texts and the HUD stay as they were, only enlarged. Natively and in the browser.

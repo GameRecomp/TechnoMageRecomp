@@ -25,6 +25,8 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
 
 ### New
 
+- **Skip intro videos**: a line in the game's options; on, the logos at the start and the intro of a new game are
+  not played (kept for the next start). The options panel holds it beside the language, its lines closer.
 - **The converter page in six languages**: the converter page and the browser player speak the game's
   languages (German, English, French, Italian, Spanish, Dutch), the browser's, English where it is none of them
   (`?lang=` chooses one). Downloading from archive.org is accepted first, in a red banner, on every visit.

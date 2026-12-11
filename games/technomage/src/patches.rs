@@ -58,11 +58,18 @@ const MENU_BOX_HEIGHT: u32 = 0x0059_e23c;
 const MENU_FONT: u32 = 0x0059_e2a0;
 const FONT_LINE: u32 = 0x13;
 
-/// The options panel's entries (0x24 bytes each, ended by a NULL key): four and the end, and room
-/// for one more before the next data (zeros, so it ends a table of five).
+/// The options panel's entries (0x24 bytes each, ended by a NULL key): the game's four and the
+/// end, then zeros for one more, then the four entries' key strings, which only the entries point
+/// to: moved (`move_keys`), they leave room for six entries and the end, up to the sliders'
+/// sprite names at `0x564d94`, which the game's code names.
 const OPTIONS_TABLE: u32 = 0x0056_4c80;
 const OPTIONS_ENTRY_SIZE: u32 = 0x24;
-const OPTIONS_BYTES: usize = 6 * OPTIONS_ENTRY_SIZE as usize;
+const OPTIONS_BYTES: usize = 7 * OPTIONS_ENTRY_SIZE as usize;
+/// The game's own entries (sound, music and speech volume, gamma).
+const GAME_ENTRIES: u32 = 4;
+/// Where the entries' key strings lie (`OPT_GAMMA` first), up to the sliders' sprite names.
+const OPTIONS_KEYS: u32 = 0x0056_4d58;
+const OPTIONS_KEYS_END: u32 = 0x0056_4d94;
 /// The panel's title text, its fonts (entries; metrics), the selected entry, the slide position.
 const OPTIONS_TITLE: u32 = 0x0059_fb80;
 const OPTIONS_FONT: u32 = 0x0059_fb84;
@@ -224,6 +231,7 @@ const KEY_COMMIT: &str = "RC_COMMIT";
 const KEY_PLATFORM: &str = "RC_PLATFORM";
 const KEY_GAME: &str = "RC_GAME";
 const KEY_LANGUAGE: &str = "RC_LANGUAGE";
+const KEY_SKIP_INTRO: &str = "RC_SKIP_INTRO";
 /// The languages' names, the language switch's values (by the game's index).
 const KEY_LANGUAGE_NAMES: [&str; 6] = [
     "RC_LANG_GER",
@@ -494,6 +502,17 @@ const TEXTS: &[(&str, [&str; 6])] = &[
     (
         KEY_LANGUAGE,
         ["Sprache", "Language", "Langue", "Lingua", "Idioma", "Taal"],
+    ),
+    (
+        KEY_SKIP_INTRO,
+        [
+            "Intro-Videos überspringen",
+            "Skip intro videos",
+            "Passer les vidéos d'intro",
+            "Salta i video introduttivi",
+            "Saltar los vídeos de inicio",
+            "Introvideo's overslaan",
+        ],
     ),
     // Each language by its own name, in every language.
     (KEY_LANGUAGE_NAMES[0], [LANGUAGES[0]; 6]),
@@ -962,9 +981,7 @@ fn showing() -> Option<Page> {
 fn options_setup(c: &mut Cpu) {
     restore_options(c.mem()); // a level loads: the panel is set up from its own entries
     call_original(c, OPTIONS_SETUP);
-    if multilingual() {
-        add_language_entry(c.mem());
-    }
+    add_extra_entries(c.mem());
 }
 
 fn options_frame(c: &mut Cpu) {
@@ -987,46 +1004,98 @@ fn options_frame(c: &mut Cpu) {
     }
 }
 
-/// The options panel's language entry, in a package of every language: the fifth, after the
-/// game's four (the table has room for it); selectable, drawn by us (`options_entry`).
-const OPTIONS_LANGUAGE: u32 = OPTIONS_TABLE + 4 * OPTIONS_ENTRY_SIZE;
+/// The options panel's entries of ours after the game's four: the language (in a package of
+/// several) and the intro videos; selectable, drawn by us (`options_entry`).
+fn extra_switches() -> Vec<&'static Switch> {
+    let mut v = Vec::new();
+    if multilingual() {
+        v.push(&LANGUAGE_SWITCH);
+    }
+    v.push(&SKIP_INTRO_SWITCH);
+    v
+}
 
-/// The language entry put in: the frame has no room below gamma, which lies a gap below the
-/// volumes; gamma moves up into the gap (a line below the speech volume, at the volumes'
-/// distance) and the language takes its place.
-fn add_language_entry(m: Mem) {
+/// The options entry of our extra entry `i`.
+fn extra_entry(i: usize) -> u32 {
+    OPTIONS_TABLE + (GAME_ENTRIES + i as u32) * OPTIONS_ENTRY_SIZE
+}
+
+/// Which of our extra entries an options entry is, if it is one (with the game's own entries
+/// shown).
+fn extra_at(e: u32) -> Option<(usize, &'static Switch)> {
+    extra_switches()
+        .into_iter()
+        .enumerate()
+        .find(|&(i, _)| extra_entry(i) == e)
+}
+
+/// The four entries' key strings moved into our memory, out of the room after the table (once:
+/// the table is the game's data, its entries keep the new pointers).
+fn move_keys(m: Mem) {
+    for i in 0..GAME_ENTRIES {
+        let e = OPTIONS_TABLE + i * OPTIONS_ENTRY_SIZE;
+        let key = m.ld32(e);
+        if (OPTIONS_KEYS..OPTIONS_KEYS_END).contains(&key) {
+            let text = m.cstr(key, 16);
+            let at = rc_runtime::vm::heap_alloc(m, 16, true);
+            m.write(at, &text);
+            m.st32(e, at);
+        }
+    }
+}
+
+/// The game's four entries' lines and slide offsets as the game has them: the first volume's and
+/// gamma's (which lies a gap below the volumes), taken before they are moved.
+static PLACES: std::sync::OnceLock<(i32, i32, i32, i32)> = std::sync::OnceLock::new();
+
+/// Our extra entries put in after the game's four, and the end after them. The panel's frame
+/// holds the lines from the first volume's to gamma's: all of them evenly between (with two of
+/// ours at the distance of our pages' lines). Done at each set-up (the places from the game's
+/// first, the values from the settings).
+fn add_extra_entries(m: Mem) {
     let entry = |i: u32| OPTIONS_TABLE + i * OPTIONS_ENTRY_SIZE;
-    let (speech, gamma) = (entry(2), entry(3));
-    let key = key_addr(blocks(m), KEY_LANGUAGE);
-    let e = OPTIONS_LANGUAGE;
-    if m.ld32(e) == key {
-        // Put in before (the set-up only looks the labels up again, the places stay).
-        m.st16(e + 0x10, u16::from((LANGUAGE_SWITCH.get)()));
+    if m.ld32(entry(GAME_ENTRIES - 1)) == 0 {
         return;
     }
-    // Only after the game's four, into the room left for a fifth.
-    if m.ld32(gamma) == 0 || m.ld32(e) != 0 {
-        return;
+    move_keys(m);
+    let i16_at = |a: u32| i32::from(m.ld16(a) as i16);
+    let (y0, y1, s0, s1) = *PLACES.get_or_init(|| {
+        let last = entry(GAME_ENTRIES - 1);
+        (
+            i16_at(entry(0) + 6),
+            i16_at(last + 6),
+            i16_at(entry(0) + 0xa),
+            i16_at(last + 0xa),
+        )
+    });
+    let extras = extra_switches();
+    let rows = GAME_ENTRIES as i32 + extras.len() as i32;
+    let at = |r: i32, a: i32, b: i32| (a + (b - a) * r / (rows - 1)) as i16 as u16;
+    for r in 0..GAME_ENTRIES {
+        let e = entry(r);
+        m.st16(e + 6, at(r as i32, y0, y1));
+        m.st16(e + 0xa, at(r as i32, s0, s1));
     }
-    let i16_at = |a: u32| m.ld16(a) as i16;
-    let step = i16_at(entry(1) + 6).wrapping_sub(i16_at(entry(0) + 6));
-    let (gamma_y, gamma_slide) = (m.ld16(gamma + 6), m.ld16(gamma + 0xa));
-    m.st16(gamma + 6, i16_at(speech + 6).wrapping_add(step) as u16);
-    let slide_step = i16_at(gamma + 0xa).wrapping_sub(i16_at(speech + 0xa));
-    m.write(e, &[0u8; 2 * OPTIONS_ENTRY_SIZE as usize]);
-    m.st32(e, key);
-    m.st16(e + 4, m.ld16(gamma + 4));
-    m.st16(e + 6, gamma_y);
-    m.st16(e + 8, m.ld16(gamma + 8));
-    m.st16(
-        e + 0xa,
-        (gamma_slide as i16).wrapping_add(slide_step) as u16,
+    let like = entry(GAME_ENTRIES - 1);
+    let key = |sw: &Switch| key_addr(blocks(m), sw.key);
+    for (i, sw) in extras.iter().enumerate() {
+        let (e, r) = (extra_entry(i), GAME_ENTRIES as i32 + i as i32);
+        m.write(e, &[0u8; OPTIONS_ENTRY_SIZE as usize]);
+        m.st32(e, key(sw));
+        m.st16(e + 4, m.ld16(like + 4));
+        m.st16(e + 6, at(r, y0, y1));
+        m.st16(e + 8, m.ld16(like + 8));
+        m.st16(e + 0xa, at(r, s0, s1));
+        m.st16(e + 0xc, 2);
+        m.st16(e + 0xe, 1);
+        m.st16(e + 0x10, u16::from((sw.get)()));
+        m.st16(e + 0x12, u16::from(sw.levels() - 1));
+        m.st16(e + 0x20, 0xffff);
+    }
+    m.write(
+        extra_entry(extras.len()),
+        &[0u8; OPTIONS_ENTRY_SIZE as usize],
     );
-    m.st16(e + 0xc, 2);
-    m.st16(e + 0xe, 1);
-    m.st16(e + 0x10, u16::from((LANGUAGE_SWITCH.get)()));
-    m.st16(e + 0x12, u16::from(LANGUAGE_SWITCH.levels() - 1));
-    m.st16(e + 0x20, 0xffff);
 }
 
 /// The distance of our lines (thousandths of the screen height; the volumes' is 70).
@@ -1405,8 +1474,32 @@ fn switches(page: Page) -> &'static [Switch] {
 
 /// Every switch, for the settings file.
 fn all_switches() -> impl Iterator<Item = &'static Switch> {
-    GRAPHICS.iter().chain(REFINE.iter()).chain(INFO.iter())
+    GRAPHICS
+        .iter()
+        .chain(REFINE.iter())
+        .chain(INFO.iter())
+        .chain(std::iter::once(&SKIP_INTRO_SWITCH))
 }
+
+/// The options panel's "Skip intro videos": the logos at the start (`SFLOGO`, `LOGO`) and the
+/// intro of a new game (`INTRO`) are not played (`play_video`); kept in the settings.
+const SKIP_INTRO_SWITCH: Switch = Switch {
+    key: KEY_SKIP_INTRO,
+    name: "skip_intro",
+    get: || u8::from(SKIP_INTRO.load(std::sync::atomic::Ordering::Relaxed)),
+    set: |v| SKIP_INTRO.store(v != 0, std::sync::atomic::Ordering::Relaxed),
+    levels: 2,
+    count: None,
+    values: &[],
+    act: None,
+    changed: None,
+    text: None,
+};
+
+static SKIP_INTRO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The videos "Skip intro videos" leaves out (by file name).
+const INTRO_VIDEOS: [&[u8]; 3] = [b"SFLOGO.BIK", b"LOGO.BIK", b"INTRO.BIK"];
 
 /// Whether a page has lines of text (`rows`; the first entry draws them).
 fn has_lines(page: Page) -> bool {
@@ -1502,23 +1595,24 @@ fn options_entry(c: &mut Cpu) {
             let i = switch_at(page, e).expect("a switch");
             checkbox(c, &switches(page)[i], e, i);
         }
-        None if e == OPTIONS_LANGUAGE && multilingual() => {
+        None if extra_at(e).is_some() => {
             call_original(c, OPTIONS_ENTRY);
-            checkbox(c, &LANGUAGE_SWITCH, e, SWITCHES_MAX);
+            let (i, sw) = extra_at(e).expect("an extra entry");
+            checkbox(c, sw, e, SWITCHES_MAX + i);
         }
         _ => call_original(c, OPTIONS_ENTRY),
     }
 }
 
-/// Switch `sw` at options entry `k` (`i`: a page's switch `i`, or `SWITCHES_MAX` for the options
-/// panel's language): its value from the panel's left and right keys, Enter or Space while it is
+/// Switch `sw` at options entry `k` (`i`: a page's switch `i`, or from `SWITCHES_MAX` on for the
+/// options panel's extra entries): its value from the panel's left and right keys, Enter or Space while it is
 /// selected, or a click on its line; the setting kept. Shown with the game's own words for on
 /// and off (its font has no box or brackets).
 fn checkbox(c: &mut Cpu, sw: &Switch, k: u32, i: usize) {
     use std::sync::atomic::{AtomicU8, Ordering};
     /// Per switch, the left button, Enter, Space and the gamepad's confirming button (cross,
     /// Xbox's A) as last seen (bits 0 to 3), to act on presses only.
-    static HELD: [AtomicU8; SWITCHES_MAX + 1] = [const { AtomicU8::new(0) }; SWITCHES_MAX + 1];
+    static HELD: [AtomicU8; SWITCHES_MAX + 2] = [const { AtomicU8::new(0) }; SWITCHES_MAX + 2];
     const DIK_RETURN: u8 = 0x1c;
     const DIK_SPACE: u8 = 0x39;
     let m = c.mem();
@@ -2294,6 +2388,19 @@ pub(crate) fn video_playing() -> bool {
 
 fn play_video(c: &mut Cpu) {
     use std::sync::atomic::Ordering;
+    // "Skip intro videos": the logos and the intro not played (the game goes on as after them).
+    if SKIP_INTRO.load(Ordering::Relaxed) {
+        let m = c.mem();
+        let path = m.cstr(arg(c, 0), 64).to_ascii_uppercase();
+        let name = path
+            .rsplit(|&b| b == b'\\' || b == b'/')
+            .next()
+            .unwrap_or(&[]);
+        if INTRO_VIDEOS.contains(&name) {
+            ret_cdecl(c, 0);
+            return;
+        }
+    }
     PLAYING.store(true, Ordering::Relaxed);
     call_original(c, PLAY_VIDEO);
     PLAYING.store(false, Ordering::Relaxed);

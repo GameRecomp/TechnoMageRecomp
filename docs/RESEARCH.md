@@ -311,8 +311,13 @@ format needs a host service **(open)**.
   end, and a widened black tile drawn after a copy beside it would cover part of it, as in the main menu's twenty): the
   world has holes the gradient shows through (under the crystal's pedestal in Dreamertown, which adds light to it),
   and black there made the crystal blue rather than green. The options panel's table has room for a
-  fifth entry: the 36 bytes after its end (`0x564d34`) are zeros up to the next data. Videos: the handle of the
-  one playing is at `0x808ce8` (width and height first), centred in 640×480 by `0x53c8d0`; the cut scenes are
+  fifth entry: the 36 bytes after its end (`0x564d34`) are zeros up to the next data, the four entries' key
+  strings (`OPT_GAMMA` at `0x564d58`, …, `OPT_SFXVOL` at `0x564d84`), to which only the entries point; the
+  sliders' sprite names from `0x564d94` on are named by the code. The table itself must stay: the set-up and the
+  volumes' callbacks read and write its entries' fields at fixed addresses (`0x564c90`, `0x564cb4`, …). With the
+  key strings moved into the patches' memory it holds six entries and the end. Videos: the handle of the
+  one playing is at `0x808ce8` (width and height first), centred in 640×480 by `0x53c8d0`, which takes the
+  video's path first (`D:\MOV\SFLOGO.BIK` and `LOGO.BIK` at the start, `INTRO.BIK` for a new game); the cut scenes are
   640×368, the logos and visions 640×480. The videos (German CD, all 16 measured over every frame) are of two
   kinds: `Intro`, `Outro` and `Cut1` to `Cut7` are 640×368 and the game letterboxes them on its 640×480 screen,
   with no black bars in their own frames (at most 2 to 8 dark rows); `SFLOGO`, `LOGO` and `Vision1` to `Vision5`
