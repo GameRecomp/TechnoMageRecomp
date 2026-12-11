@@ -630,7 +630,10 @@ const ROWS_MAX: u32 = 8;
 /// A file name for the game's `fopen` (`change_language`).
 const STR_PATH: u32 = STR_VALUES + STR_VALUE_SIZE * ROWS_MAX;
 const STR_PATH_SIZE: u32 = 64;
-const STR_BYTES: u32 = STR_PATH + STR_PATH_SIZE;
+/// A key no text has (`text`).
+const STR_NO_KEY: u32 = STR_PATH + STR_PATH_SIZE;
+const STR_NO_KEY_SIZE: u32 = 16;
+const STR_BYTES: u32 = STR_NO_KEY + STR_NO_KEY_SIZE;
 
 struct State {
     blocks: Option<Blocks>,
@@ -694,6 +697,14 @@ fn our_text(m: Mem, key: &[u8]) -> Option<u32> {
     Some(put_str(m, at, STR_TEXT_SIZE, &ansi(t)))
 }
 
+/// The input page's buttons "Ok", "Cancel" and "Default": the German cover CD's texts have none
+/// of them, so its page draws none, and the page's tabs (`controls`) are where they would be. The
+/// later CDs' texts have them, drawn over the tabs: looked up as missing there too (Escape leaves
+/// the page, as in German).
+const UNSHOWN_KEYS: [&[u8]; 3] = [b"KFG_OK", b"KFG_CANCEL", b"KFG_DEFAULT"];
+/// A key no text has, for them.
+const NO_KEY: &[u8] = b"RC_NO_TEXT";
+
 fn text(c: &mut Cpu) {
     let m = c.mem();
     let key = arg(c, 0);
@@ -702,6 +713,10 @@ fn text(c: &mut Cpu) {
         if let Some(at) = our_text(m, &k) {
             ret_cdecl(c, at);
             return;
+        }
+        if UNSHOWN_KEYS.contains(&k.as_slice()) {
+            let at = blocks(m).strings + STR_NO_KEY;
+            m.st32(c.r[ESP] + 4, put_str(m, at, STR_NO_KEY_SIZE, NO_KEY));
         }
     }
     call_original(c, TEXT);

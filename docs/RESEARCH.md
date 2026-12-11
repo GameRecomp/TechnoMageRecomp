@@ -485,7 +485,10 @@ format needs a host service **(open)**.
   the map is `0x880`, the rucksack `0x40` (both with flags 2), the pause menu flags 1.
 - **The input page** (`0x401140`, called each frame while bit 2 of `0x563c84` is set) draws its entries in three
   columns (50, 300 and 630 thousandths of the width; lines `[0x59d6dc]` apart from 30 thousandths), two switches
-  below, and has click regions named `OK`, `CANCEL`, `DEFAULT`, `WHEEL`, `FORCE`. `0x59d72c` is non-zero while it
+  below, and has click regions named `OK`, `CANCEL`, `DEFAULT`, `WHEEL`, `FORCE`. Their buttons' words are the
+  texts `KFG_OK`, `KFG_CANCEL`, `KFG_DEFAULT`, which the later CDs have ("Ok", "Cancel", "Default", bottom right)
+  and the German cover CD lacks (its page shows none); the patches look them up as missing in every language, as
+  the page's tabs are where they would be. `0x59d72c` is non-zero while it
   waits for a key to bind; it is left by the pressed button `0x100` (Escape and start reach it so) and applies the
   bindings (`0x401195`). Its font has no `/`, `&`, `<`, `>`, `[`, `]`, `=` or `*` (it has `+`, `(`, `)`, `:`,
   `#`, `-`). `0x59cb10` holds the buttons held. Its background, put first at the next free primitive
