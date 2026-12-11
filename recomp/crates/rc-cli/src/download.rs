@@ -26,13 +26,33 @@ fn languages(m: &Manifest) -> String {
 }
 
 /// Download `game`'s medium for `language` into `dest` (a folder); its path. A file already there
-/// with the right hash is kept.
-pub fn download(games: &Path, game: &str, language: &str, dest: &Path) -> Result<PathBuf, String> {
+/// with the right hash is kept. `all`: the media of every language of a package of all of them
+/// (the manifest's `[multilang]`), the base language's first, with only its supplements.
+pub fn download(
+    games: &Path,
+    game: &str,
+    language: &str,
+    dest: &Path,
+) -> Result<Vec<PathBuf>, String> {
     let ms = manifests(games)?;
     let m = ms.iter().find(|m| m.game.id == game).ok_or_else(|| {
         let ids: Vec<_> = ms.iter().map(|m| m.game.id.as_str()).collect();
         format!("unknown game {game:?} (known: {})", ids.join(", "))
     })?;
+    if language == "all" {
+        let vs = m.multilang_variants();
+        if vs.is_empty() {
+            return Err(format!(
+                "{} is not offered with every language in one package",
+                m.game.title
+            ));
+        }
+        let mut paths = Vec::new();
+        for (k, v) in vs.into_iter().enumerate() {
+            paths.push(download_variant(m, v, k == 0, dest)?);
+        }
+        return Ok(paths);
+    }
     let v = m
         .variants
         .iter()
@@ -44,6 +64,18 @@ pub fn download(games: &Path, game: &str, language: &str, dest: &Path) -> Result
                 languages(m)
             )
         })?;
+    Ok(vec![download_variant(m, v, true, dest)?])
+}
+
+/// Download a variant's medium (and with `supplements` the media that supplement it) into `dest`;
+/// the medium's path.
+fn download_variant(
+    m: &Manifest,
+    v: &rc_manifest::Variant,
+    supplements: bool,
+    dest: &Path,
+) -> Result<PathBuf, String> {
+    let game = &m.game.id;
     let what = format!("{} ({})", m.game.title, v.language);
     // The medium, and the parts or slices beside it.
     let mut path = None;
@@ -53,7 +85,7 @@ pub fn download(games: &Path, game: &str, language: &str, dest: &Path) -> Result
     }
     let path = path.ok_or_else(|| format!("{game}/{}: no media", v.id))?;
     // Media that supply files the main one lacks or holds damaged, beside it.
-    for s in &v.supplements {
+    for s in v.supplements.iter().filter(|_| supplements) {
         for md in &s.media {
             fetch(&format!("{what}, supplement"), md, dest)?;
         }

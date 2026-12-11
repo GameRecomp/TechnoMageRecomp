@@ -13,7 +13,9 @@
 // "update" compiles the stored game's code again from its stored files
 // when this converter makes different code (code_version), so that a game
 // is converted from the CD only once.
-import init, { code_version, convert, convert_web, plan_web, recompile_web, version } from './rc_web.js';
+import init, {
+  code_version, convert, convert_all, convert_web, convert_web_all, plan_web, plan_web_all, recompile_web, version,
+} from './rc_web.js';
 import { GAMES } from './games.js';
 
 let NO_ROOM = 'the browser has no room left for the game';
@@ -82,10 +84,11 @@ function checkGame(plan, game) {
   }
 }
 
-async function convertForBrowser(file, read, extra, progress, game) {
+/* `all`: every language's medium ({ size, read, extra } each) for one package of them all. */
+async function convertForBrowser(file, read, extra, progress, game, all) {
   // Reading the CD: for a packed one (Spanish) this takes its image out, a minute or two.
   progress('identify', 0, 1);
-  const plan = JSON.parse(plan_web(file.size, read, extra));
+  const plan = JSON.parse(all ? plan_web_all(all) : plan_web(file.size, read, extra));
   checkGame(plan, game);
   const root = await navigator.storage.getDirectory();
   try {
@@ -155,7 +158,7 @@ async function convertForBrowser(file, read, extra, progress, game) {
   };
   let summary;
   try {
-    summary = convert_web(file.size, read, extra, progress, sink);
+    summary = all ? convert_web_all(all, progress, sink) : convert_web(file.size, read, extra, progress, sink);
   } finally {
     for (const h of handles.values()) h.close();
     codeHandle.close();
@@ -175,7 +178,7 @@ async function convertForBrowser(file, read, extra, progress, game) {
 }
 
 self.onmessage = async (event) => {
-  const { file, extras, template, mode, game } = event.data;
+  const { file, extras, media, template, mode, game } = event.data;
   if (GAMES[game]) NO_ROOM = `the browser has no room left for the game (${GAMES[game].size} is needed)`;
   try {
     await init();
@@ -187,6 +190,15 @@ self.onmessage = async (event) => {
       size: f.size,
       read: (offset, length) => new Uint8Array(reader.readAsArrayBuffer(f.slice(offset, offset + length))),
     }));
+    // Every language: each medium with its own files beside it.
+    const readerOf = (f) => (offset, length) => new Uint8Array(reader.readAsArrayBuffer(f.slice(offset, offset + length)));
+    const all = media
+      ? media.map((m) => ({
+        size: m.file.size,
+        read: readerOf(m.file),
+        extra: (m.extras || []).map((f) => ({ size: f.size, read: readerOf(f) })),
+      }))
+      : null;
     const progress = (stage, done, total) => self.postMessage({ type: 'progress', stage, done, total });
     let summary;
     if (mode === 'update') {
@@ -195,10 +207,12 @@ self.onmessage = async (event) => {
       return;
     }
     if (mode === 'web') {
-      summary = await convertForBrowser(file, read, extra, progress, game);
+      summary = await convertForBrowser(file, read, extra, progress, game, all);
     } else {
       const output = (chunk) => self.postMessage({ type: 'data', chunk }, [chunk.buffer]);
-      summary = convert(file.size, read, extra, new Uint8Array(template), progress, output);
+      summary = all
+        ? convert_all(all, new Uint8Array(template), progress, output)
+        : convert(file.size, read, extra, new Uint8Array(template), progress, output);
     }
     self.postMessage({ type: 'done', summary });
   } catch (err) {

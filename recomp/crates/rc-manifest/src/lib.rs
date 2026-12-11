@@ -26,6 +26,44 @@ pub struct Manifest {
     /// Patch definitions, filled in later.
     #[serde(default)]
     pub patch: Option<toml::Table>,
+    /// Every language in one package (`recomp convert --language all`), if the game offers it.
+    #[serde(default)]
+    pub multilang: Option<Multilang>,
+}
+
+/// Every language of a game in one package: the base variant's files once (its language is the
+/// one a new player starts in), and of each other variant only the files it adds to them, below
+/// `lang/<language>/`, where the runtime looks first for the language chosen in the game.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Multilang {
+    pub base: String,
+    #[serde(rename = "language", default)]
+    pub languages: Vec<MultilangPart>,
+}
+
+/// A variant's files in a package of every language: paths as `recomp extract` puts them (the
+/// CD's folders below `cd/`), matched without regard to case. They are the files whose content
+/// differs from the base variant's (speech, texts, graphics); the media are pinned by their
+/// SHA-256, so the list is known in advance and the other files of the medium are not read.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MultilangPart {
+    pub variant: String,
+    pub files: Vec<String>,
+}
+
+impl Manifest {
+    /// The variants a package of every language is made of, the base first; empty without one.
+    pub fn multilang_variants(&self) -> Vec<&Variant> {
+        let Some(ml) = &self.multilang else {
+            return Vec::new();
+        };
+        std::iter::once(ml.base.as_str())
+            .chain(ml.languages.iter().map(|l| l.variant.as_str()))
+            .filter_map(|id| self.variants.iter().find(|v| v.id == id))
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -507,6 +545,29 @@ pub fn validate(manifests: &[Manifest]) -> Result<(), Error> {
                 }
             }
         }
+        if let Some(ml) = &m.multilang {
+            let mut langs = BTreeSet::new();
+            for id in std::iter::once(&ml.base).chain(ml.languages.iter().map(|l| &l.variant)) {
+                match m.variants.iter().find(|v| &v.id == id) {
+                    None => errs.push(format!("{g}: multilang names unknown variant {id}")),
+                    Some(v) if !langs.insert(v.language.as_str()) => {
+                        errs.push(format!("{g}: multilang has {} twice", v.language))
+                    }
+                    Some(_) => {}
+                }
+            }
+            for l in &ml.languages {
+                if l.files.is_empty() {
+                    errs.push(format!("{g}: multilang {} lists no files", l.variant));
+                }
+                let mut paths = BTreeSet::new();
+                for f in &l.files {
+                    if !paths.insert(f.to_ascii_lowercase()) {
+                        errs.push(format!("{g}: multilang {} lists {f} twice", l.variant));
+                    }
+                }
+            }
+        }
         for v in &m.variants {
             let mains = m
                 .binaries
@@ -706,6 +767,45 @@ mod tests {
             .expect("a main binary");
         assert_eq!(main.packed.as_deref(), Some("upx-1.07"));
         assert!(!c.is_empty());
+    }
+
+    /// Every language in one package: English whole, the four others with their own files only,
+    /// files the game reads (no installer's), each language's texts in its own folder.
+    #[test]
+    fn every_language_in_one_package() {
+        let ms = load_dir(&repo_games()).unwrap();
+        let m = &ms[0];
+        let langs: Vec<&str> = m
+            .multilang_variants()
+            .iter()
+            .map(|v| v.language.as_str())
+            .collect();
+        assert_eq!(langs, ["en", "de", "fr", "it", "es"]);
+        // The page offers the same, in the same order.
+        let page = fs::read_to_string(repo_games().join("../web/games.js")).expect("web/games.js");
+        assert!(page.contains("order: ['en', 'de', 'fr', 'it', 'es']"));
+        let ml = m.multilang.as_ref().expect("multilang");
+        for l in &ml.languages {
+            for f in &l.files {
+                let f = f.to_ascii_lowercase();
+                assert!(
+                    ["gfx/hi/", "txt/", "cd/spc/", "cd/mov/"]
+                        .iter()
+                        .any(|p| f.starts_with(p)),
+                    "{}: {f}",
+                    l.variant
+                );
+            }
+            assert_eq!(
+                l.files
+                    .iter()
+                    .filter(|f| f.to_ascii_lowercase().starts_with("txt/"))
+                    .count(),
+                9,
+                "{}: the global texts and eight worlds'",
+                l.variant
+            );
+        }
     }
 
     #[test]

@@ -322,15 +322,14 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             if let Some(game) = o.download.clone() {
                 let language = o.language.clone().ok_or("--download needs --language")?;
                 let dest = o.dest.clone().unwrap_or_else(|| PathBuf::from("."));
-                let path = download::download(&o.games, &game, &language, &dest)?;
-                o.paths = vec![path];
+                o.paths = download::download(&o.games, &game, &language, &dest)?;
             }
             if o.system.is_some() || o.template.is_some() {
-                let [media] = o.paths.as_slice() else {
-                    return Err("convert needs exactly one installer or zip".into());
-                };
+                if o.paths.is_empty() {
+                    return Err("convert needs an installer, CD image or zip (or one per language, for every language)".into());
+                }
                 return package::convert_package(
-                    media,
+                    &o.paths,
                     o.system.as_deref(),
                     o.templates.as_deref(),
                     o.template.as_deref(),

@@ -179,6 +179,7 @@ hooks = [
   0x4011b8, # the options panel each frame
   0x401dc0, # a 3D object drawn: the mouse pointer as a hardware cursor
   0x402252, # the text of a key: ours first
+  0x401c44, # the language's texts and pictures loaded at the start: in the language chosen
   0x4025f9, # the options panel set up
   0x450a60, # the pause menu's value texts (by entry index)
   0x450b80, # a pause menu entry chosen (by entry index)
@@ -322,3 +323,141 @@ treatment = "ignore"
 size = 85504
 sha256 = "77c58c12473f6f87be9414fa668576c227427da58c6ceddcb06da97d40961a4b"
 variants = ["cd-es"]
+
+# --- every language in one package ---------------------------------------------------------------
+
+# `recomp convert --language all` (and the converter page's "All languages"): the English release
+# whole (a new player starts in English), and of the other four only the files they add, below
+# lang/<language>/ (the runtime looks there first for the language chosen in the game's
+# information page). The files listed are those whose content differs from the English CD's,
+# found by comparing the five unpacked releases (docs/RESEARCH.md, "Every language in one
+# package"): the speech (Spc/), the texts (Txt/<language>/), the load and save menu's picture
+# (LSM.TPL: Italian, Spanish), and for German the cover CD's graphics, which differ from the
+# international releases', and its first cut-scene (another cut, not only another sound track).
+# Not listed: what only the installer needs, the manuals, the German CD's level files no level
+# uses, and its HBoss.SBK (the 1.00 one: the English CD has patch 1.04's).
+[multilang]
+base = "cd-en"
+
+[[multilang.language]]
+variant = "cd-de"
+files = [
+  "cd/Mov/Cut1.BIK",
+  "cd/Spc/canyon.PCK",
+  "cd/Spc/dreamer.PCK",
+  "cd/Spc/forest.PCK",
+  "cd/Spc/ruins.PCK",
+  "cd/Spc/steamer.PCK",
+  "cd/Spc/thehive.PCK",
+  "cd/Spc/tower.PCK",
+  "cd/Spc/vulcano.PCK",
+  "Gfx/Hi/Canyon_2.TPL",
+  "Gfx/Hi/Canyon_m.TPL",
+  "Gfx/Hi/Canyon.TPL",
+  "Gfx/Hi/Crypt.TPL",
+  "Gfx/Hi/DForest.TPL",
+  "Gfx/Hi/Dreamer.TPL",
+  "Gfx/Hi/Endfight.TPL",
+  "Gfx/Hi/FFCamp.TPL",
+  "Gfx/Hi/FForest.TPL",
+  "Gfx/Hi/FRace.TPL",
+  "Gfx/Hi/FTowns.TPL",
+  "Gfx/Hi/FVillage.TPL",
+  "Gfx/Hi/Key_English.TPL",
+  "Gfx/Hi/Key_German.TPL",
+  "Gfx/Hi/LSM.TPL",
+  "Gfx/Hi/Quest.TPL",
+  "Gfx/Hi/R_Inner.TPL",
+  "Gfx/Hi/ruins_in.TPL",
+  "Gfx/Hi/Ruins_ou.TPL",
+  "Gfx/Hi/Steam_AB.TPL",
+  "Gfx/Hi/Steam_CD.TPL",
+  "Gfx/Hi/ST_Mine.TPL",
+  "Gfx/Hi/TheHive2.TPL",
+  "Gfx/Hi/TheHive.TPL",
+  "Gfx/Hi/TM_SM.TPL",
+  "Gfx/Hi/Tower_bs.TPL",
+  "Gfx/Hi/Tower_in.TPL",
+  "Gfx/Hi/tower_ou.TPL",
+  "Gfx/Hi/vsd_end.TPL",
+  "Gfx/Hi/vs_dngn.TPL",
+  "Gfx/Hi/VS_Vill.TPL",
+  "Gfx/Hi/Vulcano.TPL",
+  "Txt/Ger/Canyon.dlg",
+  "Txt/Ger/dreamer.dlg",
+  "Txt/Ger/forest.dlg",
+  "Txt/Ger/globals.dlg",
+  "Txt/Ger/Ruins.dlg",
+  "Txt/Ger/steamer.dlg",
+  "Txt/Ger/thehive.dlg",
+  "Txt/Ger/Tower.dlg",
+  "Txt/Ger/Vulcano.dlg",
+]
+
+[[multilang.language]]
+variant = "cd-fr"
+files = [
+  "cd/SPC/canyon.PCK",
+  "cd/SPC/dreamer.PCK",
+  "cd/SPC/forest.PCK",
+  "cd/SPC/ruins.PCK",
+  "cd/SPC/steamer.PCK",
+  "cd/SPC/thehive.PCK",
+  "cd/SPC/tower.PCK",
+  "cd/SPC/vulcano.PCK",
+  "Txt/Fra/Canyon.dlg",
+  "Txt/Fra/dreamer.dlg",
+  "Txt/Fra/forest.dlg",
+  "Txt/Fra/globals.dlg",
+  "Txt/Fra/Ruins.dlg",
+  "Txt/Fra/steamer.dlg",
+  "Txt/Fra/thehive.dlg",
+  "Txt/Fra/Tower.dlg",
+  "Txt/Fra/Vulcano.dlg",
+]
+
+[[multilang.language]]
+variant = "cd-it"
+files = [
+  "cd/SPC/canyon.PCK",
+  "cd/SPC/dreamer.PCK",
+  "cd/SPC/forest.PCK",
+  "cd/SPC/ruins.PCK",
+  "cd/SPC/steamer.PCK",
+  "cd/SPC/thehive.PCK",
+  "cd/SPC/tower.PCK",
+  "cd/SPC/vulcano.PCK",
+  "Gfx/Hi/LSM.TPL",
+  "Txt/ita/Canyon.dlg",
+  "Txt/ita/Dreamer.dlg",
+  "Txt/ita/Forest.dlg",
+  "Txt/ita/Globals.dlg",
+  "Txt/ita/Ruins.dlg",
+  "Txt/ita/Steamer.dlg",
+  "Txt/ita/Thehive.dlg",
+  "Txt/ita/Tower.dlg",
+  "Txt/ita/Vulcano.dlg",
+]
+
+[[multilang.language]]
+variant = "cd-es"
+files = [
+  "cd/Spc/canyon.PCK",
+  "cd/Spc/dreamer.PCK",
+  "cd/Spc/forest.PCK",
+  "cd/Spc/ruins.PCK",
+  "cd/Spc/steamer.PCK",
+  "cd/Spc/thehive.PCK",
+  "cd/Spc/tower.PCK",
+  "cd/Spc/vulcano.PCK",
+  "Gfx/Hi/LSM.TPL",
+  "Txt/SPA/Canyon.dlg",
+  "Txt/SPA/dreamer.dlg",
+  "Txt/SPA/forest.dlg",
+  "Txt/SPA/globals.dlg",
+  "Txt/SPA/Ruins.dlg",
+  "Txt/SPA/steamer.dlg",
+  "Txt/SPA/thehive.dlg",
+  "Txt/SPA/Tower.dlg",
+  "Txt/SPA/Vulcano.dlg",
+]

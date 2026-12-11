@@ -17,6 +17,13 @@ pub const REGISTRY_FILE: &str = "registry-install.txt";
 /// The file that names the release (its variant id: "cd-de", "pl"), for the runtime's language
 /// and code page.
 pub const VARIANT_FILE: &str = "recomp-variant.txt";
+/// In a package of every language ([`Multi`]): the languages, a line each, the one a new player
+/// starts in first; the others' own files are below `lang/<language>/`.
+pub const LANGUAGES_FILE: &str = "recomp-languages.txt";
+/// Where a language's own files are in a package of every language.
+pub fn language_dir(language: &str) -> String {
+    format!("lang/{language}/")
+}
 
 pub struct Install {
     pub installer: Box<dyn Archive>,
@@ -121,6 +128,11 @@ impl Install {
             supplements: Vec::new(),
             cd: None,
         })
+    }
+
+    /// The variant's language (`de`, `en`).
+    pub fn language(&self) -> &str {
+        self.variant_entry().map_or("", |v| v.language.as_str())
     }
 
     /// The variant's manifest entry.
@@ -260,6 +272,19 @@ impl Install {
     /// The game's directories and files (path, size) as [`Install::files`] writes them.
     pub fn plan(&self) -> (Vec<String>, Vec<(String, u64)>) {
         let dirs = self.dirs();
+        let mut files = self.data_files();
+        if let Some((_, _, label)) = &self.cd {
+            files.push(("cd/volume-label.txt".into(), label.len() as u64 + 1));
+        }
+        if !self.registry.is_empty() {
+            files.push((REGISTRY_FILE.into(), self.registry.len() as u64));
+        }
+        files.push((VARIANT_FILE.into(), self.variant.len() as u64));
+        (dirs, files)
+    }
+
+    /// The files of the installer, the supplements and the CD (below `cd/`), with their sizes.
+    fn data_files(&self) -> Vec<(String, u64)> {
         let supplied = self.supplied();
         let mut files: Vec<(String, u64)> = self
             .installer
@@ -276,20 +301,60 @@ impl Install {
                     .map(|e| (e.path.clone(), e.size)),
             );
         }
-        if let Some((iso, cd_dirs, label)) = &self.cd {
+        if let Some((iso, cd_dirs, _)) = &self.cd {
             files.extend(
                 iso.entries()
                     .iter()
                     .filter(|e| Self::in_cd_dirs(cd_dirs, &e.path))
                     .map(|e| (format!("cd/{}", e.path), e.size)),
             );
-            files.push(("cd/volume-label.txt".into(), label.len() as u64 + 1));
         }
-        if !self.registry.is_empty() {
-            files.push((REGISTRY_FILE.into(), self.registry.len() as u64));
+        files
+    }
+
+    /// Of [`Install::data_files`], those `keep` takes (given the path in lower case).
+    fn data_files_kept(&self, keep: &dyn Fn(&str) -> bool) -> Vec<(String, u64)> {
+        self.data_files()
+            .into_iter()
+            .filter(|(p, _)| keep(&p.to_ascii_lowercase()))
+            .collect()
+    }
+
+    /// The files `keep` takes (given the path in lower case, as [`Install::plan`] lists it) into
+    /// `sink` below `prefix`, without directories: the parts a package of every language takes
+    /// from a language's medium.
+    fn files_kept(
+        &mut self,
+        sink: &mut dyn Sink,
+        prefix: &str,
+        keep: &dyn Fn(&str) -> bool,
+    ) -> Result<(), Error> {
+        let err = |e: rc_media::Error| e.to_string();
+        let supplied = self.supplied();
+        self.installer
+            .extract_to(&mut Prefixed(sink, prefix), &|e| {
+                let p = e.path.to_ascii_lowercase();
+                !supplied.contains(&p) && keep(&p)
+            })
+            .map_err(err)?;
+        for (ar, paths) in &mut self.supplements {
+            let paths = paths.clone();
+            ar.extract_to(&mut Prefixed(sink, prefix), &|e| {
+                let p = e.path.to_ascii_lowercase();
+                paths.contains(&p) && keep(&p)
+            })
+            .map_err(err)?;
         }
-        files.push((VARIANT_FILE.into(), self.variant.len() as u64));
-        (dirs, files)
+        if let Some((iso, cd_dirs, _)) = &mut self.cd {
+            let dirs = cd_dirs.clone();
+            let cd_prefix = format!("{prefix}cd/");
+            iso.extract_to(&mut Prefixed(sink, &cd_prefix), &|e| {
+                Self::in_cd_dirs(&dirs, &e.path)
+                    && keep(&format!("cd/{}", e.path.to_ascii_lowercase()))
+            })
+            .map_err(err)?;
+        }
+        Ok(())
     }
 
     /// Every directory the files need, and those the installer creates.
@@ -370,6 +435,124 @@ impl Install {
         sink.begin(VARIANT_FILE, self.variant.len() as u64)
             .map_err(err)?;
         sink.write(self.variant.as_bytes()).map_err(err)?;
+        sink.end().map_err(err)?;
+        Ok(())
+    }
+}
+
+/// Every language of a game in one package (the manifest's `[multilang]`): the base variant's
+/// install whole, and of each other language's install the files the manifest lists for it, below
+/// [`language_dir`], with [`LANGUAGES_FILE`] naming the languages.
+pub struct Multi {
+    pub base: Install,
+    /// The other languages: the language, its install and its files (lower case), the
+    /// manifest's order.
+    others: Vec<(String, Install, Vec<String>)>,
+    languages: String,
+}
+
+impl Multi {
+    /// The installs of every language the manifest's `[multilang]` names, in any order: the
+    /// base one with its supplements and CD folders given, the others with their CD folders.
+    pub fn new(installs: Vec<Install>) -> Result<Multi, Error> {
+        let mut installs: Vec<Option<Install>> = installs.into_iter().map(Some).collect();
+        let first = installs
+            .iter()
+            .flatten()
+            .next()
+            .ok_or("no media for the languages")?;
+        let manifest = first.manifest.clone();
+        let game = &manifest.game.title;
+        let ml = manifest
+            .multilang
+            .as_ref()
+            .ok_or_else(|| format!("{game} is not offered with every language in one package"))?;
+        let mut take = |id: &str| -> Result<Install, Error> {
+            installs
+                .iter_mut()
+                .find(|i| i.as_ref().is_some_and(|i| i.variant == id))
+                .and_then(Option::take)
+                .ok_or_else(|| {
+                    let v = manifest.variants.iter().find(|v| v.id == id);
+                    format!(
+                        "the {} release ({id}) is missing",
+                        v.map_or("?", |v| v.language.as_str())
+                    )
+                })
+        };
+        let base = take(&ml.base)?;
+        let mut others = Vec::new();
+        let mut languages = format!("{}\n", base.language());
+        for l in &ml.languages {
+            let inst = take(&l.variant)?;
+            let files: Vec<String> = l.files.iter().map(|f| f.to_ascii_lowercase()).collect();
+            let have: std::collections::BTreeSet<String> = inst
+                .data_files()
+                .into_iter()
+                .map(|(p, _)| p.to_ascii_lowercase())
+                .collect();
+            if let Some(f) = files.iter().find(|f| !have.contains(*f)) {
+                return Err(format!("{}: no {f} in its medium", inst.variant));
+            }
+            languages += &format!("{}\n", inst.language());
+            others.push((inst.language().to_string(), inst, files));
+        }
+        if let Some(extra) = installs.iter().flatten().next() {
+            return Err(format!(
+                "{} ({}) is given twice",
+                extra.variant,
+                extra.language()
+            ));
+        }
+        Ok(Multi {
+            base,
+            others,
+            languages,
+        })
+    }
+
+    /// The languages, the base one first.
+    pub fn languages(&self) -> Vec<&str> {
+        self.languages.lines().collect()
+    }
+
+    /// The directories and files (path, size) [`Multi::files`] writes.
+    pub fn plan(&self) -> (Vec<String>, Vec<(String, u64)>) {
+        let (mut dirs, mut files) = self.base.plan();
+        for (lang, inst, own) in &self.others {
+            let prefix = language_dir(lang);
+            for (p, n) in inst.data_files_kept(&|p| own.iter().any(|f| f == p)) {
+                files.push((format!("{prefix}{p}"), n));
+            }
+        }
+        let mut all: std::collections::BTreeSet<String> = dirs.drain(..).collect();
+        for (p, _) in &files {
+            let mut at = p.as_str();
+            while let Some(cut) = at.rfind('/') {
+                at = &at[..cut];
+                all.insert(at.to_string());
+            }
+        }
+        files.push((LANGUAGES_FILE.into(), self.languages.len() as u64));
+        (all.into_iter().collect(), files)
+    }
+
+    /// The package's game files into `sink`: the directories, the base install's files, each
+    /// language's own, then [`LANGUAGES_FILE`].
+    pub fn files(&mut self, sink: &mut dyn Sink) -> Result<(), Error> {
+        let err = |e: rc_media::Error| e.to_string();
+        let (dirs, _) = self.plan();
+        for d in &dirs {
+            sink.dir(d).map_err(err)?;
+        }
+        self.base.files(&mut NoDirs(sink))?;
+        for (lang, inst, own) in &mut self.others {
+            let own = own.clone();
+            inst.files_kept(sink, &language_dir(lang), &|p| own.iter().any(|f| f == p))?;
+        }
+        sink.begin(LANGUAGES_FILE, self.languages.len() as u64)
+            .map_err(err)?;
+        sink.write(self.languages.as_bytes()).map_err(err)?;
         sink.end().map_err(err)?;
         Ok(())
     }

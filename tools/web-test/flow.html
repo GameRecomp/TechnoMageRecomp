@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: MIT -->
 <!-- The page's own flow, scripted: the release from orig/ (as if downloaded) converted for the
-     browser by worker.js into this origin's storage, then play.html in a frame, started and run
+     browser by worker.js into this origin's storage (lang=all: every language in one package), then
+     play.html in a frame, started and run
      with the settings in this page's address (RC_…); shots=second,… posts the canvas at those seconds after the start. Served from
      a built site (tools/build-web) by serve.py. -->
 <meta charset="utf-8">
@@ -15,16 +16,28 @@ window.onunhandledrejection = (e) => log(`rejection: ${e.reason && (e.reason.sta
 const params = new URLSearchParams(location.search);
 const shots = (params.get('shots') || '').split(',').filter(Boolean).map(Number);
 const { GAMES } = await import('/games.js');
-const lang = GAMES.technomage.languages.find((l) => l.code === (params.get('lang') || 'de'));
-const get = async (name) => new File([await (await fetch(`/orig/${name}`)).blob()], name);
-if (!params.has('noconvert')) {
-  log(`fetching ${lang.file} and ${(lang.supplements || []).length} supplements`);
+const game = GAMES.technomage;
+const code = params.get('lang') || 'de';
+const got = new Map();
+const get = async (name) => {
+  if (!got.has(name)) got.set(name, new File([await (await fetch(`/orig/${name}`)).blob()], name));
+  return got.get(name);
+};
+/* A language's medium (its parts joined) and, with `sups`, its supplements. */
+const mediumOf = async (lang, sups) => {
+  log(`fetching ${lang.file} and ${sups ? (lang.supplements || []).length : 0} supplements`);
   const first = await get(lang.file);
   const parts = [];
   for (const p of lang.parts || []) parts.push(await get(p.file));
-  const file = parts.length ? new File([first, ...parts], first.name) : first;
   const extras = [];
-  for (const s of lang.supplements || []) extras.push(await get(s.file));
+  for (const s of sups ? lang.supplements || [] : []) extras.push(await get(s.file));
+  return { file: parts.length ? new File([first, ...parts], first.name) : first, extras };
+};
+if (!params.has('noconvert')) {
+  const media = code === 'all'
+    ? await Promise.all(game.all.order.map((c, k) => mediumOf(game.languages.find((l) => l.code === c), k === 0)))
+    : null;
+  const { file, extras } = media ? media[0] : await mediumOf(game.languages.find((l) => l.code === code), true);
   const t0 = performance.now();
   await new Promise((resolve, reject) => {
     const w = new Worker('/worker.js', { type: 'module' });
@@ -36,7 +49,7 @@ if (!params.has('noconvert')) {
       if (m.type === 'error') { log(`convert error: ${m.message}`); reject(new Error(m.message)); }
     };
     w.onerror = (e) => reject(new Error(e.message));
-    w.postMessage({ file, extras, mode: 'web', game: 'technomage' });
+    w.postMessage({ file, extras, media, mode: 'web', game: 'technomage' });
   });
 }
 const rc = [...params].filter(([k]) => k.startsWith('RC_')).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');

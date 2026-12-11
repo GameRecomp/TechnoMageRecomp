@@ -9,6 +9,8 @@
 // its own (`<item>/<archive>/<member>`, the "view contents" link), so nothing is unpacked here.
 // `parts` are the further parts of a medium split into files (`.002`, …): downloaded after it
 // and joined to it.
+// `all` is every language in one package (the manifest's [multilang]): the media of `order`, the
+// first (the language a new player starts in) with its supplements, the others alone.
 const IA = 'https://archive.org/cors/';
 
 /* The German cover CD, whose plain executable runs the CDs whose own one is inside SecuROM. */
@@ -24,6 +26,7 @@ export const GAMES = {
     size: 'about 900 MiB',
     web: 'technomage',
     icon: 'technomage.svg',
+    all: { label: 'All languages', size: 'about 1.6 GiB', order: ['en', 'de', 'fr', 'it', 'es'] },
     languages: [
       { code: 'de', label: 'Deutsch', title: 'TechnoMage – Die Rückkehr der Ewigkeit', file: '2004-03.BIN',
         url: `${IA}SF2004-03/2004-03.BIN`, size: 845217072,

@@ -11,11 +11,14 @@
 //! - `plan_web` and `convert_web`: for playing in the browser, the game's files and the
 //!   WebAssembly module of its code, handed to callbacks that store them.
 //! - `recompile_web`: the code again from a stored game, when the converter makes different code.
+//! - `convert_all`, `plan_web_all` and `convert_web_all`: the same for every language in one
+//!   package (the manifest's `[multilang]`), from an array of `{size, read, extra}`, one per
+//!   language's medium (only the base language's needs its supplements).
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use js_sys::{Function, Reflect, Uint8Array};
-use rc_convert::install::Install;
+use rc_convert::install::{Install, Multi};
 use rc_convert::lift::{Program, compile_native, compile_wasm, manifests};
 use rc_convert::rc_media::packed::Image;
 use wasm_bindgen::prelude::*;
@@ -191,6 +194,17 @@ fn packed_image(size: f64, read: &Function) -> Result<Option<Image>, JsValue> {
 
 /// Open the medium, give it its supplements and its own CD folders.
 fn open_install(size: f64, read: &Function, extra: &JsValue) -> Result<Install, JsValue> {
+    open_install_for(size, read, extra, false)
+}
+
+/// [`open_install`]; for a package of every language (`multi`) only the base language's medium
+/// takes its supplements.
+fn open_install_for(
+    size: f64,
+    read: &Function,
+    extra: &JsValue,
+    multi: bool,
+) -> Result<Install, JsValue> {
     let ms = manifests().map_err(err)?;
     let image = packed_image(size, read)?;
     let medium = || -> Box<dyn rc_convert::rc_media::ReadSeek> {
@@ -201,7 +215,17 @@ fn open_install(size: f64, read: &Function, extra: &JsValue) -> Result<Install, 
     };
     let mut inst = Install::open_with(medium(), Vec::new(), &ms).map_err(err)?;
     let mut extra = extras(extra)?.into_iter();
-    for (k, media) in inst.supplements_needed().into_iter().enumerate() {
+    let base = inst
+        .manifest
+        .multilang
+        .as_ref()
+        .is_none_or(|ml| ml.base == inst.variant);
+    let needed = if multi && !base {
+        Vec::new()
+    } else {
+        inst.supplements_needed()
+    };
+    for (k, media) in needed.into_iter().enumerate() {
         let mut readers: Vec<Box<dyn rc_convert::rc_media::ReadSeek>> = Vec::new();
         for m in &media {
             let r = extra
@@ -331,6 +355,11 @@ fn json_str(s: &str) -> String {
 pub fn plan_web(size: f64, read: Function, extra: JsValue) -> Result<String, JsValue> {
     let inst = open_install(size, &read, &extra)?;
     let (dirs, files) = inst.plan();
+    Ok(plan_json(&inst, &inst.variant, &dirs, &files))
+}
+
+/// The plan as JSON (see [`plan_web`]).
+fn plan_json(inst: &Install, variant: &str, dirs: &[String], files: &[(String, u64)]) -> String {
     let dirs: Vec<String> = dirs
         .iter()
         .map(|d| json_str(&format!("game/{d}")))
@@ -339,14 +368,14 @@ pub fn plan_web(size: f64, read: Function, extra: JsValue) -> Result<String, JsV
         .iter()
         .map(|(p, n)| format!("[{},{n}]", json_str(&format!("game/{p}"))))
         .collect();
-    Ok(format!(
+    format!(
         "{{\"id\":{},\"title\":{},\"variant\":{},\"dirs\":[{}],\"files\":[{}]}}",
         json_str(&inst.manifest.game.id),
         json_str(&inst.manifest.game.title),
-        json_str(&inst.variant),
+        json_str(variant),
         dirs.join(","),
         files.join(",")
-    ))
+    )
 }
 
 /// The game's files into `sink`, an object with `dir(path)`, `begin(path, size)`, `write(chunk)`
@@ -406,6 +435,21 @@ impl rc_convert::rc_media::Sink for JsSink {
     }
 }
 
+/// The page's sink for the game's files of `files`.
+fn js_sink(sink: JsValue, progress: &Function, files: &[(String, u64)]) -> Result<JsSink, JsValue> {
+    Ok(JsSink {
+        dir: method(&sink, "dir")?,
+        begin: method(&sink, "begin")?,
+        write: method(&sink, "write")?,
+        end: method(&sink, "end")?,
+        sink,
+        progress: progress.clone(),
+        written: 0,
+        last: 0,
+        total: files.iter().map(|f| f.1 as f64).sum(),
+    })
+}
+
 /// The WebAssembly module of the main program (the web shell runs one program).
 fn web_module(progs: &[Program], progress: &Function) -> Result<Vec<u8>, JsValue> {
     let p = progs
@@ -444,23 +488,155 @@ pub fn convert_web(
     code.call1(&sink, &arr)?;
 
     let (_, files) = inst.plan();
-    let mut js = JsSink {
-        dir: method(&sink, "dir")?,
-        begin: method(&sink, "begin")?,
-        write: method(&sink, "write")?,
-        end: method(&sink, "end")?,
-        sink,
-        progress: progress.clone(),
-        written: 0,
-        last: 0,
-        total: files.iter().map(|f| f.1 as f64).sum(),
-    };
+    let mut js = js_sink(sink, &progress, &files)?;
     inst.files(&mut js).map_err(err)?;
     tell(&progress, "package", js.total, js.total);
     Ok(format!(
         "{} ({}): {} files, {} functions as WebAssembly ({:.1} MB)",
         inst.manifest.game.title,
         inst.variant,
+        files.len(),
+        progs[0].functions.len(),
+        module.len() as f64 / 1e6
+    ))
+}
+
+/// Every language's medium: an array of `{size, read, extra}`.
+fn all_media(media: &JsValue) -> Result<Vec<(f64, Function, JsValue)>, JsValue> {
+    let a = media
+        .dyn_ref::<js_sys::Array>()
+        .ok_or_else(|| err("the languages' media as an array".into()))?;
+    let mut out = Vec::new();
+    for v in a.iter() {
+        let size = Reflect::get(&v, &JsValue::from_str("size"))?
+            .as_f64()
+            .ok_or_else(|| err("a medium without its size".into()))?;
+        let extra = Reflect::get(&v, &JsValue::from_str("extra"))?;
+        out.push((size, method(&v, "read")?, extra));
+    }
+    Ok(out)
+}
+
+/// Every language's install, as one package.
+fn open_all(media: &JsValue) -> Result<Multi, JsValue> {
+    let mut installs = Vec::new();
+    for (size, read, extra) in all_media(media)? {
+        installs.push(open_install_for(size, &read, &extra, true)?);
+    }
+    Multi::new(installs).map_err(err)
+}
+
+fn open_all_lifted(media: &JsValue, progress: &Function) -> Result<(Multi, Vec<Program>), JsValue> {
+    let ms = manifests().map_err(err)?;
+    tell(progress, "identify", 0.0, 1.0);
+    let multi = open_all(media)?;
+    tell(progress, "identify", 1.0, 1.0);
+    tell(progress, "lift", 0.0, 1.0);
+    let progs = multi.base.programs(&ms).map_err(err)?;
+    tell(progress, "lift", 1.0, 1.0);
+    Ok((multi, progs))
+}
+
+/// [`convert`] for every language in one package: `media` an array of `{size, read, extra}`,
+/// one per language.
+#[wasm_bindgen]
+pub fn convert_all(
+    media: JsValue,
+    template: Vec<u8>,
+    progress: Function,
+    output: Function,
+) -> Result<String, JsValue> {
+    let tpl = rc_convert::template(&template).map_err(err)?;
+    let (mut multi, progs) = open_all_lifted(&media, &progress)?;
+    let total = (functions(&progs) * tpl.targets.len()) as f64;
+    let mut done = 0usize;
+    let mut blobs = Vec::new();
+    for p in &progs {
+        for &t in &tpl.targets {
+            let blob = compile_native(t, p, &mut |k| {
+                done += k;
+                if done.is_multiple_of(200) {
+                    tell(&progress, "compile", done as f64, total);
+                }
+            })
+            .map_err(err)?;
+            blobs.push((t, p.exe.to_ascii_lowercase(), blob));
+        }
+    }
+    tell(&progress, "compile", total, total);
+    let listing = multi.plan();
+    let files = listing.1.len();
+    let game: f64 = listing.1.iter().map(|f| f.1 as f64).sum();
+    let mut written = 0u64;
+    let mut last = 0u64;
+    let mut w = rc_convert::package(
+        JsWriter {
+            output,
+            buf: Vec::with_capacity(9 << 20),
+        },
+        &tpl,
+        &blobs,
+        Some(&listing),
+        &mut |sink| multi.files(sink),
+        None,
+        &mut |k| {
+            written += k;
+            if written - last >= 4 << 20 {
+                last = written;
+                tell(&progress, "package", written as f64, game);
+            }
+        },
+    )
+    .map_err(err)?;
+    w.flush().map_err(|e| err(e.to_string()))?;
+    tell(&progress, "package", game, game);
+    Ok(format!(
+        "{} ({}): {files} files, {} functions for {}",
+        multi.base.manifest.game.title,
+        multi.languages().join(", "),
+        functions(&progs),
+        tpl.targets
+            .iter()
+            .map(|t| t.name())
+            .collect::<Vec<_>>()
+            .join(" and ")
+    ))
+}
+
+/// [`plan_web`] for every language in one package (`variant` names the languages: `en+de+…`).
+#[wasm_bindgen]
+pub fn plan_web_all(media: JsValue) -> Result<String, JsValue> {
+    let multi = open_all(&media)?;
+    let (dirs, files) = multi.plan();
+    Ok(plan_json(
+        &multi.base,
+        &multi.languages().join("+"),
+        &dirs,
+        &files,
+    ))
+}
+
+/// [`convert_web`] for every language in one package.
+#[wasm_bindgen]
+pub fn convert_web_all(
+    media: JsValue,
+    progress: Function,
+    sink: JsValue,
+) -> Result<String, JsValue> {
+    let code = method(&sink, "code")?;
+    let (mut multi, progs) = open_all_lifted(&media, &progress)?;
+    let module = web_module(&progs, &progress)?;
+    let arr = Uint8Array::new_with_length(module.len() as u32);
+    arr.copy_from(&module);
+    code.call1(&sink, &arr)?;
+    let (_, files) = multi.plan();
+    let mut js = js_sink(sink, &progress, &files)?;
+    multi.files(&mut js).map_err(err)?;
+    tell(&progress, "package", js.total, js.total);
+    Ok(format!(
+        "{} ({}): {} files, {} functions as WebAssembly ({:.1} MB)",
+        multi.base.manifest.game.title,
+        multi.languages().join(", "),
         files.len(),
         progs[0].functions.len(),
         module.len() as f64 / 1e6
