@@ -656,3 +656,55 @@ they sparkled over the bars' left ends. The same in the original game's 4:3. **D
 original**, in 4:3 and widescreen alike: with the character menu open (`box_sparkles`), each sparkle over
 a box's place while playing moves by as far as that box's item picture lies from it this frame; while
 playing that is nothing, so only the menu's sparkles change.
+
+## The Nintendo Switch (2026-12-11)
+
+The port keeps Bevy and wgpu (the sister projects' Switch builds draw with SDL3 and OpenGL ES): Bevy's
+renderer on wgpu's OpenGL ES backend over Mesa's EGL and GLES (switch-mesa, nouveau), the shell built as
+AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took, each found in Ryubing 1.4.0:
+
+- **std and its crates.** The getrandom crates (0.3, 0.4) know no Horizon: `--cfg getrandom_backend="custom"`
+  and `__getrandom_v03_custom` from libnx's `randomGet`. async-io waits through rustix, whose clock ids are
+  4 bytes while devkitA64's newlib has 8 (`clockid_t` an unsigned long; libc is right): Bevy uses only its
+  timer, so a stand-in replaces it for the Switch build (`switch/async-io`). memmap2 is not needed there (the
+  code runs in place). Bevy's asset reader asks for the program's folder (`current_exe`, unsupported):
+  `BEVY_ASSET_ROOT` points it at the RomFS.
+- **Thread-local storage.** With the target's `has-thread-local: false` (as in AsterixObelixRecomp) every
+  `thread_local!` is a pthread key, and libnx gives a thread twelve (`USER_TLS_BEGIN` 0x180 to its thread
+  variables at 0x1E0). Bevy's crates have more: std's key creation then wrote past them into libnx's thread
+  variables (its handle at +0x1E4), and the first print of that thread stopped in `mutexUnlock`, read at
+  0x20. Native thread-locals with LLVM's emulated TLS (`"tls-model": "emulated"`, as Android and OpenBSD
+  have) put them all behind one key (libgcc's `__emutls`).
+- **wgpu on Mesa.** wgpu opens `libEGL.so` with `dlopen`: the program answers `dlopen` and `dlsym` itself
+  with Mesa's linked EGL (`rc_platform::horizon::egl`). wgpu and wgpu-core build their OpenGL ES backend only
+  on the systems they name (`switch/wgpu-horizon.patch` adds Horizon; wgpu-hal's `gles` feature through a
+  dependency of rc-platform's). The window: libnx's `NWindow` handed over as an OpenHarmony window handle,
+  the one kind whose pointer wgpu's EGL backend passes to `eglCreateWindowSurface` unchanged on every system.
+  The default display (Mesa's surfaceless platform hidden from wgpu); a double-buffered window surface
+  (wgpu asks for a single buffer where it does not know the platform, which the Switch never shows). Mesa's
+  Switch EGL is 1.4 without `EGL_KHR_gl_colorspace`, so wgpu offered no sRGB window format and Bevy wanted an
+  sRGB view of a linear one, which OpenGL ES cannot give: the extension is reported and its attribute left
+  out, which changes no byte (wgpu copies its own renderbuffer into the window with sRGB conversion off). The
+  adapter: "NV120" (the Tegra X1's Maxwell GPU).
+- **Shaders the emulator cannot translate.** Mesa's nouveau compiles OpenGL storage buffers to the GPU's
+  generic loads (`LD`) and an integer division by a variable to a call of a routine of its own (`JCAL`);
+  Nintendo's compiler emits neither (global and constant-buffer loads, inline division), and Ryujinx's shader
+  translator knows neither: the picture stayed black, then the composed frame's colours went wrong. The
+  device is made without storage buffers (Bevy batches through uniform buffers), and the resident frame's
+  two variable divisions are a float quotient corrected to the exact one (`udiv`, bit-identical frames on the
+  desktop over 1 100 frames compared). Both run on the console as before.
+- **Memory.** The guest region is 768 MiB on the Switch, allocated at the start and checked (the console
+  commits memory as it is allocated; the game's heap grows past 256 MiB over many levels): the program needs
+  the whole memory (the homebrew menu over a game), not the album's applet.
+- **Input timing.** The touch screen's tap presses the left button once the game has made a frame since the
+  pointer moved (it takes the position from window messages, the button from DirectInput): by the game's
+  frames, as Bevy on the Switch draws at the display's rate while the game ran at 20 to 35 frames a second
+  there. The game's main menu answers no mouse click (on the desktop either): with touch it is the on-screen
+  buttons' (✓).
+- **The emulator.** Ryubing opens a program for reading and writing (`FileMode.Open`): from a read-only
+  folder it says "The specified file is not supported by Ryujinx". Its log fills with "GetThreadName: Unknown
+  ThreadType struct version" for libnx's threads (harmless). In its container (lavapipe, software page table)
+  the game reaches its main menu after about three minutes and plays at 20 to 35 frames a second, with the
+  intro videos' pictures and sound, the music, the controllers (Nintendo's button glyphs on the game's
+  prompts) and the touch screen. Not checked there: rumble (no device), docked mode's output (the emulator docks, the
+  picture stays 1280 × 720). Not checked on a console yet **(open)**.

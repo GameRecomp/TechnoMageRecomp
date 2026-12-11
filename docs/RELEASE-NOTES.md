@@ -4,6 +4,11 @@
 
 ### New
 
+- **Nintendo Switch** (homebrew): `recomp convert --system switch` (or "Nintendo Switch" on the converter
+  page) writes `TechnoMage.nro`, the whole game in one program. Copy it to `/switch/` on the SD card and start
+  it from the homebrew menu opened over a game (hold R while starting one; from the album there is too little
+  memory). The Joy-Cons, attached or held apart, and a Pro Controller play it, with rumble; the touch screen
+  works as on a phone. Tested in an emulator, not yet on a console.
 - **Every language in one game.** The converter builds one game of all five releases: `recomp download --dest
   media technomage all`, then `recomp convert --system …` with the five media (or `--download technomage
   --language all`), or "All languages" on the converter page. What the languages share is in it once, only their

@@ -3,7 +3,7 @@
 <p align="center"><img src="tools/icons/technomage.svg" width="128" height="128" alt=""></p>
 
 **Play *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*) natively on Windows,
-Linux (x86-64 and ARM64), macOS, Android and iOS, or right in your browser.** The game by Sunflowers is abandonware and archived on archive.org; the
+Linux (x86-64 and ARM64), macOS, Android, iOS and the Nintendo Switch (homebrew), or right in your browser.** The game by Sunflowers is abandonware and archived on archive.org; the
 converter downloads the release in the language you choose (German, English, French, Italian or Spanish), or all
 five for one game whose language you choose in the game, and builds the game from it, on your machine.
 
@@ -64,6 +64,12 @@ On Android: choose "Android" on the converter page (or `--system android`), copy
 and install it. The first start unpacks the game's files once. In the game's menus a finger is the mouse (tap to
 click, a second finger is the right button), Back opens the menu; a keyboard, mouse or gamepad work too. While playing, a finger
 on the left is a directional pad and one on the right the action (see "Touch" below).
+
+On the Nintendo Switch (homebrew): choose "Nintendo Switch" (or `--system switch`), copy `TechnoMage.nro` to
+`/switch/` on the SD card and start it from the homebrew menu opened over a game (hold R while starting one):
+the game needs the whole memory, which the homebrew menu from the album does not have. The Joy-Cons or a Pro
+Controller play it (with rumble), the touch screen too; saves and settings are in `/switch/technomagerecomp/`.
+Tested in an emulator so far, not on a console.
 
 On iOS: choose "iOS" (or `--system ios`) and install the IPA with a sideloading tool (AltStore, Sideloadly), which
 signs it when it installs it. Saved games are in the app's Documents (the Files app shows them).

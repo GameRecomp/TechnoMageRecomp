@@ -14,7 +14,9 @@ playable from the intro to the end (the maintainer played it through, with savin
 window, Direct3D on wgpu) and in the browser (`technomage-web` + `web/player.js`, JSPI, WebGL2), in German,
 English, French, Italian and Spanish. The converter (CLI and page) builds packages from the archive.org media for
 Windows and Linux (x86-64, ARM64), macOS, Android, iOS (sideloaded) and the browser. Every system checked by hand by
-the maintainer. Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
+the maintainer. Since 2026-12-11 also the Nintendo Switch (homebrew `.nro`: Bevy and wgpu on Mesa's GLES, all of it
+in `platform/src/horizon/`, built by `tools/build-switch` in devkitPro's image; tested in Ryubing with
+`tools/switch-emulator`, not on a console) and every language in one package (`--language all`). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
 `docs/RELEASE-NOTES.md`.
 
 ```sh

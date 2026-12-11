@@ -253,6 +253,48 @@ update brings a different `files.txt`. The program's log (stderr) goes to `log.t
 `Android/data/io.github.gamerecomp.technomagerecomp/files/`; `adb logcat` has Bevy's. Settings and saves are
 in the app's private storage.
 
+### Nintendo Switch
+
+```sh
+docker run --rm -v "$PWD":/src -w /src -u "$(id -u):$(id -g)" -e HOME=/src/target/switch-home \
+  devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282 \
+  tools/build-switch build/TechnoMage-shell.nro                # about 5 minutes once std is built
+cargo run -p rc-cli --release -- template --game technomage --system switch \
+  --shell build/TechnoMage-shell.nro -o templates/TechnoMage-switch.zip
+cargo run -p rc-cli --release -- convert orig/2004-03.BIN --templates templates --system switch
+tools/switch-emulator/run TechnoMage-switch.nro 300 30 190:x   # the menu, then B: a new game
+```
+
+The shell is the program without lifted code as a homebrew `.nro`, built in devkitPro's devkita64 image
+(`tools/build-switch`; `tools/build-switch check` only checks): Rust's std built from source for
+`switch/aarch64-nintendo-switch-newlib.json` (Horizon on libnx and newlib; the nightly of
+`switch/rust-toolchain.toml`, libc patched by `switch/libc-horizon-aarch64.patch`, both as in
+AsterixObelixRecomp), linked with Mesa's EGL and GLES, libnx and newlib. No SDL: the window, the drawing and
+the input are Bevy's and wgpu's as on the other systems, with a Switch host of their own in
+`platform/src/horizon/` (all that is Switch is there; the game crate adds `src/switch.rs`, its start and code
+section): `bevy_app.rs` runs Bevy without winit on libnx's applet loop and gives it libnx's `NWindow`;
+`egl.rs` lets wgpu's OpenGL ES backend find Mesa's EGL, which it opens with `dlopen`; `hid.rs` reads the
+Joy-Cons and a Pro Controller (the game's pad, Nintendo's buttons on its pages), their rumble and the touch
+screen; `audio.rs` plays the mixer through audout. Three crates are adjusted for the Switch build alone:
+`switch/async-io` stands in for async-io (Bevy's asset timer; the real one needs rustix), and wgpu and
+wgpu-core get `switch/wgpu-horizon.patch` (their OpenGL ES backend on Horizon too), fetched from crates.io and
+checked against `Cargo.lock`. RESEARCH.md, "The Nintendo Switch", has the findings behind each.
+
+`convert --system switch` writes `TechnoMage-switch.nro` (the converter page: `TechnoMage.nro`): the shell with the game's ARM64 code in its code section
+(`rc_convert::nro`, the format iOS's section has; homebrew may not make memory executable) and a RomFS
+holding `game/` and the licences of the system libraries linked in (`LICENSES/Switch.txt`), streamed as the
+files come. It goes into `/switch/` on the SD card; the homebrew menu must be opened over a game (hold R
+while starting one): the guest memory alone takes 768 MiB, more than the menu from the album gives. The
+program's log (stdout and stderr) is `sdmc:/switch/technomagerecomp/log.txt`, beside the settings and saves;
+an `env.txt` there gives it the `RC_` options (`RC_TRACE=fps,files`).
+
+**In an emulator** (no Switch here): `tools/switch-emulator/` builds a container with Ryubing 1.4.0 (a
+maintained Ryujinx, pinned by SHA-256; it runs homebrew without Nintendo's keys or firmware, never give it
+either), Xvfb and Mesa's software Vulkan, and `run` plays the package there with timed keys and taps and
+takes screenshots (`target/switch-emulator/`). The keyboard is the Pro Controller (Z = A, X = B, V = Y,
+arrows), the left mouse button the touch screen. The game runs there at 20 to 35 frames a second; the main
+menu is reached after about three minutes.
+
 ## The browser (converter page and player)
 
 ```sh
