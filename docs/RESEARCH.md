@@ -747,6 +747,13 @@ AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took, each
   frames, as Bevy on the Switch draws at the display's rate while the game ran at 20 to 35 frames a second
   there. The game's main menu answers no mouse click (on the desktop either): with touch it is the on-screen
   buttons' (✓).
+- **The window's GPU, waited for** (2026-12-11). The game's renderer draws on Bevy's device (`gpu::share`) and
+  waited five seconds for it; then it made a device of its own. When Bevy took longer than that to start, the
+  frames' textures, of the renderer's wgpu instance, were handed to Bevy's: their ids name other textures
+  there, and wgpu refused the copy of the frame ("Copy of X 0..640 would end up overrunning the bounds of the Source
+  texture of X size 1", a 1 × 1 texture of Bevy's), which ended the program in the main menu. A texture of the same
+  size in that place would have been copied instead: a wrong picture. The renderer now waits up to a minute (and
+  says so after five seconds).
 - **The emulator.** Ryubing opens a program for reading and writing (`FileMode.Open`): from a read-only
   folder it says "The specified file is not supported by Ryujinx". Its log fills with "GetThreadName: Unknown
   ThreadType struct version" for libnx's threads (harmless). In its container (lavapipe, software page table)

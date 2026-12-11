@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Nintendo Switch**: the game's renderer waits for the window's GPU however long it takes to start (it waited
+  five seconds; after a slow start the game could end in the main menu or show a wrong picture).
+
 ### New
 
 - **The converter page in six languages**: the converter page and the browser player speak the game's
