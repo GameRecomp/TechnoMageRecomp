@@ -334,6 +334,9 @@ With `hashes=1` the test page writes a hash of every frame to `out/hashes` (a li
 Node needs version 24 (JSPI behind `--experimental-wasm-jspi`), Firefox 139 or later. `tools/web-test/flow.html`
 runs the page's own flow from a built site: the release from `orig/` converted by `worker.js` into the browser's
 storage, then `play.html` started in a frame (serve the site with `tools/web-test/serve.py SITE GAME OUT PORT`).
+The page keeps its downloads of the CD images in the origin's private storage (`web/cache.js`, folder `downloads`,
+each file under its SHA-256, checked as it comes) and takes them from there the next time; "Remove them" empties it.
+`tools/web-test/cache.html` tests that with files from `orig/` (served by `serve.py`).
 
 ## VS Code (CMake)
 

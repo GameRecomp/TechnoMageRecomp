@@ -4,6 +4,9 @@
 
 ### New
 
+- **The converter page keeps its downloads**: the CD images it fetched from archive.org stay in the browser
+  (checked by their SHA-256 as they arrive, not held in memory) and are used again for the next conversion instead
+  of downloaded again; a line under the languages tells how much is kept and removes it.
 - **Dutch** (Nederlands): no PC release had it; the PlayStation version's texts and speech are converted into the
   PC game's (with the English release's program, pictures and videos): `recomp convert --download technomage
   --language nl --system …`, or "Nederlands" on the converter page. Dutch is also part of "All languages".
