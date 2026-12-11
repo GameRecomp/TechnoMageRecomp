@@ -156,6 +156,25 @@ files = [
   { path = "TechnoMage.exe", size = 574976, sha256 = "6f2521de92e4fb88fb1b22130154f32566a63a560884061b4e7e3b703a9d5f0a" },
 ]
 
+# Dutch: no PC release has it, the PlayStation version (SLES-03245) does. Its texts are the PC's
+# format (byte for byte so in the other languages), its speech XA audio: both are converted into the
+# PC's (rc_convert::technomage_psx: Txt/NL/, Spc/*.PCK), and the English release gives the program,
+# the pictures, the videos and the rest (docs/RESEARCH.md, "Dutch").
+[[variant]]
+id = "ps1-nl"
+store = "cd"
+language = "nl"
+content = ["base"]
+base = "cd-en"
+disc_id = "SLES_03245"
+notes = """Dutch PlayStation CD (TechnoMage – De Terugkeer der Eeuwigheid, SLES-03245) as a CHD (MAME's \
+compressed CD image) on archive.org (item twisted-metal-4-usa, "PSX CHD ROMS T": the same image as the \
+redump collection's, whose items need a login), which archive.org serves with CORS. Only its texts \
+(TXT/NL) and speech (XA) are taken."""
+media = [
+  { file = "TechnoMage - De Terugkeer der Eeuwigheid (Netherlands).chd", kind = "chd", size = 418168847, sha256 = "88cf65867ca6d9c018947af4f46c288a3824e94d329e55033c5546d176a0d9ea", url = "https://archive.org/download/twisted-metal-4-usa/TechnoMage%20-%20De%20Terugkeer%20der%20Eeuwigheid%20%28Netherlands%29.chd" },
+]
+
 # --- executables -------------------------------------------------------------
 
 [[binary]]
@@ -461,3 +480,7 @@ files = [
   "Txt/SPA/Tower.dlg",
   "Txt/SPA/Vulcano.dlg",
 ]
+
+# Dutch, converted from the PlayStation disc (its files are all its own).
+[[multilang.language]]
+variant = "ps1-nl"

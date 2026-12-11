@@ -10,7 +10,9 @@
 // `parts` are the further parts of a medium split into files (`.002`, …): downloaded after it
 // and joined to it.
 // `all` is every language in one package (the manifest's [multilang]): the media of `order`, the
-// first (the language a new player starts in) with its supplements, the others alone.
+// first (the language a new player starts in) with its supplements, the others alone. A language
+// with a `base` (Dutch: from the PlayStation disc, as a CHD) has no PC release of its own: its
+// package is the base language's release with it, started in it.
 const IA = 'https://archive.org/cors/';
 
 /* The German cover CD, whose plain executable runs the CDs whose own one is inside SecuROM. */
@@ -26,7 +28,7 @@ export const GAMES = {
     size: 'about 900 MiB',
     web: 'technomage',
     icon: 'technomage.svg',
-    all: { label: 'All languages', size: 'about 1.6 GiB', order: ['en', 'de', 'fr', 'it', 'es'] },
+    all: { label: 'All languages', size: 'about 1.8 GiB', order: ['en', 'de', 'fr', 'it', 'es', 'nl'] },
     languages: [
       { code: 'de', label: 'Deutsch', title: 'TechnoMage – Die Rückkehr der Ewigkeit', file: '2004-03.BIN',
         url: `${IA}SF2004-03/2004-03.BIN`, size: 845217072,
@@ -71,6 +73,11 @@ export const GAMES = {
             sha256: '2a1816fc0ee8844cbf28815feb763bf2c3c7dffe6f862e9abf6d7a0cbe9d475d' },
         ],
         supplements: [COVER_EXE] },
+      // Dutch: the PlayStation version's texts and speech, converted, with the English release.
+      { code: 'nl', label: 'Nederlands', title: 'TechnoMage – De Terugkeer der Eeuwigheid', base: 'en',
+        file: 'TechnoMage - De Terugkeer der Eeuwigheid (Netherlands).chd',
+        url: `${IA}twisted-metal-4-usa/TechnoMage%20-%20De%20Terugkeer%20der%20Eeuwigheid%20%28Netherlands%29.chd`,
+        size: 418168847, sha256: '88cf65867ca6d9c018947af4f46c288a3824e94d329e55033c5546d176a0d9ea' },
     ],
   },
 };

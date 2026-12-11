@@ -85,10 +85,10 @@ function checkGame(plan, game) {
 }
 
 /* `all`: every language's medium ({ size, read, extra } each) for one package of them all. */
-async function convertForBrowser(file, read, extra, progress, game, all) {
+async function convertForBrowser(file, read, extra, progress, game, all, startIn) {
   // Reading the CD: for a packed one (Spanish) this takes its image out, a minute or two.
   progress('identify', 0, 1);
-  const plan = JSON.parse(all ? plan_web_all(all) : plan_web(file.size, read, extra));
+  const plan = JSON.parse(all ? plan_web_all(all, startIn) : plan_web(file.size, read, extra));
   checkGame(plan, game);
   const root = await navigator.storage.getDirectory();
   try {
@@ -158,7 +158,9 @@ async function convertForBrowser(file, read, extra, progress, game, all) {
   };
   let summary;
   try {
-    summary = all ? convert_web_all(all, progress, sink) : convert_web(file.size, read, extra, progress, sink);
+    summary = all
+      ? convert_web_all(all, startIn, progress, sink)
+      : convert_web(file.size, read, extra, progress, sink);
   } finally {
     for (const h of handles.values()) h.close();
     codeHandle.close();
@@ -178,7 +180,7 @@ async function convertForBrowser(file, read, extra, progress, game, all) {
 }
 
 self.onmessage = async (event) => {
-  const { file, extras, media, template, mode, game } = event.data;
+  const { file, extras, media, startIn, template, mode, game } = event.data;
   if (GAMES[game]) NO_ROOM = `the browser has no room left for the game (${GAMES[game].size} is needed)`;
   try {
     await init();
@@ -207,11 +209,11 @@ self.onmessage = async (event) => {
       return;
     }
     if (mode === 'web') {
-      summary = await convertForBrowser(file, read, extra, progress, game, all);
+      summary = await convertForBrowser(file, read, extra, progress, game, all, startIn || '');
     } else {
       const output = (chunk) => self.postMessage({ type: 'data', chunk }, [chunk.buffer]);
       summary = all
-        ? convert_all(all, new Uint8Array(template), progress, output)
+        ? convert_all(all, startIn || '', new Uint8Array(template), progress, output)
         : convert(file.size, read, extra, new Uint8Array(template), progress, output);
     }
     self.postMessage({ type: 'done', summary });

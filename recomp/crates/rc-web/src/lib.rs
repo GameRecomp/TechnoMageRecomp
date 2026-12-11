@@ -517,19 +517,45 @@ fn all_media(media: &JsValue) -> Result<Vec<(f64, Function, JsValue)>, JsValue> 
     Ok(out)
 }
 
-/// Every language's install, as one package.
-fn open_all(media: &JsValue) -> Result<Multi, JsValue> {
+/// The languages' media as one package, starting in `default` (a language code; the base
+/// release's when empty). A CHD among them is a language from another system's disc
+/// (TechnoMage's Dutch PlayStation CD), converted.
+fn open_all(media: &JsValue, default: &str, progress: Option<&Function>) -> Result<Multi, JsValue> {
+    let ms = manifests().map_err(err)?;
     let mut installs = Vec::new();
+    let mut converted = Vec::new();
     for (size, read, extra) in all_media(media)? {
-        installs.push(open_install_for(size, &read, &extra, true)?);
+        let mut r = JsReader::new(size, read.clone());
+        if rc_convert::technomage_psx::PsxLanguage::is_disc(&mut r) {
+            let mut tell_progress = |done: usize, total: usize| {
+                if let Some(p) = progress {
+                    tell(p, "identify", done as f64, total.max(1) as f64);
+                }
+            };
+            converted.push(
+                rc_convert::technomage_psx::PsxLanguage::open(Box::new(r), &ms, &mut tell_progress)
+                    .map_err(err)?,
+            );
+        } else {
+            installs.push(open_install_for(size, &read, &extra, true)?);
+        }
     }
-    Multi::new(installs).map_err(err)
+    Multi::new(
+        installs,
+        converted,
+        (!default.is_empty()).then_some(default),
+    )
+    .map_err(err)
 }
 
-fn open_all_lifted(media: &JsValue, progress: &Function) -> Result<(Multi, Vec<Program>), JsValue> {
+fn open_all_lifted(
+    media: &JsValue,
+    default: &str,
+    progress: &Function,
+) -> Result<(Multi, Vec<Program>), JsValue> {
     let ms = manifests().map_err(err)?;
     tell(progress, "identify", 0.0, 1.0);
-    let multi = open_all(media)?;
+    let multi = open_all(media, default, Some(progress))?;
     tell(progress, "identify", 1.0, 1.0);
     tell(progress, "lift", 0.0, 1.0);
     let progs = multi.base.programs(&ms).map_err(err)?;
@@ -537,17 +563,19 @@ fn open_all_lifted(media: &JsValue, progress: &Function) -> Result<(Multi, Vec<P
     Ok((multi, progs))
 }
 
-/// [`convert`] for every language in one package: `media` an array of `{size, read, extra}`,
-/// one per language.
+/// [`convert`] for several languages in one package: `media` an array of `{size, read, extra}`,
+/// one per language (the base release's first or not), starting in `default` (a language code,
+/// or empty for the base release's).
 #[wasm_bindgen]
 pub fn convert_all(
     media: JsValue,
+    default: String,
     template: Vec<u8>,
     progress: Function,
     output: Function,
 ) -> Result<String, JsValue> {
     let tpl = rc_convert::template(&template).map_err(err)?;
-    let (mut multi, progs) = open_all_lifted(&media, &progress)?;
+    let (mut multi, progs) = open_all_lifted(&media, &default, &progress)?;
     let total = (functions(&progs) * tpl.targets.len()) as f64;
     let mut done = 0usize;
     let mut blobs = Vec::new();
@@ -605,8 +633,8 @@ pub fn convert_all(
 
 /// [`plan_web`] for every language in one package (`variant` names the languages: `en+de+…`).
 #[wasm_bindgen]
-pub fn plan_web_all(media: JsValue) -> Result<String, JsValue> {
-    let multi = open_all(&media)?;
+pub fn plan_web_all(media: JsValue, default: String) -> Result<String, JsValue> {
+    let multi = open_all(&media, &default, None)?;
     let (dirs, files) = multi.plan();
     Ok(plan_json(
         &multi.base,
@@ -620,11 +648,12 @@ pub fn plan_web_all(media: JsValue) -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub fn convert_web_all(
     media: JsValue,
+    default: String,
     progress: Function,
     sink: JsValue,
 ) -> Result<String, JsValue> {
     let code = method(&sink, "code")?;
-    let (mut multi, progs) = open_all_lifted(&media, &progress)?;
+    let (mut multi, progs) = open_all_lifted(&media, &default, &progress)?;
     let module = web_module(&progs, &progress)?;
     let arr = Uint8Array::new_with_length(module.len() as u32);
     arr.copy_from(&module);

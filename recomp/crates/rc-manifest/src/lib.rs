@@ -50,6 +50,8 @@ pub struct Multilang {
 #[serde(deny_unknown_fields)]
 pub struct MultilangPart {
     pub variant: String,
+    /// The files it adds (none for a converted language: all of its files are new).
+    #[serde(default)]
     pub files: Vec<String>,
 }
 
@@ -110,6 +112,14 @@ pub struct Variant {
     /// from instead (the German TechnoMage cover CD's 20 unreadable sound banks).
     #[serde(default, rename = "supplement")]
     pub supplements: Vec<Supplement>,
+    /// A language taken from another system's disc (TechnoMage's Dutch PlayStation CD): the PC
+    /// release whose program and files it runs with; the medium gives only the language's own
+    /// files, converted (`rc_convert::technomage_psx`).
+    #[serde(default)]
+    pub base: Option<String>,
+    /// Such a disc's volume name, by which it is recognised (`SLES_03245`).
+    #[serde(default)]
+    pub disc_id: Option<String>,
 }
 
 /// Other media that supply some of a variant's files: downloaded beside the main medium, and
@@ -166,6 +176,8 @@ pub enum MediaKind {
     Packed,
     /// The next part of the medium before it (`.002`, …), joined to it.
     Part,
+    /// MAME's compressed CD image (CHD, version 5), read as a raw CD (`rc_media::chd`).
+    Chd,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -557,8 +569,16 @@ pub fn validate(manifests: &[Manifest]) -> Result<(), Error> {
                 }
             }
             for l in &ml.languages {
-                if l.files.is_empty() {
-                    errs.push(format!("{g}: multilang {} lists no files", l.variant));
+                let converted = m
+                    .variants
+                    .iter()
+                    .any(|v| v.id == l.variant && v.base.is_some());
+                if l.files.is_empty() != converted {
+                    errs.push(format!(
+                        "{g}: multilang {} lists {} files (a converted language none, the others theirs)",
+                        l.variant,
+                        if converted { "its" } else { "no" }
+                    ));
                 }
                 let mut paths = BTreeSet::new();
                 for f in &l.files {
@@ -569,6 +589,21 @@ pub fn validate(manifests: &[Manifest]) -> Result<(), Error> {
             }
         }
         for v in &m.variants {
+            if let Some(base) = &v.base {
+                if !m.variants.iter().any(|b| &b.id == base && b.base.is_none()) {
+                    errs.push(format!(
+                        "{g}/{}: base {base} is not a release of its own",
+                        v.id
+                    ));
+                }
+                if v.disc_id.is_none() {
+                    errs.push(format!(
+                        "{g}/{}: a converted language needs its disc_id",
+                        v.id
+                    ));
+                }
+                continue;
+            }
             let mains = m
                 .binaries
                 .iter()
@@ -780,12 +815,20 @@ mod tests {
             .iter()
             .map(|v| v.language.as_str())
             .collect();
-        assert_eq!(langs, ["en", "de", "fr", "it", "es"]);
+        assert_eq!(langs, ["en", "de", "fr", "it", "es", "nl"]);
         // The page offers the same, in the same order.
         let page = fs::read_to_string(repo_games().join("../web/games.js")).expect("web/games.js");
-        assert!(page.contains("order: ['en', 'de', 'fr', 'it', 'es']"));
+        assert!(page.contains("order: ['en', 'de', 'fr', 'it', 'es', 'nl']"));
         let ml = m.multilang.as_ref().expect("multilang");
-        for l in &ml.languages {
+        // Dutch from the PlayStation disc: converted, all its files its own, with the English release.
+        let nl = m
+            .variants
+            .iter()
+            .find(|v| v.id == "ps1-nl")
+            .expect("ps1-nl");
+        assert_eq!(nl.base.as_deref(), Some("cd-en"));
+        assert_eq!(nl.disc_id.as_deref(), Some("SLES_03245"));
+        for l in ml.languages.iter().filter(|l| l.variant != "ps1-nl") {
             for f in &l.files {
                 let f = f.to_ascii_lowercase();
                 assert!(

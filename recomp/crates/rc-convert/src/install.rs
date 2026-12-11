@@ -440,51 +440,75 @@ impl Install {
     }
 }
 
-/// Every language of a game in one package (the manifest's `[multilang]`): the base variant's
-/// install whole, and of each other language's install the files the manifest lists for it, below
-/// [`language_dir`], with [`LANGUAGES_FILE`] naming the languages.
+/// Languages of a game in one package (the manifest's `[multilang]`): the base variant's install
+/// whole, of each other language's install the files the manifest lists for it, and the files of
+/// a language converted from another system's disc ([`crate::technomage_psx`]), below
+/// [`language_dir`], with [`LANGUAGES_FILE`] naming the languages, the one to start in first.
 pub struct Multi {
     pub base: Install,
     /// The other languages: the language, its install and its files (lower case), the
     /// manifest's order.
     others: Vec<(String, Install, Vec<String>)>,
+    /// Languages converted from another system's disc.
+    converted: Vec<crate::technomage_psx::PsxLanguage>,
     languages: String,
 }
 
 impl Multi {
-    /// The installs of every language the manifest's `[multilang]` names, in any order: the
-    /// base one with its supplements and CD folders given, the others with their CD folders.
-    pub fn new(installs: Vec<Install>) -> Result<Multi, Error> {
+    /// Every language given, of those the manifest's `[multilang]` names, in any order: the base
+    /// one's install (with its supplements and CD folders given) and any of the others' (with
+    /// their CD folders), the converted ones apart. The package starts in `default` (one of
+    /// them; the base's language if `None`).
+    pub fn new(
+        installs: Vec<Install>,
+        converted: Vec<crate::technomage_psx::PsxLanguage>,
+        default: Option<&str>,
+    ) -> Result<Multi, Error> {
         let mut installs: Vec<Option<Install>> = installs.into_iter().map(Some).collect();
         let first = installs
             .iter()
             .flatten()
             .next()
-            .ok_or("no media for the languages")?;
+            .ok_or("the base release's medium is needed")?;
         let manifest = first.manifest.clone();
         let game = &manifest.game.title;
-        let ml = manifest
-            .multilang
-            .as_ref()
-            .ok_or_else(|| format!("{game} is not offered with every language in one package"))?;
-        let mut take = |id: &str| -> Result<Install, Error> {
+        let ml = manifest.multilang.as_ref().ok_or_else(|| {
+            format!("{game} is not offered with several languages in one package")
+        })?;
+        let mut take = |id: &str| -> Option<Install> {
             installs
                 .iter_mut()
                 .find(|i| i.as_ref().is_some_and(|i| i.variant == id))
                 .and_then(Option::take)
-                .ok_or_else(|| {
-                    let v = manifest.variants.iter().find(|v| v.id == id);
-                    format!(
-                        "the {} release ({id}) is missing",
-                        v.map_or("?", |v| v.language.as_str())
-                    )
-                })
         };
-        let base = take(&ml.base)?;
+        let base = take(&ml.base).ok_or_else(|| {
+            let v = manifest.variants.iter().find(|v| v.id == ml.base);
+            format!(
+                "the {} release ({}), which the others run with, is missing",
+                v.map_or("?", |v| v.language.as_str()),
+                ml.base
+            )
+        })?;
         let mut others = Vec::new();
-        let mut languages = format!("{}\n", base.language());
+        let mut order = vec![base.language().to_string()];
+        let mut converted = converted;
+        let mut kept = Vec::new();
         for l in &ml.languages {
-            let inst = take(&l.variant)?;
+            if let Some(k) = converted.iter().position(|c| c.variant == l.variant) {
+                let c = converted.remove(k);
+                if c.base != ml.base {
+                    return Err(format!(
+                        "{}: runs with {}, not {}",
+                        c.variant, c.base, ml.base
+                    ));
+                }
+                order.push(c.language.clone());
+                kept.push(c);
+                continue;
+            }
+            let Some(inst) = take(&l.variant) else {
+                continue;
+            };
             let files: Vec<String> = l.files.iter().map(|f| f.to_ascii_lowercase()).collect();
             let have: std::collections::BTreeSet<String> = inst
                 .data_files()
@@ -494,24 +518,37 @@ impl Multi {
             if let Some(f) = files.iter().find(|f| !have.contains(*f)) {
                 return Err(format!("{}: no {f} in its medium", inst.variant));
             }
-            languages += &format!("{}\n", inst.language());
+            order.push(inst.language().to_string());
             others.push((inst.language().to_string(), inst, files));
         }
         if let Some(extra) = installs.iter().flatten().next() {
             return Err(format!(
-                "{} ({}) is given twice",
+                "{} ({}): given twice, or not one of the languages",
                 extra.variant,
                 extra.language()
             ));
         }
+        if let Some(extra) = converted.first() {
+            return Err(format!("{}: not one of the languages", extra.variant));
+        }
+        if let Some(d) = default {
+            let k = order
+                .iter()
+                .position(|l| l == d)
+                .ok_or_else(|| format!("{d}: not among the languages given"))?;
+            let l = order.remove(k);
+            order.insert(0, l);
+        }
+        let languages = order.iter().map(|l| format!("{l}\n")).collect();
         Ok(Multi {
             base,
             others,
+            converted: kept,
             languages,
         })
     }
 
-    /// The languages, the base one first.
+    /// The languages, the one the package starts in first.
     pub fn languages(&self) -> Vec<&str> {
         self.languages.lines().collect()
     }
@@ -523,6 +560,12 @@ impl Multi {
             let prefix = language_dir(lang);
             for (p, n) in inst.data_files_kept(&|p| own.iter().any(|f| f == p)) {
                 files.push((format!("{prefix}{p}"), n));
+            }
+        }
+        for c in &self.converted {
+            let prefix = language_dir(&c.language);
+            for (p, data) in &c.files {
+                files.push((format!("{prefix}{p}"), data.len() as u64));
             }
         }
         let mut all: std::collections::BTreeSet<String> = dirs.drain(..).collect();
@@ -549,6 +592,15 @@ impl Multi {
         for (lang, inst, own) in &mut self.others {
             let own = own.clone();
             inst.files_kept(sink, &language_dir(lang), &|p| own.iter().any(|f| f == p))?;
+        }
+        for c in &self.converted {
+            let prefix = language_dir(&c.language);
+            for (p, data) in &c.files {
+                sink.begin(&format!("{prefix}{p}"), data.len() as u64)
+                    .map_err(err)?;
+                sink.write(data).map_err(err)?;
+                sink.end().map_err(err)?;
+            }
         }
         sink.begin(LANGUAGES_FILE, self.languages.len() as u64)
             .map_err(err)?;

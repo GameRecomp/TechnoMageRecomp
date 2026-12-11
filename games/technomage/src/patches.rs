@@ -224,12 +224,13 @@ const KEY_PLATFORM: &str = "RC_PLATFORM";
 const KEY_GAME: &str = "RC_GAME";
 const KEY_LANGUAGE: &str = "RC_LANGUAGE";
 /// The languages' names, the language switch's values (by the game's index).
-const KEY_LANGUAGE_NAMES: [&str; 5] = [
+const KEY_LANGUAGE_NAMES: [&str; 6] = [
     "RC_LANG_GER",
     "RC_LANG_ENG",
     "RC_LANG_FRA",
     "RC_LANG_ITA",
     "RC_LANG_SPA",
+    "RC_LANG_NL",
 ];
 
 /// Our texts by key, in the game's languages (GER, ENG, FRA, ITA, SPA, NL).
@@ -499,6 +500,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
     (KEY_LANGUAGE_NAMES[2], [LANGUAGES[2]; 6]),
     (KEY_LANGUAGE_NAMES[3], [LANGUAGES[3]; 6]),
     (KEY_LANGUAGE_NAMES[4], [LANGUAGES[4]; 6]),
+    (KEY_LANGUAGE_NAMES[5], [LANGUAGES[5]; 6]),
 ];
 
 /// The game's languages by their own names.
@@ -897,7 +899,7 @@ fn show_page(c: &mut Cpu, page: Page) {
             m.st16(k + 0xc, 2);
             m.st16(k + 0xe, 1);
             m.st16(k + 0x10, u16::from((sw.get)()));
-            m.st16(k + 0x12, u16::from(sw.levels - 1));
+            m.st16(k + 0x12, u16::from(sw.levels() - 1));
             m.st16(k + 0x20, 0xffff);
         }
         selected = switch_entry(page, 0);
@@ -984,6 +986,9 @@ struct Switch {
     get: fn() -> u8,
     set: fn(u8),
     levels: u8,
+    /// How many values it has now, if not always `levels` (at most that many): the language's,
+    /// the package's languages.
+    count: Option<fn() -> u8>,
     /// Its values' texts (none: off, on, extended).
     values: &'static [&'static str],
     /// Done when chosen (Enter, a click) with its value, instead of turning it (the panel's
@@ -995,6 +1000,14 @@ struct Switch {
     text: Option<fn(Mem, u8) -> u32>,
 }
 
+impl Switch {
+    /// How many values it has now.
+    fn levels(&self) -> u8 {
+        self.count
+            .map_or(self.levels, |f| f().clamp(1, self.levels))
+    }
+}
+
 /// The graphics page's switches, the options panel's entries (the table has room for five
 /// entries and the end).
 const GRAPHICS: [Switch; 5] = [
@@ -1004,6 +1017,7 @@ const GRAPHICS: [Switch; 5] = [
         get: rc_platform::render::resolution,
         set: rc_platform::render::set_resolution,
         levels: rc_platform::render::RESOLUTIONS,
+        count: None,
         values: &[KEY_ORIGINAL, KEY_X15, KEY_X2, KEY_X25, KEY_X3, KEY_NATIVE],
         act: None,
         changed: None,
@@ -1015,6 +1029,7 @@ const GRAPHICS: [Switch; 5] = [
         get: || u8::from(rc_platform::render::widescreen()),
         set: |v| rc_platform::render::set_widescreen(v != 0),
         levels: 2,
+        count: None,
         values: &[],
         act: None,
         changed: None,
@@ -1026,6 +1041,7 @@ const GRAPHICS: [Switch; 5] = [
         get: || u8::from(rc_platform::render::antialias()),
         set: |v| rc_platform::render::set_antialias(v != 0),
         levels: 2,
+        count: None,
         values: &[],
         act: None,
         changed: None,
@@ -1038,6 +1054,7 @@ const GRAPHICS: [Switch; 5] = [
         set: rc_platform::render::set_show_fps,
         // Off, the frame rate, and with where a frame's time goes.
         levels: 3,
+        count: None,
         values: &[],
         act: None,
         changed: None,
@@ -1049,6 +1066,7 @@ const GRAPHICS: [Switch; 5] = [
         get: rc_platform::render::frame_limit,
         set: rc_platform::render::set_frame_limit,
         levels: 6,
+        count: None,
         values: &[
             KEY_UNLIMITED,
             KEY_FPS30,
@@ -1071,6 +1089,7 @@ const REFINE: [Switch; 2] = [
         get: || u8::from(rc_platform::render::smooth_textures()),
         set: |v| rc_platform::render::set_smooth_textures(v != 0),
         levels: 2,
+        count: None,
         values: &[],
         act: None,
         changed: None,
@@ -1082,6 +1101,7 @@ const REFINE: [Switch; 2] = [
         get: || u8::from(rc_platform::render::smooth_fonts()),
         set: |v| rc_platform::render::set_smooth_fonts(v != 0),
         levels: 2,
+        count: None,
         values: &[],
         act: None,
         changed: None,
@@ -1108,24 +1128,43 @@ const DEV_MENU_SWITCH: Switch = Switch {
     get: || u8::from(DEV_MENU.load(std::sync::atomic::Ordering::Relaxed)),
     set: |v| DEV_MENU.store(v != 0, std::sync::atomic::Ordering::Relaxed),
     levels: 2,
+    count: None,
     values: &[],
     act: None,
     changed: None,
     text: None,
 };
 
-/// The language, in a package of every language: German, English, French, Italian, Spanish
-/// (the game's order; kept in the settings as `language`, `change_language`).
+/// The language, in a package of several: German, English, French, Italian, Spanish, Dutch (the
+/// game's order; kept in the settings as `language`, `change_language`).
 const LANGUAGE_SWITCH: Switch = Switch {
     key: KEY_LANGUAGE,
     name: "",
-    get: || CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed),
+    // The chosen one's place among the package's languages.
+    get: || {
+        let l = CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed);
+        package_languages()
+            .iter()
+            .position(|&p| p == l)
+            .unwrap_or(0) as u8
+    },
     set: |_| {},
     levels: KEY_LANGUAGE_NAMES.len() as u8,
-    values: &KEY_LANGUAGE_NAMES,
+    count: Some(|| package_languages().len() as u8),
+    values: &[],
     act: None,
-    changed: Some(change_language),
-    text: None,
+    changed: Some(|c, v| {
+        if let Some(&l) = package_languages().get(usize::from(v)) {
+            change_language(c, l);
+        }
+    }),
+    text: Some(|m, v| {
+        let l = package_languages()
+            .get(usize::from(v))
+            .copied()
+            .unwrap_or(0);
+        our_text(m, KEY_LANGUAGE_NAMES[usize::from(l)].as_bytes()).unwrap_or(0)
+    }),
 };
 
 /// Whether the pause menu has our developer menu.
@@ -1210,6 +1249,7 @@ const DEV: [Switch; 3] = [
         set: |_| {},
         // Two values of one text: the panel's own keys move past an entry without a range.
         levels: 2,
+        count: None,
         values: &[KEY_APPLY, KEY_APPLY],
         act: Some(full_equipment),
         changed: None,
@@ -1221,6 +1261,7 @@ const DEV: [Switch; 3] = [
         get: || CHEAT.load(std::sync::atomic::Ordering::Relaxed),
         set: |v| CHEAT.store(v, std::sync::atomic::Ordering::Relaxed),
         levels: 3,
+        count: None,
         values: &["OPT_CHEAT_NONE", "OPT_CHEAT_INV", "OPT_CHEAT_GOD"],
         act: None,
         changed: Some(|c, v| {
@@ -1235,6 +1276,7 @@ const DEV: [Switch; 3] = [
         get: || LEVEL.load(std::sync::atomic::Ordering::Relaxed),
         set: |v| LEVEL.store(v, std::sync::atomic::Ordering::Relaxed),
         levels: LEVELS,
+        count: None,
         values: &[],
         act: Some(start_level),
         changed: Some(|_, _| {}),
@@ -1426,14 +1468,14 @@ fn checkbox(c: &mut Cpu, page: Page, i: usize) {
     {
         CHECKBOX_QUIET.store(frame + 8, Ordering::Relaxed);
         if let Some(act) = sw.act {
-            let v = (m.ld16(k + 0x10) as u8).min(sw.levels - 1);
+            let v = (m.ld16(k + 0x10) as u8).min(sw.levels() - 1);
             act(c, v);
         } else {
-            let next = (m.ld16(k + 0x10) + 1) % u16::from(sw.levels);
+            let next = (m.ld16(k + 0x10) + 1) % u16::from(sw.levels());
             m.st16(k + 0x10, next);
         }
     }
-    let value = (m.ld16(k + 0x10) as u8).min(sw.levels - 1);
+    let value = (m.ld16(k + 0x10) as u8).min(sw.levels() - 1);
     if value != (sw.get)() {
         (sw.set)(value);
         match sw.changed {
@@ -1555,7 +1597,7 @@ fn load_settings() {
                 choose_language(v.trim());
             } else if let Some(sw) = all_switches().find(|sw| sw.name == k.trim()) {
                 let v = v.trim().parse::<u8>().unwrap_or(0);
-                (sw.set)(v.min(sw.levels - 1));
+                (sw.set)(v.min(sw.levels() - 1));
             } else if k.trim() == crate::controls::SETTING {
                 crate::controls::set_setting(v.trim());
             } else if k.trim() == crate::controls::TOUCH_SETTING {
@@ -1614,8 +1656,9 @@ pub(crate) fn save_settings() {
 
 // --- Every language in one package ------------------------------------------------------------
 
-/// The languages by the game's index (`LANGUAGE`) as a package of every language names them.
-const LANGUAGE_CODES: [&str; 5] = ["de", "en", "fr", "it", "es"];
+/// The languages by the game's index (`LANGUAGE`) as a package of every language names them
+/// (Dutch, `NL`, from the PlayStation disc).
+const LANGUAGE_CODES: [&str; 6] = ["de", "en", "fr", "it", "es", "nl"];
 
 /// The settings' line for the language chosen in a package of every language.
 const LANGUAGE_SETTING: &str = "language";
@@ -1637,15 +1680,39 @@ fn read_package_languages() {
     else {
         return;
     };
-    if let Some(first) = text.lines().map(str::trim).find(|l| !l.is_empty()) {
+    let codes: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let mut have: Vec<u8> = codes
+        .iter()
+        .filter_map(|c| LANGUAGE_CODES.iter().position(|l| l == c).map(|i| i as u8))
+        .collect();
+    have.sort_unstable();
+    have.dedup();
+    *PACKAGE_LANGUAGES.lock().expect("languages") = have;
+    if let Some(first) = codes.first() {
         choose_language(first);
     }
+}
+
+/// The package's languages (the game's indices, in its order); empty in a package of one.
+static PACKAGE_LANGUAGES: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+fn package_languages() -> Vec<u8> {
+    PACKAGE_LANGUAGES.lock().expect("languages").clone()
 }
 
 /// Choose the language with the code `code` (`de`): the game's index, and its files read
 /// first. Nothing in a package of one language, or for a code the game does not know.
 fn choose_language(code: &str) {
-    if let Some(i) = LANGUAGE_CODES.iter().position(|c| *c == code) {
+    let have = package_languages();
+    if let Some(i) = LANGUAGE_CODES
+        .iter()
+        .position(|c| *c == code)
+        .filter(|&i| have.contains(&(i as u8)))
+    {
         CHOSEN_LANGUAGE.store(i as u8, std::sync::atomic::Ordering::Relaxed);
         rc_runtime::vfs::set_language(Some(code));
     }

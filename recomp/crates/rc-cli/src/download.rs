@@ -64,6 +64,18 @@ pub fn download(
                 languages(m)
             )
         })?;
+    // A language converted from another system's disc runs with its base release: that first.
+    if let Some(base) = &v.base {
+        let b = m
+            .variants
+            .iter()
+            .find(|b| &b.id == base)
+            .ok_or_else(|| format!("{}: no base release {base}", v.id))?;
+        return Ok(vec![
+            download_variant(m, b, true, dest)?,
+            download_variant(m, v, false, dest)?,
+        ]);
+    }
     Ok(vec![download_variant(m, v, true, dest)?])
 }
 

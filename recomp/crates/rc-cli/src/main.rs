@@ -330,6 +330,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 }
                 return package::convert_package(
                     &o.paths,
+                    o.language.as_deref().filter(|l| *l != "all"),
                     o.system.as_deref(),
                     o.templates.as_deref(),
                     o.template.as_deref(),

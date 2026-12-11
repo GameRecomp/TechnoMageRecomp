@@ -19,6 +19,7 @@ pub mod lift;
 pub mod macho;
 pub mod nro;
 pub mod squashfs;
+pub mod technomage_psx;
 pub mod zip;
 
 pub use rc_emit_native;

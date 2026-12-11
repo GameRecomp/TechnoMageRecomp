@@ -180,9 +180,10 @@ let running = false;
 /* The medium (a File) and the files its language needs beside it, in games.js's order. */
 let file = null;
 let extras = [];
-/* Every language in one package instead: per language of game.all.order its medium and what it
- * needs beside it ({ file, extras }), or null. */
+/* Several languages in one package instead: per language its medium and what it needs beside it
+ * ({ file, extras }), or null; and the language the package starts in ('' for the first's). */
 let allMedia = null;
+let startIn = '';
 
 /* The language whose medium has this size. */
 function languageOf(f) {
@@ -192,6 +193,17 @@ function languageOf(f) {
 /* What a language needs beside its medium: the medium's further parts, then the supplements. */
 function besides(lang) {
   return [...(lang.parts || []), ...(lang.supplements || [])];
+}
+
+/* The release a language without one of its own runs with (Dutch: the English one), or null. */
+function baseOf(lang) {
+  return lang.base ? game.languages.find((l) => l.code === lang.base) : null;
+}
+
+/* A language's media for a package of several: the base release first (with what it needs
+ * beside it), then the language's own medium; as { file, extras } once they are Files. */
+function withBase(lang) {
+  return [baseOf(lang), lang];
 }
 
 /* A medium and its further parts as one file (the converter reads them joined). */
@@ -206,10 +218,17 @@ function joined(first, parts) {
 function setFiles(list) {
   const all = [...(list || [])].filter((f) => !/\.cue$/i.test(f.name));
   allMedia = everyLanguage(all);
+  startIn = '';
+  // A language without a release of its own (Dutch) with its base release's files.
+  for (const lang of game.languages.filter((l) => l.base)) {
+    if (allMedia || !all.some((f) => f.size === lang.size)) continue;
+    allMedia = mediaFor(withBase(lang), all);
+    if (allMedia) startIn = lang.code;
+  }
   if (allMedia) {
     file = allMedia[0].file;
     extras = [];
-    $('file-name').textContent = `${game.all.label}: ${all.map((f) => f.name).join(' + ')}`;
+    $('file-name').textContent = all.map((f) => f.name).join(' + ');
     $('start').disabled = false;
     updateNote();
     return;
@@ -257,7 +276,12 @@ function allBesides(lang, k) {
  * unless every one is there. A file serves every language that needs it (the German cover CD is
  * the English release's supplement too). */
 function everyLanguage(all) {
-  const langs = allLanguages();
+  return mediaFor(allLanguages(), all);
+}
+
+/* The files for the languages `langs` (the first the base release, with its supplements), told
+ * apart by their sizes, as { file, extras } per language; null unless all are there. */
+function mediaFor(langs, all) {
   if (!langs.length) return null;
   const bySize = (item) => all.find((f) => f.size === item.size);
   const media = [];
@@ -312,6 +336,10 @@ async function download(item, shown, signal) {
 /* Download the release of `lang` and what it needs beside it, check them, and convert. */
 async function fetchRelease(lang) {
   if (running || downloading) return;
+  if (lang.base) {
+    fetchLanguages(withBase(lang), lang.title, lang.code);
+    return;
+  }
   const note = $('download-note');
   $('error').hidden = true;
   $('result').hidden = true;
@@ -351,7 +379,13 @@ async function fetchRelease(lang) {
 }
 
 /* Download every language's medium (each archived file once), check them, and convert. */
-async function fetchAll() {
+function fetchAll() {
+  fetchLanguages(allLanguages(), game.all.label, '');
+}
+
+/* Download the media of the languages `langs` (the first the base release; each archived file
+ * once), check them, and convert them as one package starting in `code` ('' for the first). */
+async function fetchLanguages(langs, label, code) {
   if (running || downloading) return;
   const note = $('download-note');
   $('error').hidden = true;
@@ -359,7 +393,7 @@ async function fetchAll() {
   for (const b of document.querySelectorAll('#languages button')) b.disabled = true;
   downloading = new AbortController();
   const items = [];
-  for (const [k, lang] of allLanguages().entries()) {
+  for (const [k, lang] of langs.entries()) {
     for (const item of [lang, ...allBesides(lang, k)]) {
       if (!items.some((i) => i.sha256 === item.sha256)) items.push(item);
     }
@@ -369,13 +403,19 @@ async function fetchAll() {
     const files = [];
     for (const [k, item] of items.entries()) {
       current = item;
-      files.push(await download(item, `${game.all.label} (${k + 1} of ${items.length}, ${item.file})`, downloading.signal));
+      files.push(await download(item, `${label} (${k + 1} of ${items.length}, ${item.file})`, downloading.signal));
     }
-    setFiles(files);
-    if (!allMedia) throw new Error('the downloads do not make every language');
+    allMedia = mediaFor(langs, files);
+    startIn = code;
+    if (!allMedia) throw new Error('the downloads are not what the languages need');
+    file = allMedia[0].file;
+    extras = [];
+    $('file-name').textContent = files.map((f) => `${f.name} (${mib(f.size)})`).join(' + ');
+    $('start').disabled = false;
+    updateNote();
     const web = document.querySelector('input[name=system]:checked')?.value === 'web';
     const total = items.reduce((n, i) => n + i.size, 0);
-    note.textContent = `${game.all.label}: downloaded and checked (${mib(total)}).`
+    note.textContent = `${label}: downloaded and checked (${mib(total)}).`
       + (web ? '' : ' Press Convert to make the zip.');
     if (web) start();
   } catch (err) {
@@ -397,8 +437,10 @@ function showLanguages() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'language';
-    const total = [lang, ...besides(lang)].reduce((n, i) => n + i.size, 0);
-    b.title = `${lang.title} (${lang.label}), ${mib(total)} from archive.org`;
+    const needs = lang.base ? [baseOf(lang), ...besides(baseOf(lang)), lang] : [lang, ...besides(lang)];
+    const total = needs.reduce((n, i) => n + i.size, 0);
+    b.title = `${lang.title} (${lang.label}), ${mib(total)} from archive.org`
+      + (lang.base ? ` (with the ${baseOf(lang).label} release, whose speech and pictures it keeps where it has none)` : '');
     const img = document.createElement('img');
     img.src = `flags/${lang.flag || lang.code}.svg`;
     img.alt = '';
@@ -469,7 +511,8 @@ function showNeeds() {
     for (const item of [lang, ...(lang.parts || [])]) medium.append(link(item));
     const beside = document.createElement('td');
     for (const item of lang.supplements || []) beside.append(link(item));
-    if (!(lang.supplements || []).length) beside.textContent = '–';
+    if (lang.base) beside.textContent = `the ${baseOf(lang).label} release's files`;
+    else if (!(lang.supplements || []).length) beside.textContent = '–';
     tr.append(name, medium, beside);
     body.append(tr);
   }
@@ -641,8 +684,8 @@ async function start() {
     finish(false, e.message || 'the converter stopped');
   };
   const media = allMedia;
-  if (webMode) worker.postMessage({ file, extras, media, mode: 'web', game: forGame.id });
-  else worker.postMessage({ file, extras, media, template, game: forGame.id }, [template]);
+  if (webMode) worker.postMessage({ file, extras, media, startIn, mode: 'web', game: forGame.id });
+  else worker.postMessage({ file, extras, media, startIn, template, game: forGame.id }, [template]);
 
   function finish(ok, text, url, name) {
     clearInterval(timer);
