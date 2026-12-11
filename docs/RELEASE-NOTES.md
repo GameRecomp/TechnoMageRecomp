@@ -19,7 +19,9 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
   as the blow) and when the ground shakes (earthquakes, thunder), on every system. The input page's "Force
   feedback" switch turns both off.
 - **Nintendo Switch**: the game's renderer waits for the window's GPU however long it takes to start (it waited
-  five seconds; after a slow start the game could end in the main menu or show a wrong picture).
+  five seconds; after a slow start the game could end in the main menu or show a wrong picture), and keeps the
+  game's textures within a budget of the GPU's memory (it kept them all: after some worlds the GPU was lost and the
+  game ended, after a teleport to Steamertown, say).
 
 ### New
 

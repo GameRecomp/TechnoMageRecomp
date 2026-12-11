@@ -767,6 +767,14 @@ AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took, each
   frames, as Bevy on the Switch draws at the display's rate while the game ran at 20 to 35 frames a second
   there. The game's main menu answers no mouse click (on the desktop either): with touch it is the on-screen
   buttons' (✓).
+- **The GPU's memory** (2026-12-11; on a console, after a teleport to Steamertown: "DeviceLost", Bevy ended the
+  program, and its last words crashed the exit, `_write_r` on a closed file system). The renderer kept the game's
+  textures by their count (dropping old ones only past 2048), and a game's pages come again and again as levels
+  load them, larger with smooth textures: Dreamertown and Steamertown alone hold more than 160 MiB, and the
+  Switch's GPU shares the memory with the guest's 768 MiB and everything else. The textures are kept within a
+  budget of bytes now (160 MiB on the Switch, 384 MiB on phones, 1 GiB else; `RC_TEXTURE_BUDGET` in MiB), the
+  ones used longest ago dropped first, with the bind groups that hold them. With 8 MiB a run to Steamertown made
+  the same picture, pixel for pixel, as without a limit.
 - **The window's GPU, waited for** (2026-12-11). The game's renderer draws on Bevy's device (`gpu::share`) and
   waited five seconds for it; then it made a device of its own. When Bevy took longer than that to start, the
   frames' textures, of the renderer's wgpu instance, were handed to Bevy's: their ids name other textures
