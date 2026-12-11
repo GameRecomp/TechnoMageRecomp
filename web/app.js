@@ -327,7 +327,7 @@ async function clearCache() {
 
 /* Download the release of `lang` and what it needs beside it, check them, and convert. */
 async function fetchRelease(lang) {
-  if (running || downloading) return;
+  if (running || downloading || !riskAccepted()) return;
   if (lang.base) {
     fetchLanguages(withBase(lang), lang.title, lang.code);
     return;
@@ -366,7 +366,7 @@ async function fetchRelease(lang) {
       + `${current.url.replace('/cors/', '/download/')} and choose it below.`);
   } finally {
     downloading = null;
-    for (const b of document.querySelectorAll('#languages button')) b.disabled = running;
+    languageButtons(running);
   }
 }
 
@@ -375,10 +375,24 @@ function fetchAll() {
   fetchLanguages(allLanguages(), game.all.label, '');
 }
 
+/* Downloading from archive.org is the user's own risk: the language buttons and the files'
+ * addresses only once the banner above them is accepted, on every visit (nothing is kept).
+ * Copies of one's own can be chosen without it. */
+let accepted = false;
+
+function riskAccepted() {
+  return accepted;
+}
+
+/* The language buttons enabled unless a download or conversion runs, or the note is not accepted. */
+function languageButtons(busy) {
+  for (const b of document.querySelectorAll('#languages button')) b.disabled = busy || !riskAccepted();
+}
+
 /* Download the media of the languages `langs` (the first the base release; each archived file
  * once), check them, and convert them as one package starting in `code` ('' for the first). */
 async function fetchLanguages(langs, label, code) {
-  if (running || downloading) return;
+  if (running || downloading || !riskAccepted()) return;
   const note = $('download-note');
   $('error').hidden = true;
   $('result').hidden = true;
@@ -417,7 +431,7 @@ async function fetchLanguages(langs, label, code) {
       + `${current.url.replace('/cors/', '/download/')} and choose all of them below.`);
   } finally {
     downloading = null;
-    for (const b of document.querySelectorAll('#languages button')) b.disabled = running;
+    languageButtons(running);
   }
 }
 
@@ -452,8 +466,8 @@ function showLanguages() {
       for (const item of [lang, ...allBesides(lang, k)]) items.set(item.sha256, item.size);
     }
     const total = [...items.values()].reduce((n, size) => n + size, 0);
-    b.title = `Every language in one game (${game.all.size}), English at the start, the language chosen in `
-      + `the game's information page: ${mib(total)} from archive.org`;
+    b.title = `Every language in one game (${game.all.size}), the system's at the start, the language chosen in `
+      + `the game's options: ${mib(total)} from archive.org`;
     const img = document.createElement('img');
     img.src = 'flags/all.svg';
     img.alt = '';
@@ -464,6 +478,7 @@ function showLanguages() {
     b.addEventListener('click', fetchAll);
     box.append(b);
   }
+  languageButtons(running || !!downloading);
   showNeeds();
   // The footer names the releases from the same list.
   const titles = game.languages.map((l) => `${l.label} (${l.title})`);
@@ -476,10 +491,13 @@ function showLanguages() {
  * address, not the /cors/ one the page fetches through). */
 function showNeeds() {
   const link = (item) => {
-    const a = document.createElement('a');
-    a.href = item.url.replace('/cors/', '/download/');
+    // The address only once the note on archive.org is accepted; the name and size always.
+    const a = document.createElement(riskAccepted() ? 'a' : 'span');
+    if (riskAccepted()) {
+      a.href = item.url.replace('/cors/', '/download/');
+      a.rel = 'noopener';
+    }
     a.textContent = item.file;
-    a.rel = 'noopener';
     const code = document.createElement('code');
     code.append(a);
     const size = document.createElement('small');
@@ -813,6 +831,12 @@ guessArch().then((arch) => {
 });
 $('remove').addEventListener('click', removeStored);
 $('clear-cache').addEventListener('click', clearCache);
+$('accept-risk').addEventListener('click', () => {
+  accepted = true;
+  $('risk').hidden = true;
+  languageButtons(running || !!downloading);
+  showNeeds();
+});
 showCache();
 $('reconvert').addEventListener('click', () => { reconvert = true; updateView(); });
 if (!browserCanPlay()) {
