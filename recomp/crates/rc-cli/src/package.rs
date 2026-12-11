@@ -403,7 +403,7 @@ fn open_game(
 /// `recomp extract MEDIA MEDIA… [--out DIR]`: every language of a game into one folder as a
 /// package of them holds its game (the base release whole, the others' own files below
 /// `lang/<language>/`, `recomp-languages.txt`), to run the program on (`--game-dir`); by default
-/// `orig/<game>/all`. A folder there before is replaced.
+/// `orig/<game>/all` (written as `all.part` until it is whole). A folder there before is replaced.
 pub fn extract_languages(
     games: &Path,
     media: &[std::path::PathBuf],
@@ -432,12 +432,18 @@ pub fn extract_languages(
         multi.languages().join("+"),
         dest.display()
     );
-    if dest.exists() {
-        fs::remove_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    // Written beside it first and put in its place when whole: a folder cut short (without
+    // `recomp-languages.txt`, written last) would run as a game of one language.
+    let part = dest.with_extension("part");
+    for d in [&part, &dest] {
+        if d.exists() {
+            fs::remove_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        }
     }
-    fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    fs::create_dir_all(&part).map_err(|e| format!("{}: {e}", part.display()))?;
     let files = game.plan().1.len();
-    game.files(&mut rc_convert::rc_media::DirSink::new(&dest))?;
+    game.files(&mut rc_convert::rc_media::DirSink::new(&part))?;
+    fs::rename(&part, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     eprintln!(
         "{files} files written in {:.1} s",
         t0.elapsed().as_secs_f64()
