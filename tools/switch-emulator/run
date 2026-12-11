@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Run a Switch package in the emulator (Dockerfile beside this script) and take screenshots: never
+# on your own display, in a container with a virtual one.
+#
+#   tools/switch-emulator/run PROGRAM.nro SECONDS EVERY [AT:KEY|AT:tap@X,Y ...]
+#
+# Every EVERY seconds a screenshot (OUT/s<second>.png); at second AT a key held for 0.2 s (Ryubing's
+# keyboard is the Pro Controller: Z = A, X = B, C = X, V = Y, arrows = the directional buttons,
+# W A S D the left stick, Q E = ZL L, O U = ZR R) or a tap on the touch screen at X,Y of the
+# 1280 × 800 window (the screen's 1280 × 720 lie from y = 40 on). OUT (default
+# target/switch-emulator) gets the screenshots, ryujinx.log, the sound (sound.raw: 48 kHz stereo
+# 16-bit) and home/ (the emulator's: its SD card is home/.config/Ryujinx/sdcard, where the game
+# keeps switch/technomagerecomp/log.txt; an env.txt there sets its RC_ options).
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+nro=$(realpath "${1:?the .nro}")
+secs=${2:?seconds}
+every=${3:?seconds between screenshots}
+shift 3
+out=$(realpath -m "${OUT:-$here/../../target/switch-emulator}")
+mkdir -p "$out/home" "$out/shots"
+rm -f "$out"/shots/*.png
+docker build -q -t technomage-switch-emulator "$here" > /dev/null
+# The .nro's folder writable: Ryubing opens the program for reading and writing.
+docker run --rm -v "$out/home":/emu -v "$(dirname "$nro")":/nro -v "$out/shots":/shots \
+  -w /emu -e HOME=/emu -e SDL_AUDIO_DRIVER=disk -e SDL_AUDIO_DISK_OUTPUT_FILE=/shots/sound.raw \
+  -u "$(id -u):$(id -g)" technomage-switch-emulator bash -c '
+nro=$1; secs=$2; every=$3; shift 3
+Xvfb :99 -screen 0 1280x800x24 > /dev/null 2>&1 &
+sleep 2
+DISPLAY=:99 /opt/ryujinx/publish/Ryujinx --no-gui --memory-manager-mode SoftwarePageTable \
+  --input-id-1 0 "/nro/$nro" > /shots/ryujinx.log 2>&1 &
+for ((t = 0; t < secs; t++)); do
+  for k in "$@"; do
+    [ "${k%%:*}" = "$t" ] || continue
+    v=${k#*:}
+    case "$v" in
+      tap@*) xy=${v#tap@}; DISPLAY=:99 xdotool mousemove "${xy%,*}" "${xy#*,}" mousedown 1 sleep 0.25 mouseup 1 ;;
+      *) DISPLAY=:99 xdotool keydown "$v" sleep 0.2 keyup "$v" ;;
+    esac
+  done
+  if (( t % every == 0 )); then
+    DISPLAY=:99 xwd -root -silent | convert xwd:- "/shots/s$(printf %04d "$t").png"
+  fi
+  sleep 1
+done
+pkill -f Ryujinx || true' run "$(basename "$nro")" "$secs" "$every" "$@"
+echo "switch-emulator: $out/shots, the game's log in $out/home/.config/Ryujinx/sdcard/switch/technomagerecomp/"

@@ -3004,6 +3004,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "jpeg-encoder"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b454d911ac55068f53495488d8ccd0646eaa540c033a28ee15b07838afafb01f"
+
+[[package]]
 name = "js-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4392,7 +4398,9 @@ dependencies = [
  "objc2-avf-audio",
  "objc2-game-controller",
  "pollster",
+ "raw-window-handle",
  "wgpu",
+ "wgpu-hal",
  "winit",
 ]
 
@@ -4975,6 +4983,7 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 name = "technomage"
 version = "1.0.4"
 dependencies = [
+ "jpeg-encoder",
  "rc-abi",
  "rc-hle",
  "rc-manifest",
