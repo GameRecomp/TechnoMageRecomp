@@ -2,6 +2,8 @@
 // Debugging with the C/C++ extension (gdb on Linux, the Visual Studio debugger on Windows).
 // Each configuration builds the active CMake preset first and starts <build dir>/bin/, which
 // is that preset's cargo build. "dev" has full debug information; "release" has line tables.
+// The debugger is rustup's rust-gdb by its path (~/.cargo/bin): VS Code started from the desktop
+// often has no ~/.cargo/bin on its PATH, and then a bare "rust-gdb" is not found.
 {
   "version": "0.2.0",
   "configurations": [
@@ -15,7 +17,7 @@
       "cwd": "${workspaceFolder}",
       "environment": [{ "name": "RUST_BACKTRACE", "value": "1" }],
       "MIMode": "gdb",
-      "miDebuggerPath": "rust-gdb",
+      "miDebuggerPath": "${userHome}/.cargo/bin/rust-gdb",
       "setupCommands": [
         { "text": "-enable-pretty-printing", "ignoreFailures": true },
         { "text": "set breakpoint pending on", "ignoreFailures": true }
@@ -36,7 +38,7 @@
       "cwd": "${workspaceFolder}",
       "environment": [{ "name": "RUST_BACKTRACE", "value": "1" }],
       "MIMode": "gdb",
-      "miDebuggerPath": "rust-gdb",
+      "miDebuggerPath": "${userHome}/.cargo/bin/rust-gdb",
       "setupCommands": [
         { "text": "-enable-pretty-printing", "ignoreFailures": true },
         { "text": "set breakpoint pending on", "ignoreFailures": true }
@@ -57,7 +59,7 @@
       "cwd": "${workspaceFolder}",
       "environment": [{ "name": "RUST_BACKTRACE", "value": "1" }],
       "MIMode": "gdb",
-      "miDebuggerPath": "rust-gdb",
+      "miDebuggerPath": "${userHome}/.cargo/bin/rust-gdb",
       "setupCommands": [
         { "text": "-enable-pretty-printing", "ignoreFailures": true },
         { "text": "set breakpoint pending on", "ignoreFailures": true }
@@ -89,7 +91,7 @@
         }
       ],
       "MIMode": "gdb",
-      "miDebuggerPath": "rust-gdb",
+      "miDebuggerPath": "${userHome}/.cargo/bin/rust-gdb",
       "setupCommands": [
         { "text": "-enable-pretty-printing", "ignoreFailures": true },
         { "text": "set breakpoint pending on", "ignoreFailures": true }
@@ -110,7 +112,7 @@
       "cwd": "${workspaceFolder}",
       "environment": [{ "name": "RUST_BACKTRACE", "value": "1" }],
       "MIMode": "gdb",
-      "miDebuggerPath": "rust-gdb",
+      "miDebuggerPath": "${userHome}/.cargo/bin/rust-gdb",
       "setupCommands": [
         { "text": "-enable-pretty-printing", "ignoreFailures": true },
         { "text": "set breakpoint pending on", "ignoreFailures": true }
@@ -128,7 +130,7 @@
       "program": "${command:cmake.buildDirectory}/bin/technomage",
       "processId": "${command:pickProcess}",
       "MIMode": "gdb",
-      "miDebuggerPath": "rust-gdb",
+      "miDebuggerPath": "${userHome}/.cargo/bin/rust-gdb",
       "setupCommands": [{ "text": "-enable-pretty-printing", "ignoreFailures": true }],
       "windows": {
         "type": "cppvsdbg",

@@ -369,8 +369,9 @@ VS Code picks a preset from `CMakePresets.json`, and `.vscode/` has the tasks an
 The builds land in cargo's `target/` as usual and are linked (copied on Windows) into `build/<preset>/bin/`, which
 the debug configurations start: the game in German, English or every language (`orig/technomage/all`, from the
 task "download and extract every language"), the scripted run to the first room, `recomp
-lift`, and attaching to a running game. They use gdb through `rust-gdb` on Linux (from rustup; VS Code must find
-it on `PATH`) and the Visual Studio debugger on Windows. From a terminal:
+lift`, and attaching to a running game. They use gdb through rustup's `rust-gdb` on Linux, by its path
+`~/.cargo/bin/rust-gdb` (VS Code started from the desktop often lacks `~/.cargo/bin` on its `PATH`, and a bare
+`rust-gdb` then failed with "Unable to start debugging"), and the Visual Studio debugger on Windows. From a terminal:
 
 ```sh
 cmake --preset release
