@@ -362,11 +362,13 @@ VS Code picks a preset from `CMakePresets.json`, and `.vscode/` has the tasks an
 | `lift` | `recomp lift RC_GAME_DIR` again (writes only the files that changed) |
 | `recomp` | the recompiler, always `--release` |
 | `inputs` | `recomp download` and `recomp extract` for `RC_LANGUAGE` into `orig/` |
+| `inputs-all` | every language in one folder, `orig/technomage/all` (`recomp extract --download technomage --language all --dest orig`: the converter's package of every language unpacked, Dutch converted from its CHD; the media downloaded where missing) |
 | `run`, `web` | play `RC_GAME_DIR`; `tools/build-web out/site` |
 | `audit`, `fmt`, `clippy`, `cargo-test` | the checks, also CTest tests (`ctest --preset release`) |
 
 The builds land in cargo's `target/` as usual and are linked (copied on Windows) into `build/<preset>/bin/`, which
-the debug configurations start: the game in German or English, the scripted run to the first room, `recomp
+the debug configurations start: the game in German, English or every language (`orig/technomage/all`, from the
+task "download and extract every language"), the scripted run to the first room, `recomp
 lift`, and attaching to a running game. They use gdb through `rust-gdb` on Linux (from rustup; VS Code must find
 it on `PATH`) and the Visual Studio debugger on Windows. From a terminal:
 
