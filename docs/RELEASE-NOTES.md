@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- **Vibration for hits, none at every jump**: the game's force feedback pushed a joystick up at a jump and down
+  at a landing, which a gamepad played as a jolt each time; now a gamepad vibrates when the hero is hit (as strong
+  as the blow) and when the ground shakes (earthquakes, thunder), on every system. The input page's "Force
+  feedback" switch turns both off.
 - **Nintendo Switch**: the game's renderer waits for the window's GPU however long it takes to start (it waited
   five seconds; after a slow start the game could end in the main menu or show a wrong picture).
 

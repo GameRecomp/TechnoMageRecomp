@@ -1966,6 +1966,63 @@ fn change_language(c: &mut Cpu, v: u8) {
     OPTIONS_STALE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+// --- Force feedback ------------------------------------------------------------------------------
+
+/// The game's forces for a force-feedback joystick (definitions named at `0x580440`: JUMP,
+/// LAND, QUAKE, THUNDER), each with a curve of x and y forces (signed bytes). A jump pushes the
+/// stick up once (`0x5803a0`, its curve `0x580380`), a landing down once (`0x5803c0`,
+/// `0x580384`); an earthquake and thunder shake it (their curve `0x580388`). The HLE hands the
+/// force's strength to the gamepads as vibration, which a push is not: the jump and the landing
+/// get a curve of no force, so only shaking forces vibrate.
+const PUSH_FORCES: [u32; 2] = [0x0058_03a0, 0x0058_03c0];
+
+fn quiet_pushes(m: Mem) {
+    static NONE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let none = match NONE.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => {
+            let at = rc_runtime::vm::heap_alloc(m, 16, true);
+            NONE.store(at, std::sync::atomic::Ordering::Relaxed);
+            at
+        }
+        at => at,
+    };
+    for def in PUSH_FORCES {
+        m.st32(def, none);
+    }
+}
+
+/// The hero's character, live (the saved game's at `0x738c` is packed from it before saving):
+/// its hit points (`i16` at +0xe), maximum (+0x10), poison still to drain (+0x12).
+const CHARACTER: u32 = 0x0059_8814;
+/// The input page's "Force Feedback" switch (non-zero: on).
+const FORCE_FEEDBACK: u32 = 0x0055_b828;
+
+/// A hit the hero takes vibrates (the game has no force for it): once a frame, when the hit
+/// points fall by more than the poison drains, a pulse as strong as the blow is against the
+/// maximum (from 0.4 to 1, 200 ms). Not when the maximum changes (a level up, a saved game
+/// loaded) or with the game's force feedback switched off.
+fn hits(m: Mem) {
+    static LAST: Mutex<Option<(i16, i16, i16)>> = Mutex::new(None);
+    let now = (
+        m.ld16(CHARACTER + 0xe) as i16,
+        m.ld16(CHARACTER + 0x10) as i16,
+        m.ld16(CHARACTER + 0x12) as i16,
+    );
+    let mut last = LAST.lock().expect("hit points");
+    if let Some((hp, max, poison)) = *last {
+        let lost = i32::from(hp) - i32::from(now.0);
+        let drained = (i32::from(poison) - i32::from(now.2)).max(0);
+        if now.1 == max && max > 0 && lost > drained && m.ld32(FORCE_FEEDBACK) != 0 {
+            let blow = (lost - drained) as f32 / f32::from(max);
+            rc_platform::rumble::pulse(0.4 + 0.6 * blow.min(1.0), 200);
+            if rc_runtime::host::env("RC_TRACE").is_some_and(|t| t.contains("rumble")) {
+                rc_runtime::log!("[rumble] hit: {} of {max} hit points", lost - drained);
+            }
+        }
+    }
+    *last = Some(now);
+}
+
 // --- The mouse pointer as a hardware cursor --------------------------------------------------------
 
 /// The part of the screen around the mouse position the pointer is looked for in (it is about
@@ -2042,6 +2099,8 @@ fn draw_ot(c: &mut Cpu) {
         call_original(c, DRAW_OT);
         return;
     }
+    quiet_pushes(c.mem());
+    hits(c.mem());
     let open = character_menu(c.mem().ld32(PAUSE_STATE));
     SPLIT.store(open, Ordering::Relaxed);
     TRADE.store(trade_screen(c.mem().ld32(PAUSE_STATE)), Ordering::Relaxed);

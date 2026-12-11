@@ -456,6 +456,19 @@ format needs a host service **(open)**.
   direction and magnitude (their length, up to 10 000) with `DIEP_START` (`SetParameters`, flags `0x20000140`):
   zero in a quiet room (seen in a scripted run), more when the hero is hit or the ground shakes. The page's
   "Force Feedback" switch (`0x55b828`) turns it off. A gamepad vibrates with that magnitude.
+- **The forces** (2026-12-11; a gamepad vibrated at every jump). Up to five run at once in slots at `0x5a8280`
+  (16 bytes: active, the definition, the time; `0x5a82d0` counts them), started by `0x401bea`; the definitions are
+  named at `0x580440`: JUMP (`0x5803a0`), LAND (`0x5803c0`), QUAKE (`0x5803e0`) and THUNDER (`0x580420`), each
+  with a curve of x and y forces (signed bytes, the pointer first). A jump's curve (`0x580380`) is one push up
+  (-127), a landing's (`0x580384`) one down: for a joystick that pushes back, three frames each; the earthquake's
+  and the thunder's (`0x580388`) go round in a circle, a shaking. As vibration a push is a jolt at each jump and
+  landing (0.5 for about 150 ms): the patches give the jump and the landing a curve of no force, so a gamepad
+  vibrates only when the ground shakes. Called with a definition and two 16-bit values (`0x1000` each for a jump),
+  `0x401bea` starts a force: the thunder's gives 0.7 to 1.0, the earthquake's a strength rising from 0.13.
+- **Hits** have no force. The hero's character lives at `0x598814` (the saved game's block at `0x738c` is packed
+  from it): hit points `i16` at +0xe, the maximum at +0x10, poison still to drain at +0x12. The patches give a
+  hit a vibration of their own (`rc_platform::rumble::pulse`, 0.4 to 1 by the blow against the maximum, 200 ms)
+  when the hit points fall by more than the poison drains, the maximum unchanged and the force feedback switch on.
 - **Gamepads on Android** reach a NativeActivity only as input events on its one queue (there is no API to ask
   a pad's state, `/dev/input` is closed to apps, Google's GameController library is C++). Bevy's window (winit
   0.30 through android-activity 0.6) reads that queue: it passes the buttons on as keys without a code of its

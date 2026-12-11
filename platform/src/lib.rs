@@ -373,7 +373,8 @@ pub(crate) fn now_ms() -> u64 {
 
 /// The gamepads' vibration, as the game asks for it (its force feedback): a strength from 0 to 1
 /// that the backends follow (Bevy's gamepads, Android's through JNI, the browser's). It lapses
-/// a quarter of a second after the game last set it, so a game that stops asking stops it.
+/// a quarter of a second after the game last set it, so a game that stops asking stops it; a
+/// game's patches can add short pulses of their own (`pulse`).
 pub mod rumble {
     use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
@@ -389,12 +390,30 @@ pub mod rumble {
         SET_AT.store(now_ms(), Ordering::Relaxed);
     }
 
+    static PULSE: AtomicU32 = AtomicU32::new(0);
+    static PULSE_UNTIL: AtomicU64 = AtomicU64::new(0);
+
+    /// A short vibration of its own beside the game's force (a hit the hero takes): `strength`
+    /// (0 to 1) for `ms` milliseconds, the stronger of it and the force while it lasts.
+    pub fn pulse(strength: f32, ms: u64) {
+        PULSE.store(strength.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        PULSE_UNTIL.store(now_ms() + ms, Ordering::Relaxed);
+    }
+
     /// The strength to vibrate with now.
     pub fn strength() -> f32 {
-        if now_ms().saturating_sub(SET_AT.load(Ordering::Relaxed)) > LAPSE_MS {
-            return 0.0;
-        }
-        f32::from_bits(STRENGTH.load(Ordering::Relaxed))
+        let now = now_ms();
+        let force = if now.saturating_sub(SET_AT.load(Ordering::Relaxed)) > LAPSE_MS {
+            0.0
+        } else {
+            f32::from_bits(STRENGTH.load(Ordering::Relaxed))
+        };
+        let pulse = if now < PULSE_UNTIL.load(Ordering::Relaxed) {
+            f32::from_bits(PULSE.load(Ordering::Relaxed))
+        } else {
+            0.0
+        };
+        force.max(pulse)
     }
 }
 
