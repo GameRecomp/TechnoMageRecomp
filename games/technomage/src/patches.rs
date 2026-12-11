@@ -2459,16 +2459,20 @@ fn draw_split(c: &mut Cpu) {
         } else if (copies..copies + BACKGROUND_COPIES * PRIM_SIZE).contains(&node) {
             // One of our copies (below): as it is.
         } else if bucket == 0x3ff {
-            // The background: quads of a dark gradient over the 640 pixels, drawn first and
-            // setting the depth (the game clears it no other way). Over the whole width, and
-            // black: beyond the 640 pixels it would show where the game never shows anything
-            // (beside a room's black surroundings). Over the middle 640 pixels a copy in its
-            // own colours after it: through holes in the world (under a crystal's pedestal,
-            // which it adds light to) the game shows the gradient, and black there changed
-            // what such things look like.
+            // The background: quads of a gradient over the 640 pixels, drawn first and setting
+            // the depth (the game clears it no other way). Over the whole width. The usual dark
+            // gradient black: beyond the 640 pixels it would show where the game never shows
+            // anything (beside a room's black surroundings). Over the middle 640 pixels a copy
+            // in its own colours after it: through holes in the world (under a crystal's
+            // pedestal, which it adds light to) the game shows the gradient, and black there
+            // changed what such things look like. A level's fog colour (Dreamertown by day
+            // green, the canyon blue) in its own colours: there the ground fades into it at the
+            // tile radius's edge, and the top of the wider picture showed it over the middle
+            // 640 pixels only, black beside (`fog_colour`).
             let code = m.ld8(node + 0xf);
             let offsets = vertex_offsets(code);
             let xs: Vec<i16> = offsets.iter().map(|&o| m.ld16(node + o) as i16).collect();
+            let fog = fog_colour(m, node, &offsets);
             if xs.iter().all(|x| (0..=gw as i16).contains(x)) {
                 if copied < BACKGROUND_COPIES {
                     let copy = copies + copied * PRIM_SIZE;
@@ -2509,7 +2513,7 @@ fn draw_split(c: &mut Cpu) {
                     set(node + o + 2, y as u8);
                     set(node + o + 3, (y >> 8) as u8);
                     // The vertex's colour before it (the first one's is the command's word).
-                    if code & 0x10 != 0 || o == 0x10 {
+                    if !fog && (code & 0x10 != 0 || o == 0x10) {
                         for b in 0..3 {
                             set(node + o - 4 + b, 0);
                         }
@@ -2689,6 +2693,24 @@ fn draw_split(c: &mut Cpu) {
         m.st8(a, v);
     }
 }
+
+/// Whether a background quad (bucket `0x3ff`) has a level's fog colour rather than the usual
+/// dark gradient (`101c18` to `080a08`) or black: a channel of a vertex above `0x20`. Dreamertown
+/// by day is green (`206828`), the fairy forest dark green, the canyon blue, the ruins olive.
+fn fog_colour(m: Mem, node: u32, offsets: &[u32]) -> bool {
+    // Each vertex's colour is the word before it (the first one's the command's word); a flat
+    // primitive has only the first.
+    let gouraud = m.ld8(node + 0xf) & 0x10 != 0;
+    let colours = if gouraud { offsets } else { &offsets[..1] };
+    colours.iter().any(|&o| {
+        m.ld32(node + o - 4).to_le_bytes()[..3]
+            .iter()
+            .any(|&c| c > FOG_DARK)
+    })
+}
+
+/// The brightest channel the usual dark background gradient has (`0x1c`), with room.
+const FOG_DARK: u8 = 0x20;
 
 /// The four boxes of the selected weapon, spell, defence item and tool as the game shows them
 /// while playing: their left edge, the first one's top, the step down, their size.
