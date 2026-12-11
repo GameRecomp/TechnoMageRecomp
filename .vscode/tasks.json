@@ -39,6 +39,13 @@
       "problemMatcher": []
     },
     {
+      "label": "download and extract every language",
+      "type": "cmake",
+      "command": "build",
+      "targets": ["inputs-all"],
+      "problemMatcher": []
+    },
+    {
       "label": "run game",
       "type": "cmake",
       "command": "build",

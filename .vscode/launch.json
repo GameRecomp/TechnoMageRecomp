@@ -48,6 +48,27 @@
       }
     },
     {
+      "name": "TechnoMage (every language)",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "build game",
+      "program": "${command:cmake.buildDirectory}/bin/technomage",
+      "args": ["--game-dir", "${workspaceFolder}/orig/technomage/all"],
+      "cwd": "${workspaceFolder}",
+      "environment": [{ "name": "RUST_BACKTRACE", "value": "1" }],
+      "MIMode": "gdb",
+      "miDebuggerPath": "rust-gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "text": "set breakpoint pending on", "ignoreFailures": true }
+      ],
+      "windows": {
+        "type": "cppvsdbg",
+        "program": "${command:cmake.buildDirectory}/bin/technomage.exe",
+        "console": "integratedTerminal"
+      }
+    },
+    {
       "name": "TechnoMage, scripted to the first room (headless, virtual clock)",
       "type": "cppdbg",
       "request": "launch",
