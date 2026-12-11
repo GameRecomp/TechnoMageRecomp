@@ -154,6 +154,15 @@ browser. To try one without a shell template: a template from any file (`recomp 
 --system linux --shell FILE -o t.zip`), `convert --template t.zip --out all.zip` with the five media, and the game
 from it with `target/release/technomage --game-dir <unpacked>/TechnoMage/data/game`.
 
+**Dutch** comes from the PlayStation disc (variant `ps1-nl`, its base `cd-en`): `recomp download … technomage nl`
+fetches the English release (with its supplement) and the disc's CHD, and `convert --language nl` with both makes a
+package of English and Dutch started in Dutch (`--language` names the language a package of several starts in).
+The CHD is read by `rc_media::chd` and converted when it is opened (`rc_convert::technomage_psx`, about 12 s): the
+texts as they are into `lang/nl/Txt/NL/`, each world's speech from its XA stream into `lang/nl/cd/Spc/<world>.PCK`,
+and `techmage.cfg` (`LANGUAGE = 5`). `RC_PSX_DISC=<disc> RC_PSX_OUT=<folder> cargo test -p rc-convert --release --
+--ignored convert_a_disc` writes those files from a disc (a CHD or a raw `.bin`) for a look. The language switch
+offers a package's own languages (`recomp-languages.txt`).
+
 ### Linux: AppStream and the desktop entry
 
 The game's desktop integration is in `games/technomage/linux/`, named by its application id

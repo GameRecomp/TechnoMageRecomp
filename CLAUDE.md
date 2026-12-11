@@ -16,7 +16,8 @@ English, French, Italian and Spanish. The converter (CLI and page) builds packag
 Windows and Linux (x86-64, ARM64), macOS, Android, iOS (sideloaded) and the browser. Every system checked by hand by
 the maintainer. Since 2026-12-11 also the Nintendo Switch (homebrew `.nro`: Bevy and wgpu on Mesa's GLES, all of it
 in `platform/src/horizon/`, built by `tools/build-switch` in devkitPro's image; tested in Ryubing with
-`tools/switch-emulator`, not on a console) and every language in one package (`--language all`). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
+`tools/switch-emulator`, not on a console), every language in one package (`--language all`) and Dutch, converted
+from the PlayStation disc (`ps1-nl`, `rc_convert::technomage_psx`). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
 `docs/RELEASE-NOTES.md`.
 
 ```sh

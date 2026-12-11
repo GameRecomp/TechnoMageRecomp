@@ -4,8 +4,9 @@
 
 **Play *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*) natively on Windows,
 Linux (x86-64 and ARM64), macOS, Android, iOS and the Nintendo Switch (homebrew), or right in your browser.** The game by Sunflowers is abandonware and archived on archive.org; the
-converter downloads the release in the language you choose (German, English, French, Italian or Spanish), or all
-five for one game whose language you choose in the game, and builds the game from it, on your machine.
+converter downloads the release in the language you choose (German, English, French, Italian, Spanish, or Dutch
+from the PlayStation version), or all of them for one game whose language you choose in the game, and builds the
+game from it, on your machine.
 
 **→ [Open the converter in your browser](https://gamerecomp.github.io/TechnoMageRecomp/)**: it builds the game for
 your system, or lets you play it right there.
@@ -25,7 +26,7 @@ fifth project on the toolchain of [TropicoRecomp](https://github.com/GameRecomp/
 
 | Game | Languages |
 |------|-----------|
-| TechnoMage | German (SCREENFUN 03/2004 full version), English (European release), French, Italian, Spanish |
+| TechnoMage | German (SCREENFUN 03/2004 full version), English (European release), French, Italian, Spanish; Dutch from the PlayStation version (its texts and speech, with the English release) |
 
 Each is pinned by its checksum ([docs/TARGETS.md](docs/TARGETS.md)).
 
@@ -49,12 +50,18 @@ the browser. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and
    machine: `--system linux-arm64` or `windows-arm64`. On a Mac: `--system macos` writes `TechnoMage.app`
    (Apple silicon and Intel; not signed with a developer ID, so open it the first time with right-click → Open).
 
-**Every language in one game:** `recomp download --dest media technomage all` fetches the five releases (about
-3.9 GB), and `recomp convert --system linux media/TECHNOMAGE.mdf media/2004-03.BIN media/TECHNOMAGE.ISO
-media/tecnomage.img media/TechnoMage_PC_CD_2000_ES.tar.001` builds one game of all of them (about 1.6 GiB instead of
-0.9 GiB for one language: what the languages share is in it once, only their speech, texts and some graphics
-several times). It starts in English; "Show information" in the pause menu has the language, kept for the next
-start. On the converter page: "All languages".
+**Every language in one game:** `recomp download --dest media technomage all` fetches the releases (about
+4.3 GB), and `recomp convert --system linux` with all of them (`media/TECHNOMAGE.mdf media/2004-03.BIN
+media/TECHNOMAGE.ISO media/tecnomage.img media/TechnoMage_PC_CD_2000_ES.tar.001 "media/TechnoMage - De Terugkeer der
+Eeuwigheid (Netherlands).chd"`) builds one game of them (about 1.8 GiB instead of 0.9 GiB for one language: what the
+languages share is in it once, only their speech, texts and some graphics several times). It starts in English;
+"Show information" in the pause menu has the language, kept for the next start. On the converter page: "All
+languages".
+
+**Dutch** (Nederlands): no PC release has it; the PlayStation version does. `recomp convert --download technomage
+--language nl --system linux` (or "Nederlands" on the converter page) fetches the English release and the Dutch
+PlayStation disc, converts the disc's texts and speech into the PC game's and builds the English game with Dutch in
+it, started in Dutch (the pictures and videos are the English release's).
 
 Or play in the browser: on the [converter page](https://gamerecomp.github.io/TechnoMageRecomp/), choose
 "Browser" and a language; the game is stored in the browser and runs on its page (a current Chrome, Edge or

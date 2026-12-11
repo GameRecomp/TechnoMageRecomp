@@ -4,6 +4,9 @@
 
 ### New
 
+- **Dutch** (Nederlands): no PC release had it; the PlayStation version's texts and speech are converted into the
+  PC game's (with the English release's program, pictures and videos): `recomp convert --download technomage
+  --language nl --system …`, or "Nederlands" on the converter page. Dutch is also part of "All languages".
 - **Nintendo Switch** (homebrew): `recomp convert --system switch` (or "Nintendo Switch" on the converter
   page) writes `TechnoMage.nro`, the whole game in one program. Copy it to `/switch/` on the SD card and start
   it from the homebrew menu opened over a game (hold R while starting one; from the album there is too little

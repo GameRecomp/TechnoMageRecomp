@@ -12,6 +12,7 @@ from the fixed URLs below.
 | `cd-en` | European English CD, volume `TECHNOMAGE`, 2001-05-03 | [`TechnoMage_Return_of_Eternity_Europe`](https://archive.org/details/TechnoMage_Return_of_Eternity_Europe) | `TECHNOMAGE.mdf` inside `Disc.rar` (raw MODE1/2352, Alcohol) | 840 680 064 | `178a16bf56c4a2b65298be6202c25d8e0bf355b76018a7ab0d45da75e5786450` | after 1.04 (linked 2001-04-25) |
 | `cd-fr` | French CD (*En quête de l'éternité*), volume `TECHNOMAGE`, 2001-05-02 | [`technomage_pc-fr`](https://archive.org/details/technomage_pc-fr) | `TECHNOMAGE.ISO` (cooked) | 732 323 840 | `69d3d23341cab17970654f72b2d50d6a5ac30ce5ec91e0016c140df866d438df` | runs on the cover CD's 1.04 |
 | `cd-it` | Italian CD (*Ritorno dell'eternità*), volume `TECHNOMAGE`, 2001-05-02 | [`tecnomage`](https://archive.org/details/tecnomage) | `tecnomage.img` (CloneCD, raw MODE1/2352) | 834 701 280 | `0e7bf89c76917e16abeb42ba2802bf9b844266b746068b29df708019e8133e98` | runs on the cover CD's 1.04 |
+| `ps1-nl` | Dutch PlayStation CD (*De Terugkeer der Eeuwigheid*, SLES-03245), volume `SLES_03245`; with `cd-en` | [`twisted-metal-4-usa`](https://archive.org/details/twisted-metal-4-usa) ("PSX CHD ROMS T") | `TechnoMage - De Terugkeer der Eeuwigheid (Netherlands).chd` (CHD v5, MD5 `69bef48d…` as the redump collection's) | 418 168 847 | `88cf65867ca6d9c018947af4f46c288a3824e94d329e55033c5546d176a0d9ea` | its texts and speech, converted |
 | `cd-es` | Spanish CD (*El retorno de la Eternidad*), volume `TECHNOMAGE` (image rebuilt 2023-05-17) | [`Videogame_hgftssa`](https://archive.org/details/Videogame_hgftssa) | `TechnoMage_PC_CD_2000_ES.tar.001` + `.002`: a tar holding a 7z (LZMA2) holding the ISO | 367 001 600 + 286 791 680 | `a6d4f801d0203b6a93f5b4314da7f7b3caff3e4d1a5444443d31396dc6320da3`, `2a1816fc0ee8844cbf28815feb763bf2c3c7dffe6f862e9abf6d7a0cbe9d475d` | runs on the cover CD's 1.04 |
 
 Download URLs (fixed; the page uses `/cors/` instead of `/download/`):
@@ -21,6 +22,7 @@ Download URLs (fixed; the page uses `/cors/` instead of `/download/`):
 - `https://archive.org/download/technomage_pc-fr/TECHNOMAGE.ISO`
 - `https://archive.org/download/tecnomage/tecnomage.img`
 - `https://archive.org/download/Videogame_hgftssa/TechnoMage_PC_CD_2000_ES.tar.001` and `….tar.002`
+- `https://archive.org/download/twisted-metal-4-usa/TechnoMage%20-%20De%20Terugkeer%20der%20Eeuwigheid%20%28Netherlands%29.chd`
 
 The `.cue` (`2004-03.CUE`, `MODE2/2352`) and the `.mds` are not needed.
 
@@ -35,6 +37,14 @@ The executable: the German cover CD's `TechnoMage.exe` (1.04, no copy protection
 supplement), and of `cd-de`, `cd-fr`, `cd-it` and `cd-es` only the files `game.toml` lists (speech, texts, the
 pictures that differ), below `lang/<language>/`; their supplements are not needed. RESEARCH.md, "Every language
 in one package".
+
+### Dutch (`ps1-nl`)
+
+No PC release has Dutch. The PlayStation version's texts (`TXT/NL/`, the PC's format) and speech (XA) are converted
+into the PC game's (`rc_convert::technomage_psx`) and join the English release (`base = "cd-en"`, with its
+supplement) below `lang/nl/`; its pictures are not used. The disc is recognised by its volume name `SLES_03245`.
+Its other copies on archive.org (the redump collections `Redump.orgSonyPlayStation-PAL-T`,
+`sony-playstation-t-redump-collection`) need a login; this one is served with CORS.
 
 ### Supplement of `cd-fr`, `cd-it`, `cd-es`
 

@@ -121,6 +121,26 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
   **(open)**, and the German patch 1.04), `isbn_9785699398751` (Russian), `24_20240222` (soundtrack MP3s), the
   PlayStation version, magazine CDs with demos (PC Action 03, 05, 06/2001, Game On! 06/2001), and the scene
   and patch collections.
+- **Dutch** (checked 2026-12-11): the Dutch release is the PlayStation version only (SLES-03245; raw
+  MODE2/2352). The PlayStation versions keep the PC's texts: the Italian one's (SLES-03243, archive.org)
+  `TXT/ITA/*.DLG` are byte-identical to the Italian PC CD's, and the Dutch disc's `TXT/NL/*.DLG` (Windows-1252)
+  have exactly the English PC files' keys, in the PC's format. `NL` is the PC executable's sixth language
+  (`0x56217c`, index 5; its key caps `KEY_ENGLISH`): they run as `Txt/NL/` with `LANGUAGE = 5` (checked: the first
+  room's dialogue in Dutch, with the PC's key caps). Its pictures are the PlayStation's own (`GFX/*.TPL`, a tenth of
+  the PC's high-resolution ones): the Dutch package keeps the English release's.
+- **The speech, PlayStation and PC.** The PC's `Spc/<world>.PCK`: a count (u32), per line 40 bytes (the name, NUL,
+  `WAV`; its offset from the end of this directory and its length), then the lines, each a WAV file (IMA ADPCM,
+  22 050 Hz mono, blocks of 512 bytes) with every byte XORed with `0xAA` plus its position, which the game undoes
+  before it hands the file to Miles (`0x51b970`, the loop after reading a line). The PlayStation's
+  `XA/<world>.CUE` has the same lines by the same names (`<key>`, NUL, `XA`), each with its channel (byte 31),
+  first sector and span in `XA/<world>.XA`: 32 channels interleaved sector by sector, Form 2, XA ADPCM of 4 bits at
+  18 900 Hz mono; a line is its channel's sectors in its span up to the one marking the record's end. The Dutch
+  lines are a little shorter than the English ones (54 s against 63 s for Glacnore's first). Converted, they are
+  IMA ADPCM at 18 900 Hz: Dreamer's file 16.0 MB against the English 19.2 MB.
+- **The CHD** archive.org serves with CORS (item `twisted-metal-4-usa`, "PSX CHD ROMS T"; its other copies, in the
+  redump collections, need a login): MAME's version 5, hunks of 8 frames (2 448 bytes: sector and subcode),
+  compressed with `cdlz` (LZMA, lc 3 lp 0 pb 2, no header, no end marker), `cdzl` (deflate) or `cdfl` (FLAC, none
+  in this disc), the map Huffman-coded (`rc_media::chd`).
 - The CD folders `Mov/` (17 Bink files), `Mus/` (≈70 WAV), `Spc/` (8 `.PCK`, one per world) are not installed;
   the game reads them from the CD (`MOV\%s.BIK`, `MUS\%s.WAV`, `SPC\%s.PCK`).
 - `Disc.rar` (English): RAR 4 format, not solid, holds an Alcohol image (`TECHNOMAGE.mdf` raw MODE1/2352,
