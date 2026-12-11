@@ -589,6 +589,9 @@ words (drills, turtles).
   120, one byte a pixel, RGB 3-3-2, 19,200 bytes), taken a few frames after the book opens (`0x44fbe0`, counter
   `0x59de14`) by locking the *front* surface and taking every fourth pixel (`0x537390`). The HLE's `Flip` therefore
   copies the frame shown into the front surface, as a real flip leaves it there; before, the picture was black.
+  Its margins are black there (2026-12-12): while a world loads after a teleport the game locks the front and
+  draws into its own 640 pixels (about 150 times, without a flip), and the margins of the frame before stayed
+  beside a black middle; through a door the scene has faded to black first, so it did not show.
   With widescreen it is taken from the surface's left 640 pixels, so it sits a margin to the left **(open)**. In the game it is reached through the HUD's load/save entry (the control card,
   `Steuerung.pdf`, shows it beside the quest log). Which key opens it, and whether saving is free or tied to
   places, is **(open)**: the card's key legend is a picture.
