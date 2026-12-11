@@ -59,7 +59,7 @@ USAGE:
     recomp convert --template TEMPLATE.zip -o FILE INSTALLER_OR_ZIP
                                             without a compiler, as the converter page: the
                                             game's code compiled to native code into its shell
-                                            template for SYSTEM (windows, linux, macos, android,
+                                            template for SYSTEM (windows, linux, macos, android, switch,
                                             ios; from
                                             DIR, by default templates/ beside
                                             recomp), with the game's files: <Game>-SYSTEM.zip

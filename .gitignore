@@ -6,6 +6,8 @@
 /target/
 /build/
 /out/
+# Shell templates the converter is tried with (docs/DEVELOPMENT.md, "Convert")
+/templates/
 /web/pkg/
 # Editors / OS
 # The shared VS Code setup is tracked (docs/DEVELOPMENT.md); personal files are not.

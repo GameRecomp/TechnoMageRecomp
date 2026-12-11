@@ -46,6 +46,15 @@ function systems() {
       after: `${app}.ipa is not signed: install it with a sideloading tool such as AltStore or Sideloadly, `
         + 'which signs it with your Apple ID. A finger is the mouse: tap to click, a second finger is the right button.',
     },
+    switch: {
+      label: 'Nintendo Switch',
+      file: `${app}.nro`,
+      type: { description: 'Switch homebrew', accept: { 'application/octet-stream': ['.nro'] } },
+      after: `Copy ${app}.nro to the switch folder of the console's SD card and start it from the homebrew `
+        + 'menu, opened over a game (hold R while starting one): the game needs the whole memory, which the '
+        + 'homebrew menu from the album does not have. The Joy-Cons or a Pro Controller play it, the touch '
+        + 'screen too.',
+    },
     web: {
       label: 'Browser',
       web: true,
@@ -153,7 +162,7 @@ function updateNote() {
   const size = allMedia ? game.all.size : game.size;
   $('convert-note').textContent = web
     ? `The game (${size}) is stored in this browser. Converting takes a few minutes.`
-    : `The result is a zip (for Android an APK) of ${size} with the game in it. You choose where it is saved.`;
+    : `The result is a zip (for Android an APK, for the Switch an NRO) of ${size} with the game in it. You choose where it is saved.`;
   updateView();
 }
 
@@ -778,7 +787,7 @@ fetch('platforms.json', { cache: 'no-cache' })
   .then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({}))
   .then((on) => {
-    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'web']) {
+    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'switch', 'web']) {
       if (on[system] === false) offAlways.set(system, 'disabled on this site for now');
     }
     // ARM64 builds of Windows and Linux (windows-arm64, linux-arm64).
