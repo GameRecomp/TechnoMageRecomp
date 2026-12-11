@@ -25,10 +25,10 @@ export const GAMES = {
     name: 'TechnoMage',
     full: 'TechnoMage: Return of Eternity (TechnoMage – Die Rückkehr der Ewigkeit)',
     stem: 'TechnoMage',
-    size: 'about 900 MiB',
+    size: '900 MiB',
     web: 'technomage',
     icon: 'technomage.svg',
-    all: { label: 'All languages', size: 'about 1.8 GiB', order: ['en', 'de', 'fr', 'it', 'es', 'nl'] },
+    all: { size: '1.6 GiB', order: ['en', 'de', 'fr', 'it', 'es', 'nl'] },
     languages: [
       { code: 'de', label: 'Deutsch', title: 'TechnoMage – Die Rückkehr der Ewigkeit', file: '2004-03.BIN',
         url: `${IA}SF2004-03/2004-03.BIN`, size: 845217072,

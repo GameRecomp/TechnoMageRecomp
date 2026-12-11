@@ -4,6 +4,9 @@
 
 ### New
 
+- **The converter page in six languages**: the converter page and the browser player speak the game's
+  languages (German, English, French, Italian, Spanish, Dutch), the browser's, English where it is none of them
+  (`?lang=` chooses one). Downloading from archive.org is accepted first, in a red banner, on every visit.
 - **The language in "Options"**: a game of several languages has the language as the last line of the game's own
   options panel (no longer in "Show information"), and starts in the system's language (the computer's, the
   phone's, the Switch's, the browser's) until one is chosen there. Changing it now also changes what the game had

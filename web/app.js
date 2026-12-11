@@ -8,17 +8,21 @@
 
 import { GAMES, gameOf, showIcon } from './games.js';
 import { cacheSize, clearCache as clearMediaCache, download as fetchMedium } from './cache.js';
+import { summary as localSummary, t, translatePage } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
+
+// The page in the browser's language (before the systems' notes are read from it, below).
+translatePage();
 
 /* The game (there is one). */
 const game = gameOf(window.location);
 
 const STAGES = [
-  { id: 'identify', label: 'Reading the CD', weight: 2 },
-  { id: 'lift', label: 'Translating the game code', weight: 4 },
-  { id: 'compile', label: 'Compiling to native code', web: 'Compiling to WebAssembly', weight: 14 },
-  { id: 'package', label: 'Packing the game files', web: 'Storing the game files in this browser', weight: 80 },
+  { id: 'identify', label: t('stage_identify'), weight: 2 },
+  { id: 'lift', label: t('stage_lift'), weight: 4 },
+  { id: 'compile', label: t('stage_compile'), web: t('stage_compile_web'), weight: 14 },
+  { id: 'package', label: t('stage_package'), web: t('stage_package_web'), weight: 80 },
 ];
 let webMode = false;
 
@@ -27,48 +31,39 @@ function systems() {
   const g = game;
   const app = g.stem;
   return {
-    windows: { label: 'Windows', after: `Unzip it and start technomage.exe in the ${app} folder.` },
+    windows: { label: 'Windows', after: t('after_windows', { app }) },
     linux: {
       label: 'Linux',
       ext: 'AppImage',
       type: { description: 'AppImage', accept: { 'application/vnd.appimage': ['.AppImage'] } },
-      after: 'The AppImage holds the whole game. Make it executable (chmod +x, or tick "Allow executing" in '
-        + 'its properties) and start it. Without FUSE, start it with --appimage-extract-and-run.',
+      after: t('after_linux'),
     },
     macos: {
       label: 'macOS',
-      after: `Unzip it and open ${app}.app. It is not signed: the first time, right-click it and choose Open, `
-        + 'or allow it under System Settings → Privacy & Security.',
+      after: t('after_macos', { app }),
     },
     ios: {
       label: 'iOS',
       file: `${app}.ipa`,
       type: { description: 'iOS app', accept: { 'application/octet-stream': ['.ipa'] } },
-      after: `${app}.ipa is not signed: install it with a sideloading tool such as AltStore or Sideloadly, `
-        + 'which signs it with your Apple ID. A finger is the mouse: tap to click, a second finger is the right button.',
+      after: t('after_ios', { app }),
     },
     switch: {
       label: 'Nintendo Switch',
       file: `${app}.nro`,
       type: { description: 'Switch homebrew', accept: { 'application/octet-stream': ['.nro'] } },
-      after: `Copy ${app}.nro to the switch folder of the console's SD card and start it from the homebrew `
-        + 'menu, opened over a game (hold R while starting one): the game needs the whole memory, which the '
-        + 'homebrew menu from the album does not have. The Joy-Cons or a Pro Controller play it, the touch '
-        + 'screen too.',
+      after: t('after_switch', { app }),
     },
     web: {
       label: 'Browser',
       web: true,
-      after: 'The game is stored in this browser, for this site only. Play it now, or come back to this page '
-        + 'any time. Saved games and settings are kept in the browser too.',
+      after: t('after_web'),
     },
     android: {
       label: 'Android',
       file: `${app}.apk`,
       type: { description: 'Android app', accept: { 'application/vnd.android.package-archive': ['.apk'] } },
-      after: `Copy ${app}.apk to your phone or tablet and open it there to install it (allow installing from `
-        + 'that app when asked). On its first start the game unpacks its files once, which takes a minute or two. '
-        + 'A finger is the mouse: tap to click, a second finger is the right button; Back opens the menu.',
+      after: t('after_android', { app }),
     },
   };
 }
@@ -135,9 +130,8 @@ function updateView() {
   document.body.classList.toggle('playing', player);
   if (storedInfo) {
     const when = new Date(storedInfo.converted).toLocaleDateString();
-    $('stored-title').textContent = storedInfo.title;
-    $('stored-info').textContent = `${storedInfo.release}, converted on ${when}. `
-      + 'Saved games and settings are kept in this browser.';
+    $('stored-head').textContent = t('stored_head', { title: storedInfo.title });
+    $('stored-info').textContent = t('stored_info', { release: storedInfo.release, when });
   }
 }
 
@@ -147,12 +141,12 @@ async function showStored() {
 }
 
 async function removeStored() {
-  if (!window.confirm('Remove the game from this browser? Saved games and settings are kept.')) return;
+  if (!window.confirm(t('confirm_remove'))) return;
   try {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry(game.id, { recursive: true });
   } catch (err) {
-    showError(`Cannot remove it: ${err}`);
+    showError(t('cannot_remove_it', { err }));
   }
   reconvert = false;
   showStored();
@@ -160,10 +154,8 @@ async function removeStored() {
 
 function updateNote() {
   const web = document.querySelector('input[name=system]:checked')?.value === 'web';
-  const size = allMedia ? game.all.size : game.size;
-  $('convert-note').textContent = web
-    ? `The game (${size}) is stored in this browser. Converting takes a few minutes.`
-    : `The result is a zip (for Android an APK, for the Switch an NRO) of ${size} with the game in it. You choose where it is saved.`;
+  const size = t('about', { size: allMedia ? game.all.size : game.size });
+  $('convert-note').textContent = web ? t('note_web_convert', { size }) : t('note_zip', { size });
   updateView();
 }
 
@@ -255,8 +247,8 @@ function setFiles(list) {
     file = null;
   }
   const names = [first, ...chosen].filter(Boolean).map((f) => `${f.name} (${mib(f.size)})`);
-  let note = names.length ? names.join(' + ') : (all.length ? 'Not one of the archived files' : 'No file chosen');
-  if (missing.length) note += ` — choose ${missing.join(' and ')} too (all at once)`;
+  let note = names.length ? names.join(' + ') : (all.length ? t('not_archived') : t('no_file'));
+  if (missing.length) note += t('choose_too', { files: missing.join(` ${t('and')} `) });
   $('file-name').textContent = note;
   $('start').disabled = !file || missing.length > 0;
 }
@@ -312,7 +304,7 @@ function download(item, shown, signal) {
 async function showCache() {
   const total = await cacheSize();
   $('cache-note').hidden = total === 0;
-  $('cache-size').textContent = `Downloaded CD images kept in this browser: ${mib(total)}.`;
+  $('cache-size').textContent = t('cache_size', { size: mib(total) });
 }
 
 async function clearCache() {
@@ -320,7 +312,7 @@ async function clearCache() {
   try {
     await clearMediaCache();
   } catch (err) {
-    showError(`Cannot remove them: ${err}`);
+    showError(t('cannot_remove_them', { err }));
   }
   showCache();
 }
@@ -343,7 +335,9 @@ async function fetchRelease(lang) {
     const files = [];
     for (const [k, item] of items.entries()) {
       current = item;
-      const shown = items.length > 1 ? `${lang.title} (${k + 1} of ${items.length}, ${item.file})` : lang.title;
+      const shown = items.length > 1
+        ? t('part_of', { title: lang.title, k: k + 1, n: items.length, file: item.file })
+        : lang.title;
       files.push(await download(item, shown, downloading.signal));
     }
     const nparts = (lang.parts || []).length;
@@ -356,14 +350,15 @@ async function fetchRelease(lang) {
     // allows only right after a click (not minutes later, at the end of a download).
     const web = document.querySelector('input[name=system]:checked')?.value === 'web';
     const total = items.reduce((n, i) => n + i.size, 0);
-    note.textContent = `${lang.title}: downloaded and checked (${mib(total)}).`
-      + (web ? '' : ' Press Convert to make the zip.');
+    note.textContent = t('downloaded', { title: lang.title, size: mib(total) })
+      + (web ? '' : t('press_convert'));
     if (web) start();
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     note.textContent = '';
-    showError(`Cannot download ${lang.title}: ${err.message || err}. You can download it yourself from `
-      + `${current.url.replace('/cors/', '/download/')} and choose it below.`);
+    showError(t('cannot_download', {
+      what: lang.title, err: err.message || err, url: current.url.replace('/cors/', '/download/'),
+    }));
   } finally {
     downloading = null;
     languageButtons(running);
@@ -372,7 +367,7 @@ async function fetchRelease(lang) {
 
 /* Download every language's medium (each archived file once), check them, and convert. */
 function fetchAll() {
-  fetchLanguages(allLanguages(), game.all.label, '');
+  fetchLanguages(allLanguages(), t('all_languages'), '');
 }
 
 /* Downloading from archive.org is the user's own risk: the language buttons and the files'
@@ -409,11 +404,12 @@ async function fetchLanguages(langs, label, code) {
     const files = [];
     for (const [k, item] of items.entries()) {
       current = item;
-      files.push(await download(item, `${label} (${k + 1} of ${items.length}, ${item.file})`, downloading.signal));
+      const shown = t('part_of', { title: label, k: k + 1, n: items.length, file: item.file });
+      files.push(await download(item, shown, downloading.signal));
     }
     allMedia = mediaFor(langs, files);
     startIn = code;
-    if (!allMedia) throw new Error('the downloads are not what the languages need');
+    if (!allMedia) throw new Error(t('not_needed'));
     file = allMedia[0].file;
     extras = [];
     $('file-name').textContent = files.map((f) => `${f.name} (${mib(f.size)})`).join(' + ');
@@ -421,14 +417,15 @@ async function fetchLanguages(langs, label, code) {
     updateNote();
     const web = document.querySelector('input[name=system]:checked')?.value === 'web';
     const total = items.reduce((n, i) => n + i.size, 0);
-    note.textContent = `${label}: downloaded and checked (${mib(total)}).`
-      + (web ? '' : ' Press Convert to make the zip.');
+    note.textContent = t('downloaded', { title: label, size: mib(total) })
+      + (web ? '' : t('press_convert'));
     if (web) start();
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     note.textContent = '';
-    showError(`Cannot download ${current.file}: ${err.message || err}. You can download it yourself from `
-      + `${current.url.replace('/cors/', '/download/')} and choose all of them below.`);
+    showError(t('cannot_download_all', {
+      what: current.file, err: err.message || err, url: current.url.replace('/cors/', '/download/'),
+    }));
   } finally {
     downloading = null;
     languageButtons(running);
@@ -445,8 +442,8 @@ function showLanguages() {
     b.className = 'language';
     const needs = lang.base ? [baseOf(lang), ...besides(baseOf(lang)), lang] : [lang, ...besides(lang)];
     const total = needs.reduce((n, i) => n + i.size, 0);
-    b.title = `${lang.title} (${lang.label}), ${mib(total)} from archive.org`
-      + (lang.base ? ` (with the ${baseOf(lang).label} release, whose speech and pictures it keeps where it has none)` : '');
+    b.title = t('language_button', { title: lang.title, label: lang.label, size: mib(total) })
+      + (lang.base ? t('with_base', { base: baseOf(lang).label }) : '');
     const img = document.createElement('img');
     img.src = `flags/${lang.flag || lang.code}.svg`;
     img.alt = '';
@@ -466,14 +463,13 @@ function showLanguages() {
       for (const item of [lang, ...allBesides(lang, k)]) items.set(item.sha256, item.size);
     }
     const total = [...items.values()].reduce((n, size) => n + size, 0);
-    b.title = `Every language in one game (${game.all.size}), the system's at the start, the language chosen in `
-      + `the game's options: ${mib(total)} from archive.org`;
+    b.title = t('all_button', { size: t('about', { size: game.all.size }), total: mib(total) });
     const img = document.createElement('img');
     img.src = 'flags/all.svg';
     img.alt = '';
     img.height = 24;
     const label = document.createElement('span');
-    label.textContent = game.all.label;
+    label.textContent = t('all_languages');
     b.append(img, label);
     b.addEventListener('click', fetchAll);
     box.append(b);
@@ -482,9 +478,10 @@ function showLanguages() {
   showNeeds();
   // The footer names the releases from the same list.
   const titles = game.languages.map((l) => `${l.label} (${l.title})`);
-  $('supported').textContent = titles.length > 1
-    ? `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`
+  const supported = titles.length > 1
+    ? `${titles.slice(0, -1).join(', ')} ${t('and')} ${titles[titles.length - 1]}`
     : titles.join('');
+  $('footer-text').textContent = t('footer', { supported });
 }
 
 /* The files of every language as a table, each linked where archive.org keeps it (its download
@@ -521,7 +518,7 @@ function showNeeds() {
     for (const item of [lang, ...(lang.parts || [])]) medium.append(link(item));
     const beside = document.createElement('td');
     for (const item of lang.supplements || []) beside.append(link(item));
-    if (lang.base) beside.textContent = `the ${baseOf(lang).label} release's files`;
+    if (lang.base) beside.textContent = t('base_files', { label: baseOf(lang).label });
     else if (!(lang.supplements || []).length) beside.textContent = '–';
     tr.append(name, medium, beside);
     body.append(tr);
@@ -599,7 +596,7 @@ async function start() {
       out = await openOutput(outName, sys.type);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
-      showError(`Cannot write the file: ${err}`);
+      showError(t('cannot_write', { err }));
       return;
     }
   }
@@ -618,7 +615,7 @@ async function start() {
       const r = await fetch(`templates/${forGame.stem}-${build}.zip`);
       if (!r.ok) {
         const which = build === system ? sys.label : `${sys.label} ARM64`;
-        throw new Error(`the ${which} build of ${forGame.name} is not available on this site (${r.status})`);
+        throw new Error(t('no_template', { which, name: forGame.name, status: r.status }));
       }
       template = await r.arrayBuffer();
     } catch (err) {
@@ -663,13 +660,13 @@ async function start() {
       overall(m.stage, frac);
       const detail = $(`stage-${m.stage}`)?.querySelector('.detail');
       if (detail) {
-        if (m.stage === 'compile') detail.textContent = `${m.done} of ${m.total} functions`;
+        if (m.stage === 'compile') detail.textContent = t('functions_of', { done: m.done, total: m.total });
         else if (m.stage === 'package') {
           packTotal = m.total;
           if (!packStart) packStart = performance.now();
           const rate = m.done / Math.max(1, performance.now() - packStart);
           const left = rate > 0 ? (m.total - m.done) / rate : 0;
-          detail.textContent = `${mib(m.done)} of ${mib(m.total)} · about ${clock(left)} left`;
+          detail.textContent = t('pack_of', { done: mib(m.done), total: mib(m.total), left: clock(left) });
         }
       }
     } else if (m.type === 'data') {
@@ -691,7 +688,7 @@ async function start() {
   worker.onerror = async (e) => {
     worker.terminate();
     await out.abort();
-    finish(false, e.message || 'the converter stopped');
+    finish(false, e.message || t('converter_stopped'));
   };
   const media = allMedia;
   if (webMode) worker.postMessage({ file, extras, media, startIn, mode: 'web', game: forGame.id });
@@ -706,7 +703,7 @@ async function start() {
       showError(text);
       return;
     }
-    $('result-summary').textContent = text;
+    $('result-summary').textContent = localSummary(text);
     $('result-after').textContent = sys.after;
     $('play').hidden = !webMode;
     $('result-warn').hidden = webMode;
@@ -776,7 +773,7 @@ const playerChecked = new Map();
 function checkPlayer(g) {
   if (!playerChecked.has(g.id)) {
     playerChecked.set(g.id, fetch('player/technomage.wasm', { method: 'HEAD' })
-      .then((r) => { if (!r.ok) offForGame.get(g.id).set('web', 'not available on this site yet'); })
+      .then((r) => { if (!r.ok) offForGame.get(g.id).set('web', t('not_yet')); })
       .catch(() => {}));
   }
   return playerChecked.get(g.id);
@@ -784,7 +781,7 @@ function checkPlayer(g) {
 
 /* The page for the chosen game: its texts, tab, address and stored copy. */
 function showGame() {
-  document.title = `${game.name} Converter`;
+  document.title = t('converter_title', { name: game.name });
   showIcon(game);
   $('game-name').textContent = game.full || game.name;
   $('download-note').textContent = '';
@@ -840,7 +837,7 @@ $('accept-risk').addEventListener('click', () => {
 showCache();
 $('reconvert').addEventListener('click', () => { reconvert = true; updateView(); });
 if (!browserCanPlay()) {
-  offAlways.set('web', 'needs a browser with WebAssembly stack switching (JSPI), such as a current Chrome, Edge or Firefox');
+  offAlways.set('web', t('needs_jspi'));
 }
 // The systems this site is built for (platforms.json, the same file CI
 // reads); a site without it offers all of them.
@@ -849,7 +846,7 @@ fetch('platforms.json', { cache: 'no-cache' })
   .catch(() => ({}))
   .then((on) => {
     for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'switch', 'web']) {
-      if (on[system] === false) offAlways.set(system, 'disabled on this site for now');
+      if (on[system] === false) offAlways.set(system, t('off_site'));
     }
     // ARM64 builds of Windows and Linux (windows-arm64, linux-arm64).
     for (const s of document.querySelectorAll('select.arch')) {

@@ -3,6 +3,8 @@
 // (computed piece by piece) and kept in this origin's private storage (OPFS, a folder of its own
 // beside the game's), so that a later conversion uses them instead of downloading them again.
 
+import { t } from './i18n.js';
+
 /* SHA-256 fed piece by piece (WebCrypto hashes only whole buffers): a download is checked as it
  * comes, without holding the whole file in memory. */
 export class Sha256 {
@@ -138,7 +140,7 @@ export async function download(item, note, signal) {
   if (dir) {
     const hit = await cached(dir, item);
     if (hit) {
-      note('already downloaded');
+      note(t('already_downloaded'));
       return hit;
     }
     // The cache asks the browser to keep it (and the game) when space runs low.
@@ -156,7 +158,7 @@ export async function download(item, note, signal) {
 
 /* The download written into the cache as it comes, its SHA-256 computed meanwhile. */
 async function downloadTo(dir, item, note, signal) {
-  note('connecting to archive.org…');
+  note(t('connecting'));
   const r = await fetch(item.url, { signal });
   if (!r.ok || !r.body) throw new Error(`archive.org answered ${r.status} for ${item.file}`);
   const handle = await dir.getFileHandle(item.sha256, { create: true });
@@ -174,7 +176,7 @@ async function downloadTo(dir, item, note, signal) {
       got += value.length;
       const rate = got / Math.max(1, performance.now() - t0);
       const left = rate > 0 ? (item.size - got) / rate : 0;
-      note(`${mib(got)} of ${mib(item.size)} downloaded · about ${clock(left)} left`);
+      note(t('downloading', { got: mib(got), total: mib(item.size), left: clock(left) }));
     }
     await out.close();
   } catch (err) {
@@ -189,7 +191,7 @@ async function downloadTo(dir, item, note, signal) {
 
 /* Download one archived file into memory (no cache), check it, give it as a File. */
 async function downloadToMemory(item, note, signal) {
-  note('connecting to archive.org…');
+  note(t('connecting'));
   const r = await fetch(item.url, { signal });
   if (!r.ok || !r.body) throw new Error(`archive.org answered ${r.status} for ${item.file}`);
   const reader = r.body.getReader();
@@ -205,7 +207,7 @@ async function downloadToMemory(item, note, signal) {
     got += value.length;
     const rate = got / Math.max(1, performance.now() - t0);
     const left = rate > 0 ? (item.size - got) / rate : 0;
-    note(`${mib(got)} of ${mib(item.size)} downloaded · about ${clock(left)} left`);
+    note(t('downloading', { got: mib(got), total: mib(item.size), left: clock(left) }));
   }
   if (got !== item.size) throw new Error(`${item.file}: the download has ${got} bytes, not ${item.size}`);
   if (sha.hex() !== item.sha256) throw new Error(`${item.file} is not the archived file (its SHA-256 differs)`);
