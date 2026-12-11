@@ -25,7 +25,8 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
 - **Nintendo Switch**: the game's renderer waits for the window's GPU however long it takes to start (it waited
   five seconds; after a slow start the game could end in the main menu or show a wrong picture), and keeps the
   game's textures within a budget of the GPU's memory (it kept them all: after some worlds the GPU was lost and the
-  game ended, after a teleport to Steamertown, say).
+  game ended, after a teleport to Steamertown, say). The CPU runs at 1785 instead of 1020 MHz while the game runs,
+  for a higher frame rate (more battery and heat; `RC_CPU_BOOST=0` in `env.txt` turns it off).
 
 ### New
 
