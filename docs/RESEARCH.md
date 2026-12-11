@@ -306,7 +306,10 @@ format needs a host service **(open)**.
   menus, inventory, map). The game never clears the depth buffer while playing: the frame's first primitives,
   four Gouraud quads of a dark gradient over 0 to 640 in bucket `0x3ff`, set it, so a wider picture needs them
   wider, or what lies beyond 640 keeps old depth and stays hidden. Widened, their gradient would show beside
-  rooms whose black surroundings end before the wider picture's edge, so widescreen draws them black. Not so a level's fog colour (2026-12-11): where the background is no dark gradient (`101c18` to `080a08`, every channel at most `0x20`) but a colour (Dreamertown by day green `206828`, the fairy forest dark green, the canyon blue `4a68b7`, the ruins olive), the ground fades into it at the tile radius's edge; in black beside the middle the top of the wider picture showed it over the 640 pixels only (Dreamertown's outer town by day), so such a background keeps its colours on the whole width. Over the middle 640
+  rooms whose black surroundings end before the wider picture's edge, so widescreen draws them black. The title
+  screen's animated background is that bucket too (2026-12-12): twenty Gouraud tiles of 128 × 128 over 640 × 512,
+  their dark red colours changing, where a room has four quads; with more than four there, widescreen stretches
+  them over the whole width in their own colours. Not so a level's fog colour (2026-12-11): where the background is no dark gradient (`101c18` to `080a08`, every channel at most `0x20`) but a colour (Dreamertown by day green `206828`, the fairy forest dark green, the canyon blue `4a68b7`, the ruins olive), the ground fades into it at the tile radius's edge; in black beside the middle the top of the wider picture showed it over the 640 pixels only (Dreamertown's outer town by day), so such a background keeps its colours on the whole width. Over the middle 640
   pixels a copy in their own colours follows (all copies chained before the first of them: the renderer draws a run from its far
   end, and a widened black tile drawn after a copy beside it would cover part of it, as in the main menu's twenty): the
   world has holes the gradient shows through (under the crystal's pedestal in Dreamertown, which adds light to it),

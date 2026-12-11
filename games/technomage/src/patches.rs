@@ -2584,6 +2584,7 @@ fn draw_split(c: &mut Cpu) {
     rc_hle::profile::begin(rc_hle::profile::Section::OtWalk);
     let first = last - 0x3ff * 16;
     let gw = m.ld32(SCREEN_W);
+    let title = title_tiles(m, last);
     // Whether the world is drawn this frame (not in the load and save book): `ui_shift`.
     WORLD_SHOWN.store(
         WORLD_DRAWN.swap(false, std::sync::atomic::Ordering::Relaxed),
@@ -2639,8 +2640,11 @@ fn draw_split(c: &mut Cpu) {
             let offsets = vertex_offsets(code);
             let xs: Vec<i16> = offsets.iter().map(|&o| m.ld16(node + o) as i16).collect();
             let fog = fog_colour(m, node, &offsets);
+            // The title screen's animated tiles stretched over the whole width in their own
+            // colours, without a copy over the middle (`title_tiles`).
+            let picture = title;
             if xs.iter().all(|x| (0..=gw as i16).contains(x)) {
-                if copied < BACKGROUND_COPIES {
+                if copied < BACKGROUND_COPIES && !picture {
                     let copy = copies + copied * PRIM_SIZE;
                     copied += 1;
                     let mut bytes = vec![0u8; PRIM_SIZE as usize];
@@ -2679,7 +2683,7 @@ fn draw_split(c: &mut Cpu) {
                     set(node + o + 2, y as u8);
                     set(node + o + 3, (y >> 8) as u8);
                     // The vertex's colour before it (the first one's is the command's word).
-                    if !fog && (code & 0x10 != 0 || o == 0x10) {
+                    if !fog && !picture && (code & 0x10 != 0 || o == 0x10) {
                         for b in 0..3 {
                             set(node + o - 4 + b, 0);
                         }
@@ -3183,6 +3187,21 @@ const COMPASS_BOTTOM: i32 = 130;
 /// first buckets and the one after the compass's (its disc), and the top of its corner.
 const RADAR_LAST_BUCKET: u32 = 0x90;
 const RADAR_TOP: i32 = 330;
+
+/// Whether the background (bucket 0x3ff, from the ordering table's last node) is the title
+/// screen's: twenty Gouraud tiles of 128 × 128 over 640 × 512, their colours changing (its
+/// animation), where a room's gradient is four quads. In widescreen they are stretched over the
+/// whole width, not blacked out beside the middle.
+fn title_tiles(m: Mem, last: u32) -> bool {
+    let first = last - 0x3ff * 16;
+    let mut node = m.ld32(last);
+    let mut n = 0;
+    while node != 0 && !(first..=last).contains(&node) && n < 64 {
+        n += 1;
+        node = m.ld32(node);
+    }
+    n > 4
+}
 
 /// A primitive's room in the game's arena (`PRIM_NEXT`).
 const PRIM_SIZE: u32 = 0x3c;

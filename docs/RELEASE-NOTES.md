@@ -9,6 +9,8 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
 
 ### Fixed
 
+- **Widescreen, the title screen**: its animated background spans the whole width; it lay over the middle 4:3
+  part only, black beside.
 - **Widescreen, a level's fog colour**: where the ground fades into a colour at the edge of what is drawn (the
   top of Dreamertown's outer town by day, green), that colour now spans the whole width; it lay over the middle
   4:3 part only, black beside.
