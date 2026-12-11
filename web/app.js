@@ -7,6 +7,7 @@
 // play.html runs it.
 
 import { GAMES, gameOf, showIcon } from './games.js';
+import { cacheSize, clearCache as clearMediaCache, download as fetchMedium } from './cache.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -300,37 +301,28 @@ function mediaFor(langs, all) {
 
 let downloading = null; /* an AbortController while a download runs */
 
-function hex(buf) {
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/* Download one archived file (or take it from this browser's cache), checked, as a File. */
+function download(item, shown, signal) {
+  const note = (text) => { $('download-note').textContent = `${shown}: ${text}`; };
+  return fetchMedium(item, note, signal).finally(showCache);
 }
 
-/* Download one archived file, check its size and SHA-256, and give it as a File. `shown` says
- * what it is in the note. */
-async function download(item, shown, signal) {
-  const note = $('download-note');
-  note.textContent = `${shown}: connecting to archive.org…`;
-  const r = await fetch(item.url, { signal });
-  if (!r.ok || !r.body) throw new Error(`archive.org answered ${r.status} for ${item.file}`);
-  const reader = r.body.getReader();
-  const parts = [];
-  let got = 0;
-  const t0 = performance.now();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    const rate = got / Math.max(1, performance.now() - t0);
-    const left = rate > 0 ? (item.size - got) / rate : 0;
-    note.textContent = `${shown}: ${mib(got)} of ${mib(item.size)} downloaded · about ${clock(left)} left`;
+/* The cache's size, and the line that offers to empty it. */
+async function showCache() {
+  const total = await cacheSize();
+  $('cache-note').hidden = total === 0;
+  $('cache-size').textContent = `Downloaded CD images kept in this browser: ${mib(total)}.`;
+}
+
+async function clearCache() {
+  if (running || downloading) return;
+  try {
+    await clearMediaCache();
+  } catch (err) {
+    showError(`Cannot remove them: ${err}`);
   }
-  if (got !== item.size) throw new Error(`${item.file}: the download has ${got} bytes, not ${item.size}`);
-  note.textContent = `${shown}: checking the download…`;
-  const blob = new Blob(parts);
-  parts.length = 0;
-  const sum = hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
-  if (sum !== item.sha256) throw new Error(`${item.file} is not the archived file (its SHA-256 differs)`);
-  return new File([blob], item.file);
+  showCache();
 }
 
 /* Download the release of `lang` and what it needs beside it, check them, and convert. */
@@ -820,6 +812,8 @@ guessArch().then((arch) => {
   }
 });
 $('remove').addEventListener('click', removeStored);
+$('clear-cache').addEventListener('click', clearCache);
+showCache();
 $('reconvert').addEventListener('click', () => { reconvert = true; updateView(); });
 if (!browserCanPlay()) {
   offAlways.set('web', 'needs a browser with WebAssembly stack switching (JSPI), such as a current Chrome, Edge or Firefox');
