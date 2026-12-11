@@ -148,6 +148,12 @@ impl Iso {
             .position(|e| e.path.eq_ignore_ascii_case(path))
     }
 
+    /// Where an entry lies: its byte offset in the image and its length (a raw disc's files that
+    /// are read by their sectors, such as XA audio, start at offset / 2048).
+    pub fn extent(&self, index: usize) -> (u64, u64) {
+        self.extents[index]
+    }
+
     /// Random access to one file of the image.
     pub fn open_entry(&mut self, index: usize) -> SubReader<&mut dyn ReadSeek> {
         let (off, len) = self.extents[index];

@@ -17,6 +17,7 @@
 
 pub mod cab;
 pub mod cfb;
+pub mod chd;
 pub mod codepage;
 pub mod inno;
 pub mod inno3;
