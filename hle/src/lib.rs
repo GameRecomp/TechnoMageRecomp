@@ -104,6 +104,8 @@ fn on_input(i: rc_platform::Input) {
                 (0, false) => user32::WM_LBUTTONUP,
                 (1, true) => user32::WM_RBUTTONDOWN,
                 (1, false) => user32::WM_RBUTTONUP,
+                (2, true) => user32::WM_MBUTTONDOWN,
+                (2, false) => user32::WM_MBUTTONUP,
                 _ => return,
             };
             let (x, y) = user32::cursor();
@@ -230,7 +232,8 @@ pub(crate) fn frame_done(c: &mut Cpu) {
 
 /// `RC_INPUT="150:esc 400:enter 450:click@320,240 500:pad-cross"`: at the given frames, a key
 /// is pressed for one frame (DirectInput and window messages; `a-b:key` held between, `a-b:key+`
-/// with the window's repeats), the left button clicked at a
+/// with the window's repeats; `a-b:lbutton`, `rbutton`, `mbutton` a mouse button held between, as
+/// the platform's mouse reports it), the left button clicked at a
 /// position, or a button of the gamepad (`pad-square` … `pad-start`, `pad-l1` …, a direction
 /// `pad-left` …) held for four frames, or the touch screen's on-screen button at `tap@x,y`;
 /// `fullscreen` switches the window to full screen and back (F11); `point@x,y` moves the pointer
@@ -292,6 +295,19 @@ fn scripted_input(frame: u64) {
                             down: frame < b,
                         });
                     }
+                }
+                continue;
+            }
+            // A mouse button held from a to b, as the platform's mouse reports it.
+            if let Some(button) = ["lbutton", "rbutton", "mbutton"]
+                .iter()
+                .position(|b| *b == what)
+            {
+                if frame == a || frame == b {
+                    on_input(rc_platform::Input::MouseButton {
+                        button: button as u8,
+                        down: frame == a,
+                    });
                 }
                 continue;
             }

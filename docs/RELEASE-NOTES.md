@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- **Jumping with the middle mouse button** (#9): the middle button, the jump's second binding as in the original
+  game, did nothing; it jumps.
 - **Vibration for hits, none at every jump**: the game's force feedback pushed a joystick up at a jump and down
   at a landing, which a gamepad played as a jolt each time; now a gamepad vibrates when the hero is hit (as strong
   as the blow) and when the ground shakes (earthquakes, thunder), on every system. The input page's "Force

@@ -442,6 +442,13 @@ format needs a host service **(open)**.
   "walk to the pointer" `0x5000` (up and down at once, a value no pad gives). The keyboard's default table
   (`0x581908`) also has Escape for start, `^` and A for L3 and R3. Choosing an entry or a menu line takes square
   (`0x80`); Enter is bound to square and cross together (`0xc0`).
+- **The mouse's buttons** (2026-12-11, issue #9: jumping with the middle button did nothing) come from the window
+  messages, not from DirectInput (whose buffered mouse data the game reads for the movement): the window procedure
+  (`0x426cc0`) takes `WM_LBUTTONDOWN` … `WM_MBUTTONUP` through a jump table (`0x427738`, by the message less
+  `0x201`) and looks the button's code up in the mouse's binding table (its pointer at `0x59c8a4`; entries of a code
+  and the pad bits, up to `0xff`; by default left `8` → action, middle `0x10` → jump, right `4` → mouse walk),
+  holding its bits at `0xf0adfc`. The HLE sent the left and the right button's messages only; it sends the
+  middle's too.
 - **The joystick**: the game opens the first DirectInput joystick at its start (`0x538480` from `0x426a5e`): data
   format `c_dfDIJoystick2`, capabilities (with force feedback it makes an effect), `DIPROP_RANGE` of the X and Y
   axes, then `Acquire`, `Poll` and `GetDeviceState` each frame. The axes are the directions (beyond a third of the
