@@ -346,13 +346,16 @@ variants = ["cd-es"]
 # --- every language in one package ---------------------------------------------------------------
 
 # `recomp convert --language all` (and the converter page's "All languages"): the English release
-# whole (a new player starts in English), and of the other four only the files they add, below
-# lang/<language>/ (the runtime looks there first for the language chosen in the game's
-# information page). The files listed are those whose content differs from the English CD's,
-# found by comparing the five unpacked releases (docs/RESEARCH.md, "Every language in one
-# package"): the speech (Spc/), the texts (Txt/<language>/), the load and save menu's picture
-# (LSM.TPL: Italian, Spanish), and for German the cover CD's graphics, which differ from the
-# international releases', and its first cut-scene (another cut, not only another sound track).
+# whole, and of the other four only the files they add, below lang/<language>/ (the runtime looks
+# there first for the language chosen in the game's options). The files listed are those whose
+# content differs from the English CD's, found by comparing the five unpacked releases
+# (docs/RESEARCH.md, "Every language in one package"): the speech (Spc/), the texts
+# (Txt/<language>/), the load and save menu's picture (LSM.TPL: Italian, Spanish), and for German
+# its key caps, load and save menu and quest log pictures and its first cut-scene (another cut,
+# not only another sound track). Not the cover CD's other graphics (the worlds' and the main
+# menu's): their fonts have only the German letters among the accented ones, and a world's stay
+# loaded after a change of language (French lost its é and ç until the next world); the
+# international ones have every language's, the German letters too.
 # Not listed: what only the installer needs, the manuals, the German CD's level files no level
 # uses, and its HBoss.SBK (the 1.00 one: the English CD has patch 1.04's).
 [multilang]
@@ -370,38 +373,10 @@ files = [
   "cd/Spc/thehive.PCK",
   "cd/Spc/tower.PCK",
   "cd/Spc/vulcano.PCK",
-  "Gfx/Hi/Canyon_2.TPL",
-  "Gfx/Hi/Canyon_m.TPL",
-  "Gfx/Hi/Canyon.TPL",
-  "Gfx/Hi/Crypt.TPL",
-  "Gfx/Hi/DForest.TPL",
-  "Gfx/Hi/Dreamer.TPL",
-  "Gfx/Hi/Endfight.TPL",
-  "Gfx/Hi/FFCamp.TPL",
-  "Gfx/Hi/FForest.TPL",
-  "Gfx/Hi/FRace.TPL",
-  "Gfx/Hi/FTowns.TPL",
-  "Gfx/Hi/FVillage.TPL",
   "Gfx/Hi/Key_English.TPL",
   "Gfx/Hi/Key_German.TPL",
   "Gfx/Hi/LSM.TPL",
   "Gfx/Hi/Quest.TPL",
-  "Gfx/Hi/R_Inner.TPL",
-  "Gfx/Hi/ruins_in.TPL",
-  "Gfx/Hi/Ruins_ou.TPL",
-  "Gfx/Hi/Steam_AB.TPL",
-  "Gfx/Hi/Steam_CD.TPL",
-  "Gfx/Hi/ST_Mine.TPL",
-  "Gfx/Hi/TheHive2.TPL",
-  "Gfx/Hi/TheHive.TPL",
-  "Gfx/Hi/TM_SM.TPL",
-  "Gfx/Hi/Tower_bs.TPL",
-  "Gfx/Hi/Tower_in.TPL",
-  "Gfx/Hi/tower_ou.TPL",
-  "Gfx/Hi/vsd_end.TPL",
-  "Gfx/Hi/vs_dngn.TPL",
-  "Gfx/Hi/VS_Vill.TPL",
-  "Gfx/Hi/Vulcano.TPL",
   "Txt/Ger/Canyon.dlg",
   "Txt/Ger/dreamer.dlg",
   "Txt/Ger/forest.dlg",
