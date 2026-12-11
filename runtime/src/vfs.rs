@@ -7,6 +7,9 @@
 //! - Names match case-insensitively, `\` and `/` both separate.
 //! - Files the game writes (settings, saves) go to the user directory, mirroring the
 //!   install's layout; reads look there first.
+//! - A package of every language keeps each language's own files (speech, texts, graphics) in
+//!   `<install>/lang/<language>/`, the CD's in its `cd/`: with a language chosen
+//!   ([`set_language`]), reads look there before the install.
 
 use crate::host;
 use std::path::{Path, PathBuf};
@@ -23,6 +26,8 @@ pub struct Vfs {
     pub cd_label: String,
     /// The guest's current directory, a full Windows path.
     pub cwd: String,
+    /// The chosen language's own files (`<install>/lang/<language>`), if there are any.
+    pub language_dir: Option<PathBuf>,
 }
 
 static VFS: RwLock<Option<Vfs>> = RwLock::new(None);
@@ -42,7 +47,22 @@ pub fn init(game_dir: &Path, user_dir: Option<PathBuf>) {
         user_dir,
         cd_label,
         cwd: GAME_ROOT.to_string(),
+        language_dir: None,
     });
+}
+
+/// The folder of the languages' own files in a package of every language.
+pub const LANGUAGES_DIR: &str = "lang";
+
+/// Read the files of `language` (`de`, `en`) from `<install>/lang/<language>/` before the
+/// install's own; `None`, or a language without such a folder: the install's alone.
+pub fn set_language(language: Option<&str>) {
+    let mut v = VFS.write().expect("vfs");
+    if let Some(v) = v.as_mut() {
+        v.language_dir = language
+            .map(|l| v.game_dir.join(LANGUAGES_DIR).join(l))
+            .filter(|d| host::is_dir(d));
+    }
 }
 
 pub fn get() -> Vfs {
@@ -144,13 +164,23 @@ fn walk(root: &Path, parts: &[String], allow_new: bool) -> Option<PathBuf> {
     Some(p)
 }
 
-/// The host file a guest path reads from (the user's copy first), if it exists.
+/// The host file a guest path reads from (the user's copy first, then the chosen language's),
+/// if it exists.
 pub fn host_path(path: &str) -> Option<PathBuf> {
     let full = absolute(path);
     let (root, parts, is_game) = split(&full)?;
+    let v = get();
     if is_game {
-        if let Some(u) = get().user_dir {
-            if let Some(p) = walk(&u, &parts, false) {
+        if let Some(u) = &v.user_dir {
+            if let Some(p) = walk(u, &parts, false) {
+                return Some(p);
+            }
+        }
+    }
+    if let Some(l) = &v.language_dir {
+        let l = if is_game { l.clone() } else { l.join("cd") };
+        if !parts.is_empty() {
+            if let Some(p) = walk(&l, &parts, false) {
                 return Some(p);
             }
         }

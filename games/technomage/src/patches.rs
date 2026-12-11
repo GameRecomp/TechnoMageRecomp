@@ -6,6 +6,10 @@
 //! lookup. Addresses are of version 1.04 (the only one lifted); docs/RESEARCH.md ("The pause
 //! menu, the options panel and the texts") describes the structures.
 //!
+//! In a package of every language, the information page has a switch for the language: the
+//! game's texts and the pictures it loads at its start are loaded again at once, the speech
+//! from the next line, the levels' graphics with the next world (`change_language`).
+//!
 //! With a window, the game's mouse pointer becomes a hardware cursor: its draws are taken aside,
 //! rendered into an image and handed to the platform instead of the frame.
 //!
@@ -72,6 +76,27 @@ const PAUSE_SEEN: u32 = 0x0056_3c88;
 const MENU_FLAGS: u32 = 0x0059_de34;
 /// The language: an index into GER, ENG, FRA, ITA, SPA, NL (`LANGUAGE=` of `TECHMAGE.CFG`).
 const LANGUAGE: u32 = 0x0059_de18;
+/// Loads what the game has in its language at its start (behind its thunk; called once, after
+/// `TECHMAGE.CFG` set the language): the global texts (`TXT\<language>\GLOBALS.DLG`), the key
+/// caps (`GFX\HI\KEY_<GERMAN or ENGLISH>.TPL`), the load and save menu's and the quest log's
+/// pictures. It allocates new memory for the texts each time (the old is left).
+const LOAD_LANGUAGE: u32 = 0x0040_1c44;
+/// The languages' folder names (`GER`, `ENG`, …), pointers by the language.
+const LANGUAGE_DIRS: u32 = 0x0056_217c;
+/// The world loaded: a pointer to its name (`DREAMER`), also its texts' file name.
+const WORLD_NAME: u32 = 0x0056_2158;
+/// The world's texts: how many (0 while none are loaded); the lookup takes them before the
+/// global ones.
+const WORLD_TEXT_COUNT: u32 = 0x0059_c624;
+/// Loads a world's texts from an open file (behind its thunk; the game frees them with the
+/// world).
+const LOAD_WORLD_TEXTS: u32 = 0x0040_1366;
+/// The game's `fopen(path, mode)` (behind its thunk) and `fclose(file)`.
+const FOPEN: u32 = 0x0040_24ff;
+const FCLOSE: u32 = 0x0053_d345;
+/// The world whose speech file's directory is loaded (its name): a line of speech opens the
+/// world's `SPC\<world>.PCK` anew, its directory read again only for another world.
+const SPEECH_WORLD: u32 = 0x0079_57f0;
 /// Puts a 3D object at a screen point into the frame's ordering table; the mouse pointer is put
 /// there from one place (returning to `POINTER_RETURN`), at the mouse position (the 3rd and 4th
 /// argument).
@@ -198,6 +223,14 @@ const KEY_COMMIT: &str = "RC_COMMIT";
 const KEY_PLATFORM: &str = "RC_PLATFORM";
 const KEY_GAME: &str = "RC_GAME";
 const KEY_LANGUAGE: &str = "RC_LANGUAGE";
+/// The languages' names, the language switch's values (by the game's index).
+const KEY_LANGUAGE_NAMES: [&str; 5] = [
+    "RC_LANG_GER",
+    "RC_LANG_ENG",
+    "RC_LANG_FRA",
+    "RC_LANG_ITA",
+    "RC_LANG_SPA",
+];
 
 /// Our texts by key, in the game's languages (GER, ENG, FRA, ITA, SPA, NL).
 const TEXTS: &[(&str, [&str; 6])] = &[
@@ -460,6 +493,12 @@ const TEXTS: &[(&str, [&str; 6])] = &[
         KEY_LANGUAGE,
         ["Sprache", "Language", "Langue", "Lingua", "Idioma", "Taal"],
     ),
+    // Each language by its own name, in every language.
+    (KEY_LANGUAGE_NAMES[0], [LANGUAGES[0]; 6]),
+    (KEY_LANGUAGE_NAMES[1], [LANGUAGES[1]; 6]),
+    (KEY_LANGUAGE_NAMES[2], [LANGUAGES[2]; 6]),
+    (KEY_LANGUAGE_NAMES[3], [LANGUAGES[3]; 6]),
+    (KEY_LANGUAGE_NAMES[4], [LANGUAGES[4]; 6]),
 ];
 
 /// The game's languages by their own names.
@@ -538,11 +577,16 @@ fn rows(m: Mem, page: Page) -> Vec<(&'static str, String)> {
                 ),
                 (KEY_PLATFORM, platform()),
                 (KEY_GAME, GAME_VERSION.to_string()),
+            ]
+            .into_iter()
+            // With every language, the language is a switch below.
+            .chain((!multilingual()).then(|| {
                 (
                     KEY_LANGUAGE,
                     LANGUAGES.get(lang).unwrap_or(&"?").to_string(),
-                ),
-            ]
+                )
+            }))
+            .collect()
         }
     }
 }
@@ -583,7 +627,10 @@ const STR_TEXT_SIZE: u32 = 64;
 const STR_VALUES: u32 = STR_TEXTS + STR_TEXT_SIZE * TEXTS.len() as u32;
 const STR_VALUE_SIZE: u32 = 64;
 const ROWS_MAX: u32 = 8;
-const STR_BYTES: u32 = STR_VALUES + STR_VALUE_SIZE * ROWS_MAX;
+/// A file name for the game's `fopen` (`change_language`).
+const STR_PATH: u32 = STR_VALUES + STR_VALUE_SIZE * ROWS_MAX;
+const STR_PATH_SIZE: u32 = 64;
+const STR_BYTES: u32 = STR_PATH + STR_PATH_SIZE;
 
 struct State {
     blocks: Option<Blocks>,
@@ -855,14 +902,24 @@ fn show_page(c: &mut Cpu, page: Page) {
         }
         selected = switch_entry(page, 0);
     }
+    set_page_title(c, page);
+    m.st32(OPTIONS_SELECTED, selected);
+}
+
+/// The options panel's title: our page's name (in the game's language).
+fn set_page_title(c: &mut Cpu, page: Page) {
+    let m = c.mem();
     let title_key = OURS
         .iter()
         .find(|o| o.1 == page)
         .map_or(KEY_GRAPHICS, |o| o.0);
-    let title = call_guest(c, TEXT, &[key_addr(b, title_key)]);
+    let title = call_guest(c, TEXT, &[key_addr(blocks(m), title_key)]);
     m.st32(OPTIONS_TITLE, title);
-    m.st32(OPTIONS_SELECTED, selected);
 }
+
+/// Set when the language changed while our page was shown: the panel's own entries are set up
+/// again once it has slid out (their labels and its title are texts it looked up).
+static OPTIONS_STALE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The options panel's own entries again.
 fn restore_options(m: Mem) {
@@ -892,6 +949,9 @@ fn options_frame(c: &mut Cpu) {
     let m = c.mem();
     if showing().is_some() && m.ld32(PAUSE_STATE) & 2 == 0 && m.ld32(OPTIONS_SLIDE) == 0 {
         restore_options(m); // slid out
+        if OPTIONS_STALE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            call_guest(c, OPTIONS_SETUP, &[]);
+        }
     }
 }
 
@@ -1037,7 +1097,12 @@ const _: () = assert!((2 + INFO.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_
 
 /// The information page's switch, below its lines: the game's developer entries at the end of
 /// the pause menu (`dev_menu`).
-const INFO: [Switch; 1] = [Switch {
+const INFO: [Switch; 1] = [DEV_MENU_SWITCH];
+/// With every language, the language before it.
+const INFO_MULTILINGUAL: [Switch; 2] = [LANGUAGE_SWITCH, DEV_MENU_SWITCH];
+const _: () = assert!((2 + INFO_MULTILINGUAL.len()) * OPTIONS_ENTRY_SIZE as usize <= OPTIONS_BYTES);
+
+const DEV_MENU_SWITCH: Switch = Switch {
     key: KEY_DEV_MENU,
     name: "dev_menu",
     get: || u8::from(DEV_MENU.load(std::sync::atomic::Ordering::Relaxed)),
@@ -1047,7 +1112,21 @@ const INFO: [Switch; 1] = [Switch {
     act: None,
     changed: None,
     text: None,
-}];
+};
+
+/// The language, in a package of every language: German, English, French, Italian, Spanish
+/// (the game's order; kept in the settings as `language`, `change_language`).
+const LANGUAGE_SWITCH: Switch = Switch {
+    key: KEY_LANGUAGE,
+    name: "",
+    get: || CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed),
+    set: |_| {},
+    levels: KEY_LANGUAGE_NAMES.len() as u8,
+    values: &KEY_LANGUAGE_NAMES,
+    act: None,
+    changed: Some(change_language),
+    text: None,
+};
 
 /// Whether the pause menu has our developer menu.
 static DEV_MENU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1207,6 +1286,7 @@ fn switches(page: Page) -> &'static [Switch] {
     match page {
         Page::Graphics => &GRAPHICS,
         Page::Refine => &REFINE,
+        Page::Info if multilingual() => &INFO_MULTILINGUAL,
         Page::Info => &INFO,
         Page::Dev => &DEV,
     }
@@ -1467,10 +1547,13 @@ fn settings_path() -> Option<std::path::PathBuf> {
 }
 
 fn load_settings() {
+    read_package_languages();
     let text = settings_path().and_then(|p| rc_runtime::host::read_to_string(&p));
     for line in text.unwrap_or_default().lines() {
         if let Some((k, v)) = line.split_once('=') {
-            if let Some(sw) = all_switches().find(|sw| sw.name == k.trim()) {
+            if k.trim() == LANGUAGE_SETTING {
+                choose_language(v.trim());
+            } else if let Some(sw) = all_switches().find(|sw| sw.name == k.trim()) {
                 let v = v.trim().parse::<u8>().unwrap_or(0);
                 (sw.set)(v.min(sw.levels - 1));
             } else if k.trim() == crate::controls::SETTING {
@@ -1504,6 +1587,10 @@ pub(crate) fn save_settings() {
         crate::controls::TOUCH_SETTING,
         crate::controls::touch_setting()
     );
+    if multilingual() {
+        let l = CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed);
+        text += &format!("{LANGUAGE_SETTING}={}\n", LANGUAGE_CODES[usize::from(l)]);
+    }
     text += &format!(
         "{RENDERER}={}\n",
         if rc_platform::render::opengl() {
@@ -1522,6 +1609,91 @@ pub(crate) fn save_settings() {
         rc_runtime::host::File::open(&p, how).and_then(|mut f| f.write_all(text.as_bytes()))
     {
         rc_runtime::log!("technomage: {}: {e}", p.display());
+    }
+}
+
+// --- Every language in one package ------------------------------------------------------------
+
+/// The languages by the game's index (`LANGUAGE`) as a package of every language names them.
+const LANGUAGE_CODES: [&str; 5] = ["de", "en", "fr", "it", "es"];
+
+/// The settings' line for the language chosen in a package of every language.
+const LANGUAGE_SETTING: &str = "language";
+
+/// In a package of every language: the language chosen (the game's index); `u8::MAX` in a
+/// package of one.
+static CHOSEN_LANGUAGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(u8::MAX);
+
+/// Whether this is a package of every language (`recomp-languages.txt` in the game's folder).
+fn multilingual() -> bool {
+    CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed) != u8::MAX
+}
+
+/// A package of every language names them in `recomp-languages.txt`, the one a new player
+/// starts in first (English): that one is chosen until the settings name another.
+fn read_package_languages() {
+    let vfs = rc_runtime::vfs::get();
+    let Some(text) = rc_runtime::host::read_to_string(&vfs.game_dir.join("recomp-languages.txt"))
+    else {
+        return;
+    };
+    if let Some(first) = text.lines().map(str::trim).find(|l| !l.is_empty()) {
+        choose_language(first);
+    }
+}
+
+/// Choose the language with the code `code` (`de`): the game's index, and its files read
+/// first. Nothing in a package of one language, or for a code the game does not know.
+fn choose_language(code: &str) {
+    if let Some(i) = LANGUAGE_CODES.iter().position(|c| *c == code) {
+        CHOSEN_LANGUAGE.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+        rc_runtime::vfs::set_language(Some(code));
+    }
+}
+
+/// The game's start loads its language's texts and pictures: in the language chosen.
+fn load_language(c: &mut Cpu) {
+    if multilingual() {
+        let l = CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed);
+        c.mem().st32(LANGUAGE, u32::from(l));
+    }
+    call_original(c, LOAD_LANGUAGE);
+}
+
+/// The language switch turned to `v`: the language's files read first, and what the game holds
+/// in memory in its language loaded again with the game's own functions. The global texts, the
+/// key caps and the load and save menu's and quest log's pictures as at the start, the world's
+/// texts as the world loads them (texts are looked up by key wherever they are shown, so the
+/// menus change at once). The speech follows with its next line (the world's speech directory
+/// is read again); the level's pictures and the videos with the next world.
+fn change_language(c: &mut Cpu, v: u8) {
+    let Some(code) = LANGUAGE_CODES.get(usize::from(v)) else {
+        return;
+    };
+    choose_language(code);
+    save_settings();
+    let m = c.mem();
+    m.st32(LANGUAGE, u32::from(v));
+    call_guest(c, LOAD_LANGUAGE, &[]);
+    if m.ld32(WORLD_TEXT_COUNT) != 0 {
+        let dir = m.cstr(m.ld32(LANGUAGE_DIRS + 4 * u32::from(v)), 8);
+        let world = m.cstr(m.ld32(WORLD_NAME), 16);
+        let mut path = b"TXT\\".to_vec();
+        path.extend_from_slice(&dir);
+        path.push(b'\\');
+        path.extend_from_slice(&world);
+        path.extend_from_slice(b".DLG");
+        let at = put_str(m, blocks(m).strings + STR_PATH, STR_PATH_SIZE, &path);
+        let f = call_guest(c, FOPEN, &[at, 0]);
+        if f != 0 {
+            call_guest(c, LOAD_WORLD_TEXTS, &[f]);
+            call_guest(c, FCLOSE, &[f]);
+        }
+    }
+    m.st8(SPEECH_WORLD, 0);
+    if let Some(page) = showing() {
+        set_page_title(c, page);
+        OPTIONS_STALE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -2853,6 +3025,7 @@ fn smooth_pointer(image: rc_platform::cursor::Image) -> rc_platform::cursor::Ima
 pub fn register() {
     load_settings();
     hook(TEXT, text);
+    hook(LOAD_LANGUAGE, load_language);
     hook(MENU_OPEN, menu_open);
     hook(PAUSE_VALUE, pause_value);
     hook(PAUSE_CHOSEN, pause_chosen);
