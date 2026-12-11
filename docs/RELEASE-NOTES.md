@@ -1,5 +1,17 @@
 # Release notes
 
+## Unreleased
+
+### New
+
+- **Every language in one game.** The converter builds one game of all five releases: `recomp download --dest
+  media technomage all`, then `recomp convert --system …` with the five media (or `--download technomage
+  --language all`), or "All languages" on the converter page. What the languages share is in it once, only their
+  speech, texts and some graphics several times: about 1.6 GiB instead of 0.9 GiB for one language. It starts in
+  English; "Show information" in the pause menu has the language (German, English, French, Italian, Spanish),
+  kept for the next start. The menus, texts and dialogues change at once, the speech with its next line, the
+  levels' graphics and the cut scenes from the next world on.
+
 ## v1.0.4
 
 A fix for two more things out of place in widescreen: a teleporter's light and a merchant's wares. Convert your

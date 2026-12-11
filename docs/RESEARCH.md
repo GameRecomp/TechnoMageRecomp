@@ -54,6 +54,43 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
 - Other settings `TECHMAGE.CFG` knows: `SCREENSHOTS`, `HIGH-PRIORITY`, `GSM-SCALE`, `ZBUFFER`, `WINDOWED`,
   `RECORD-PATH`, `LO-RES`, `MOVIE-PATH`, `GORE`, `MOVIES`, `PROFILER`, `STAGE`, `LEVEL`, `SOUND`.
 
+### Every language in one package (2026-12-11)
+
+- **What the five releases share.** Compared file by file (MD5) after unpacking, 178 files are the same in all
+  five: the executable they run (the cover CD's), the levels (`Lev/`, `Rul/`), the sound banks, the music, the
+  low-resolution graphics and 15 of the 16 videos. Per language differ: the speech (`Spc/*.PCK`, all eight), the
+  texts (`Txt/<GER|ENG|FRA|ITA|SPA>/`, each in its own folder), `TECHMAGE.CFG` (none on the cover CD), and the load
+  and save menu's picture `Gfx/Hi/LSM.TPL` (English and French alike; Italian, Spanish and German each their own).
+  The German cover CD's 33 other `Gfx/Hi` pictures (the levels', the key caps, the main menu's, the quest log's)
+  differ from the international releases', which are identical among themselves, and so does its `Mov/Cut1.BIK`:
+  not only another sound track but another cut (855 of 869 video frames differ), so its picture cannot be shared.
+  The cover CD alone has three more level files (`Ruins_IB`, `Ruins_InB`) and 11 `Lev/*.lvl` that no level uses
+  (the English data run without them on the same executable), and its `HBoss.SBK` is the retail CD 1.00's (taken
+  for the damaged one, above); the English CD's is the one the cover CD's cabinet records.
+- **So a package of every language** is the English release whole and, per other language, its speech, texts and
+  differing pictures (and German's `Cut1.BIK`): about 1.6 GiB instead of 0.9 GiB for one language and 4.3 GiB for
+  five (German 360 MiB more, French, Italian and Spanish 140 MiB each). `game.toml`'s `[multilang]` lists those
+  files; the media are pinned by their SHA-256, so the list holds for every copy.
+- **Where the language is used.** `TECHMAGE.CFG` sets the language (the index at `0x59de18`), then one function
+  (`0x44c6c0`, behind the thunk `0x401c44`, called once from `0x44fdc8`) loads what the game keeps of it: the global
+  texts (`TXT\<GER…>\GLOBALS.DLG`; the folder names are pointers at `0x56217c` by the language), the key caps
+  (`GFX\HI\KEY_<name>.TPL`, the names at `0x5621b4`: `GERMAN` for German, `ENGLISH` for all others), the load and
+  save menu's and the quest log's pictures; the pictures go into fixed buffers and can be loaded again. The texts:
+  the global ones at `0x59c62c` (memory), `0x59c628` (pointers to the keys, the text after each), `0x59c630` (count),
+  loaded by `0x417ad0` (behind `0x402216`) from an open file, never freed; the world's at `0x59c620`, `0x59c61c`,
+  `0x59c624`, loaded by `0x417bc0` (behind `0x401366`) as a world loads (`0x44c8e0`: `TXT\<lang>\<world>.DLG`,
+  the world's name a pointer at `0x562158`) and freed with the world (`0x417740` behind `0x401d61`). The lookup
+  (`0x418210`) takes the world's first, then the global ones; menus and dialogues look their keys up when shown, so
+  new tables show at once. The options panel's set-up (`0x460480`) looks its labels and title up once per level; it
+  only looks up (fonts, texts) and may run again. The speech: a line opens the world's `SPC\<world>.PCK` anew
+  (`0x51b970`), its directory read again only when the world's name differs from the one kept at `0x7957f0`. The
+  game's `fopen` is behind `0x4024ff`, `fclose` at `0x53d345`.
+- **Changing the language while playing** (the information page's switch): the language set, `0x401c44` called
+  again, the world's texts loaded again with the game's own functions (the old memory is left: a dialogue open
+  meanwhile may still point into it), the kept speech world cleared. Checked in scripted runs: English to French
+  and German in the first room, the menus, the information page, the options panel and the next dialogue in the
+  new language, the key caps German; a world change after it takes the German level pictures, texts and `Cut1`.
+
 ## Media
 
 - `2004-03.BIN`: raw MODE2/2352 (user data at offset 24), ISO 9660, volume `TECHNOMAGE`, created 2004-01-29.

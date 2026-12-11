@@ -84,7 +84,8 @@ showing the frame, the game's sleeps; `hle::profile`), kept in `TechnoMageRecomp
 user directory; `rc_platform::render`, the HLE's shadows of the screen's surfaces in `d3d.rs`, the margins of the
 screen's surfaces in `ddraw.rs` with the patches' world on the wider screen, multisampling in the GPU renderer,
 `rc_platform::fps`) and "Show information" (the render resolution, this program's version, build time and commit, the
-platform, the game's version and language, and the switch "developer menu": with it the pause menu gets an entry
+platform, the game's version and language (in a package of every language a switch, below), and the switch
+"developer menu": with it the pause menu gets an entry
 "developer menu" of ours, its page "full equipment" and the game's own developer entries, the cheat mode (mortal,
 invincible, god) and "start in level" with 37 levels of all worlds). Their texts are in a table in the game's six languages. The build time
 and commit come from `games/technomage/build_info.rs`, which both build scripts include (`SOURCE_DATE_EPOCH` fixes
@@ -137,6 +138,21 @@ files are mostly compressed already, and a browser needs no compressor): `AppRun
 `data/game/`. The image's tables are laid out from the file list first, so the files stream straight in. It
 needs FUSE to start; without it `--appimage-extract-and-run`. A template made without `--runtime` gives a zip
 as before.
+
+**Every language in one package**: `convert` given the media of all five languages (`recomp download … technomage
+all` fetches them; `convert --download technomage --language all` does both) writes one package
+(`rc_convert::install::Multi`, the manifest's `[multilang]`): the English install whole (with the cover CD's
+executable and sound banks), and of the other four only the files `game.toml` lists for each, below
+`data/game/lang/<language>/` (their CD folders in its `cd/`), and `recomp-languages.txt` naming the languages, English
+first. Only the English medium takes its supplements; the others' other files are not read. The runtime's file
+system (`rc_runtime::vfs::set_language`) looks in the chosen language's folder before the install's. The game
+starts in English or in the language kept in `TechnoMageRecomp.cfg` (`language=de`); "Show information" has the
+switch (`patches::change_language`: the game's own loaders run again for its texts and the pictures it loads at the
+start, RESEARCH.md "Every language in one package"). The converter page's "All languages" does the same
+(`rc-web`'s `convert_all`, `plan_web_all`, `convert_web_all`); `tools/web-test/flow.html?lang=all` runs it in the
+browser. To try one without a shell template: a template from any file (`recomp template --game technomage
+--system linux --shell FILE -o t.zip`), `convert --template t.zip --out all.zip` with the five media, and the game
+from it with `target/release/technomage --game-dir <unpacked>/TechnoMage/data/game`.
 
 ### Linux: AppStream and the desktop entry
 

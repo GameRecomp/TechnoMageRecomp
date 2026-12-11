@@ -29,6 +29,13 @@ The `.cue` (`2004-03.CUE`, `MODE2/2352`) and the `.mds` are not needed.
 The executable: the German cover CD's `TechnoMage.exe` (1.04, no copy protection), taken from `2004-03.BIN`
 (the same file as `cd-de`'s medium). The English CD's own executable is the same game inside SecuROM.
 
+### Every language in one package (`[multilang]`)
+
+`recomp convert` given the five media (`recomp download … technomage all`) makes one package: `cd-en` whole (with its
+supplement), and of `cd-de`, `cd-fr`, `cd-it` and `cd-es` only the files `game.toml` lists (speech, texts, the
+pictures that differ), below `lang/<language>/`; their supplements are not needed. RESEARCH.md, "Every language
+in one package".
+
 ### Supplement of `cd-fr`, `cd-it`, `cd-es`
 
 As for `cd-en`: the cover CD's `TechnoMage.exe`. Each CD's own `Technomage.EXE` (885 379 bytes) is inside SecuROM
