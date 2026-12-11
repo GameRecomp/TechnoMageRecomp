@@ -28,6 +28,12 @@ USAGE:
     recomp extract [--games DIR] [--dest DIR] [--force] MEDIA
                                             unpack MEDIA (default: orig/<game>/<variant>/) and
                                             verify the binaries against the manifest
+    recomp extract [--games DIR] [--out DIR] [--language L] MEDIA MEDIA...
+    recomp extract [--games DIR] [--dest DIR] [--out DIR] --download GAME --language all
+                                            every language in one folder, as a package of
+                                            them has it (default: orig/<game>/all; the media
+                                            from --dest, downloaded if missing); --language
+                                            names the one it starts in without the system's
     recomp extract [--games DIR] [--force] --game ID FOLDER
                                             unpack game ID from the first of its variants
                                             whose medium is in FOLDER (what the build does
@@ -220,7 +226,20 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             media::list(&o.paths)
         }
         "extract" => {
-            let o = parse_opts(rest)?;
+            let mut o = parse_opts(rest)?;
+            if let Some(game) = o.download.clone() {
+                let language = o.language.clone().ok_or("--download needs --language")?;
+                let dest = o.dest.clone().unwrap_or_else(|| PathBuf::from("."));
+                o.paths = download::download(&o.games, &game, &language, &dest)?;
+            }
+            if o.paths.len() > 1 && o.game.is_none() {
+                return package::extract_languages(
+                    &o.games,
+                    &o.paths,
+                    o.language.as_deref().filter(|l| *l != "all"),
+                    o.out.as_deref(),
+                );
+            }
             match &o.game {
                 Some(id) => media::extract_game(&o.games, id, o.force, &o.paths),
                 None => media::extract(&o.games, o.dest.as_deref(), o.force, &o.paths),

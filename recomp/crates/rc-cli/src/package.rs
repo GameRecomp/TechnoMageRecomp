@@ -366,6 +366,85 @@ fn open_medium(
     Ok(inst)
 }
 
+/// The media of a game in several languages opened as one: each one's install, a language from
+/// another system's disc (a CHD) converted (`multi` with more than one medium).
+fn open_game(
+    ms: &[rc_convert::rc_manifest::Manifest],
+    media: &[std::path::PathBuf],
+    language: Option<&str>,
+) -> Result<Game, String> {
+    let mut converted = Vec::new();
+    let mut installs = Vec::new();
+    let multi = media.len() > 1;
+    for m in media {
+        if is_chd(m) {
+            let f = fs::File::open(m).map_err(|e| format!("{}: {e}", m.display()))?;
+            eprintln!("{}: converting its texts and speech", m.display());
+            let reader = Box::new(std::io::BufReader::with_capacity(1 << 20, f));
+            converted.push(
+                rc_convert::technomage_psx::PsxLanguage::open(reader, ms, &mut |_, _| {})
+                    .map_err(|e| format!("{}: {e}", m.display()))?,
+            );
+        } else {
+            installs.push(open_medium(ms, m, multi)?);
+        }
+    }
+    if multi {
+        Ok(Game::Multi(Box::new(rc_convert::install::Multi::new(
+            installs, converted, language,
+        )?)))
+    } else if converted.is_empty() {
+        Ok(Game::One(Box::new(installs.remove(0))))
+    } else {
+        Err("a language from a PlayStation disc needs the PC release it runs with beside it (recomp download downloads both)".into())
+    }
+}
+
+/// `recomp extract MEDIA MEDIA… [--out DIR]`: every language of a game into one folder as a
+/// package of them holds its game (the base release whole, the others' own files below
+/// `lang/<language>/`, `recomp-languages.txt`), to run the program on (`--game-dir`); by default
+/// `orig/<game>/all`. A folder there before is replaced.
+pub fn extract_languages(
+    games: &Path,
+    media: &[std::path::PathBuf],
+    language: Option<&str>,
+    out: Option<&Path>,
+) -> Result<ExitCode, String> {
+    let t0 = std::time::Instant::now();
+    let ms = rc_convert::lift::manifests()?;
+    let mut game = open_game(&ms, media, language)?;
+    let Game::Multi(multi) = &game else {
+        return Err("every language needs the media of more than one".into());
+    };
+    let id = multi.base.manifest.game.id.clone();
+    let dest = match out {
+        Some(o) => o.to_path_buf(),
+        None => games
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("orig")
+            .join(&id)
+            .join("all"),
+    };
+    eprintln!(
+        "{} ({}) → {}",
+        multi.base.manifest.game.title,
+        multi.languages().join("+"),
+        dest.display()
+    );
+    if dest.exists() {
+        fs::remove_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    }
+    fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    let files = game.plan().1.len();
+    game.files(&mut rc_convert::rc_media::DirSink::new(&dest))?;
+    eprintln!(
+        "{files} files written in {:.1} s",
+        t0.elapsed().as_secs_f64()
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `recomp convert MEDIA --system SYSTEM [--templates DIR] [--out FILE]` (or `--template T.zip`):
 /// a GOG installer or the Saga's zip into a build for a system, without a compiler, as the
 /// converter page does: the game's code compiled to native code into the shell template of the
@@ -389,31 +468,7 @@ pub fn convert_package(
     // `[multilang]`), the base language's medium with its supplements, the others' alone.
     // A language from another system's disc (a CHD: TechnoMage's Dutch PlayStation CD) is
     // converted and joins the base release's medium.
-    let mut converted = Vec::new();
-    let mut installs = Vec::new();
-    let multi = media.len() > 1;
-    for m in media {
-        if is_chd(m) {
-            let f = fs::File::open(m).map_err(|e| format!("{}: {e}", m.display()))?;
-            eprintln!("{}: converting its texts and speech", m.display());
-            let reader = Box::new(std::io::BufReader::with_capacity(1 << 20, f));
-            converted.push(
-                rc_convert::technomage_psx::PsxLanguage::open(reader, &ms, &mut |_, _| {})
-                    .map_err(|e| format!("{}: {e}", m.display()))?,
-            );
-        } else {
-            installs.push(open_medium(&ms, m, multi)?);
-        }
-    }
-    let mut game = if multi {
-        Game::Multi(Box::new(rc_convert::install::Multi::new(
-            installs, converted, language,
-        )?))
-    } else if converted.is_empty() {
-        Game::One(Box::new(installs.remove(0)))
-    } else {
-        return Err("a language from a PlayStation disc needs the PC release it runs with beside it (recomp download downloads both)".into());
-    };
+    let mut game = open_game(&ms, media, language)?;
     let listing = game.plan();
     let files = &listing.1;
     let game_bytes: u64 = files.iter().map(|f| f.1).sum();
