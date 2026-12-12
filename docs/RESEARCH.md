@@ -119,15 +119,22 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
   the package of every language takes the international pictures for German as well (German keeps its key caps,
   load and save menu and quest log): German looks the same with them (the main menu, dialogues, the character
   menu, the map, both with and without smooth fonts), and a change of language keeps every letter.
-- **The sprite bank** (2026-12-11). The load and save menu's and the quest log's picture loaders (`0x4012b7` with
-  `0x402211`, `0x401154` with `0x4019e2`) read a file of sprite descriptions from the disc into `0x14fa780` (count
-  and size first, pointers into it at `0x14fad10` and `0x14fc558`) and fit it to where their pictures lie; the level
-  adjusts it further. Read again while playing, the quest log was drawn from the wrong places of its picture (its
-  title and lines garbled); the bank kept as it was, the load and save menu's letters came out of the German
-  picture's places in English ("1OAD", "?JEE"). So the bank is kept around a change but for `0x14fb100` to
-  `0x14fb420`, the menu's letters, taken from the new reading; both right after English to German and back. Checked in scripted runs: English to French
-  and German in the first room, the menus, the information page, the options panel and the next dialogue in the
-  new language, the key caps German; a world change after it takes the German level pictures, texts and `Cut1`.
+- **The pictures' descriptions and their textures** (2026-12-12; the first account, of 2026-12-11, was wrong). The
+  loaders of the key caps, the load and save menu and the quest log read two things: the pictures (into fixed buffers)
+  and, into `0x14fa780` to `0x14fc550`, where each sprite and letter lies in them. A level changes nothing of the second.
+  But the textures are made from the buffers only once a level has loaded (`0x4019dd`, called at `0x45106a`: frees all
+  pages and makes them anew). Loaded again while playing without that, one language's places were drawn from the other's
+  picture. Keeping the old descriptions instead, as first done, mixed them the other way round: the quest log lacked
+  `ê` and `à` after German, dialogues the key caps, or showed a piece of a level's picture there. Now the textures are
+  made anew after a change of language.
+- **The game's pool** (2026-12-12). Texts, level geometry and some pictures get their memory from a pool of 1,075,200
+  bytes at `0x984360` (`0x53c130` takes, `0x53c320` gives back, the header at `0x598b20`). The largest levels leave about
+  300 KB. A change of language took 60 to 75 KB and gave nothing back: after about four in the largest level, nine in the
+  first room, nothing found room any more, neither texts (pointers kept the language before) nor the next level
+  (Dreamertown all green, its fog's colour). The old texts are given back first now; 140 changes leave the pool as it was.
+- **Where pointers to texts are** (2026-12-12): only in the variables up to `0x5a8238` and at `0x14df9c0`. What a scan
+  found in the buffers of pictures were pixels that look like one, and they were changed along; they are left out now. A
+  dialogue points into the middle of its text, but no menu opens over one.
 
 ## Media
 

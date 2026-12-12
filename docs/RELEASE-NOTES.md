@@ -36,6 +36,10 @@ are.
   holding the left one hurries a dialogue's text every time.
 - **Antialiasing, cut scenes**: no bright line along the left and the upper edge of the black bars, seen in native
   resolution on screens of 1200, 1440 and 2160 lines, say.
+- **Changing the language while playing**: after several changes single texts stayed in the language before, and the
+  next level came up empty (Dreamertown all green); the keys shown in dialogues were missing or showed pieces of other
+  pictures, and the quest log lost its accented letters after German. Every screen is now as in a game started in that
+  language, however often it is changed.
 - **Weapons that hit nobody any more** (a bug of the original game, known from the last fight): with a mysticism of
   21 the hero could go on charging a blow by himself, and from then on no plain blow of a sword, hammer or axe hit
   anybody, also after loading. It took no more than a quick click after a charged blow.

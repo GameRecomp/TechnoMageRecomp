@@ -1841,13 +1841,14 @@ fn draw_text(c: &mut Cpu) {
     call_original(c, DRAW_TEXT);
 }
 
+/// The fonts told to the renderer so far, by address, with what was read of them; none after a
+/// change of language, whose pictures bring other fonts to the same places.
+static FONTS_TOLD: Mutex<Option<std::collections::HashMap<u32, u32>>> = Mutex::new(None);
+
 /// A font as the game keeps it: its name (16 bytes), at 0x13 its line height, at 0x14 its
 /// glyph count, then pointers to its table from character to glyph (256 bytes) and to the
 /// glyphs' x, y, width and height on the texture page (a byte each per glyph).
 fn register_font(m: Mem, font: u32) {
-    use std::collections::HashMap;
-    /// The fonts told so far, by address, with what was read of them.
-    static TOLD: Mutex<Option<HashMap<u32, u32>>> = Mutex::new(None);
     if font == 0 {
         return;
     }
@@ -1860,8 +1861,8 @@ fn register_font(m: Mem, font: u32) {
     let stamp = tables
         .iter()
         .fold(count, |a, &t| a.wrapping_mul(31).wrapping_add(t));
-    let mut told = TOLD.lock().expect("fonts");
-    let told = told.get_or_insert_with(HashMap::new);
+    let mut told = FONTS_TOLD.lock().expect("fonts");
+    let told = told.get_or_insert_with(Default::default);
     if told.get(&font) == Some(&stamp) {
         return;
     }
@@ -2133,24 +2134,24 @@ fn load_language(c: &mut Cpu) {
 /// The texts' tables (the world's, then the global ones, as the lookup takes them): each key's
 /// text by its address.
 const GLOBAL_TEXT_KEYS: u32 = 0x0059_c628;
+/// The global texts' memory, of the game's pool.
+const GLOBAL_TEXTS: u32 = 0x0059_c62c;
 const GLOBAL_TEXT_COUNT: u32 = 0x0059_c630;
 const WORLD_TEXT_KEYS: u32 = 0x0059_c61c;
 
-/// The game's sprite bank: a file of sprite descriptions (`0x14fa780` on) that the loaders of the
-/// load and save menu's and the quest log's pictures read again from the disc and fit to where
-/// their pictures lie, and the pointers into it (to `0x14fc558`). The level adjusts it further;
-/// read again while playing, the quest log was drawn from the wrong places of its picture. Kept
-/// around a change of language, but for the load and save menu's letters (its picture differs
-/// by language: with German's letters, the English menu's "LOAD" lost its L).
-const SPRITE_BANK: u32 = 0x014f_a780;
-const SPRITE_BANK_BYTES: u32 = 0x014f_c55c - SPRITE_BANK;
-/// The load and save menu's letters in the sprite bank.
-const LETTERS: u32 = 0x014f_b100;
-const LETTERS_BYTES: u32 = 0x014f_b420 - LETTERS;
+/// Makes the textures of all loaded pictures' pages anew, as a level does once it has loaded them.
+const UPLOAD_PAGES: u32 = 0x0040_19dd;
 
-/// The first byte after the game's code sections (`.text`, `_GMCODE`): its data from here to
-/// the image's end.
-const DATA_START: u32 = 0x0055_6000;
+/// Gives memory of the game's pool back (`free(block, name)`, cdecl). The pool has a megabyte for
+/// the levels and the texts of the world and the game.
+const POOL_FREE: u32 = 0x0053_c320;
+/// Gives the world's texts back (if its argument is not 0), as the game does when a world ends.
+const FREE_WORLD_TEXTS: u32 = 0x0040_1d61;
+
+/// Where the game keeps pointers to texts: its variables before the pool and after the buffers of
+/// its pictures, whose pixels can look like one.
+const TEXT_POINTERS: [std::ops::Range<u32>; 2] =
+    [0x0055_6000..0x0098_4360, 0x014d_0000..0x014f_a780];
 
 /// The loaded texts: each key and the address of its text (the key's string, its NUL, the
 /// text); the world's first, then the global ones (a key in both is the world's).
@@ -2177,11 +2178,11 @@ fn text_addresses(m: Mem) -> Vec<(Vec<u8>, u32)> {
 /// After the texts were loaded again: the pointers the game keeps to texts it looked up once
 /// (the items' names in the quick slots, the input page's and the options panel's labels, the
 /// character values' names, the map's legend, the quest log's title, the dialogue's speaker,
-/// the pause menu's lines) point to the same key's text in the new tables. The old tables stay
-/// in memory (the game never frees them), so a pointer missed keeps the old language. Only the
-/// executable's data holds such pointers that stay (a scan of all memory found two more, in
-/// the heap, the gold's name of a message), and only aligned dwords equal to a text's start
-/// are taken.
+/// the pause menu's lines) point to the same key's text in the new tables, or to none if the
+/// new language lacks the key, as when the game looks it up. The old tables are gone, and the new
+/// ones may lie in their place. Only the executable's variables hold such pointers
+/// (`TEXT_POINTERS`; a scan of all memory found no others), and only aligned dwords equal to a
+/// text's start are taken. A dialogue points into its text, but no menu opens over one.
 fn repoint_texts(m: Mem, old: &[(Vec<u8>, u32)]) {
     use std::collections::HashMap;
     let mut new: HashMap<&[u8], u32> = HashMap::new();
@@ -2191,24 +2192,16 @@ fn repoint_texts(m: Mem, old: &[(Vec<u8>, u32)]) {
     }
     let mut moved: HashMap<u32, u32> = HashMap::new();
     for (key, at) in old {
-        if let Some(&to) = new.get(key.as_slice()) {
-            if to != *at {
-                moved.entry(*at).or_insert(to);
-            }
-        }
+        moved
+            .entry(*at)
+            .or_insert(new.get(key.as_slice()).copied().unwrap_or(0));
     }
-    if moved.is_empty() {
-        return;
-    }
-    let Some((base, size)) = rc_runtime::vm::region_size(0x0040_0000) else {
-        return;
-    };
     let (lo, hi) = (
         moved.keys().copied().min().unwrap_or(0),
         moved.keys().copied().max().unwrap_or(0),
     );
     let mut n = 0;
-    for a in (DATA_START..base + size).step_by(4) {
+    for a in TEXT_POINTERS.into_iter().flat_map(|r| r.step_by(4)) {
         let v = m.ld32(a);
         if (lo..=hi).contains(&v) {
             if let Some(&to) = moved.get(&v) {
@@ -2226,7 +2219,9 @@ fn repoint_texts(m: Mem, old: &[(Vec<u8>, u32)]) {
 /// in memory in its language loaded again with the game's own functions. The global texts, the
 /// key caps and the load and save menu's and quest log's pictures as at the start, the world's
 /// texts as the world loads them (texts are looked up by key wherever they are shown, so the
-/// menus change at once). The speech follows with its next line (the world's speech directory
+/// menus change at once). The old texts are given back first: kept, they filled the game's pool
+/// after a few changes, and then nothing found room there: no texts (the pointers stayed in
+/// the language before) and no next level (Dreamertown without its ground and houses). The speech follows with its next line (the world's speech directory
 /// is read again); the level's pictures and the videos with the next world.
 fn change_language(c: &mut Cpu, v: u8) {
     let Some(code) = LANGUAGE_CODES.get(usize::from(v)) else {
@@ -2239,16 +2234,20 @@ fn change_language(c: &mut Cpu, v: u8) {
     let old = text_addresses(m);
     let program = program_language(v);
     m.st32(LANGUAGE, u32::from(program));
-    // The game's sprite bank as the level has it, but for the load and save menu's letters,
-    // which follow its picture in the new language.
-    let mut sprites = vec![0u8; SPRITE_BANK_BYTES as usize];
-    m.read(SPRITE_BANK, &mut sprites);
+    let world_texts = m.ld32(WORLD_TEXT_COUNT) != 0;
+    call_guest(c, FREE_WORLD_TEXTS, &[1]);
+    if m.ld32(GLOBAL_TEXTS) != 0 {
+        let name = put_str(m, blocks(m).strings + STR_PATH, STR_PATH_SIZE, b"texts");
+        call_guest(c, POOL_FREE, &[m.ld32(GLOBAL_TEXTS), name]);
+        m.st32(GLOBAL_TEXTS, 0);
+        m.st32(GLOBAL_TEXT_COUNT, 0);
+    }
     call_guest(c, LOAD_LANGUAGE, &[]);
-    let mut letters = vec![0u8; LETTERS_BYTES as usize];
-    m.read(LETTERS, &mut letters);
-    m.write(SPRITE_BANK, &sprites);
-    m.write(LETTERS, &letters);
-    if m.ld32(WORLD_TEXT_COUNT) != 0 {
+    // The pictures read again, not only where their sprites and letters are in them: those of
+    // one language in the other's picture were missing, or a piece of something else.
+    call_guest(c, UPLOAD_PAGES, &[]);
+    *FONTS_TOLD.lock().expect("fonts") = None;
+    if world_texts {
         let dir = m.cstr(m.ld32(LANGUAGE_DIRS + 4 * u32::from(program)), 8);
         let world = m.cstr(m.ld32(WORLD_NAME), 16);
         let mut path = b"TXT\\".to_vec();
