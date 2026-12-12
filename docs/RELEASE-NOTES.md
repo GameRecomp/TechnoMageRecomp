@@ -32,6 +32,9 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
   frames a second on a console): the window is drawn only when the game has a new frame (it was drawn all the time,
   and the game waited for it), the graphics card computes for each pixel only what the game uses, and the finished
   picture is copied twice less (the latter two on every system but the browser, the picture the same).
+- **Slower while a finger is on the screen** (Android, iOS; on the desktop while the mouse moves): each of the
+  touch screen's reports, over a hundred a second, had the whole window drawn again, and the game waited for it.
+  The game still gets the input at once; the window is drawn when there is a new frame.
 - **Less work for the processor in each frame**, the picture the same to the pixel: drawing no longer makes new
   lists for every triangle and new buffers for every frame (about a sixth to a fifth of the processor's time on a
   desktop computer).
