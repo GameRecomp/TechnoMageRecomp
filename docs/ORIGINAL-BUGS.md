@@ -19,17 +19,18 @@ read there, not seen in the game.
 | [19](#19-weapons-hit-nobody-after-a-charged-blow) | Everywhere, with mysticism 21 | Close combat weapons hit nobody any more, in the last fight above all | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [20](#20-the-mouses-buttons-do-nothing-before-the-mouse-has-moved) | Everywhere | Reported here: the mouse's buttons do nothing until the mouse has moved | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, reproduced, without effect | not fixed |
-| [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **No** | – |
-| [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested | – |
+| [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **True of 1.00 and 1.02**: their copy protection ([21](#21-the-hidden-copy-protection-of-100-and-102)) | not in 1.04 |
+| [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested; in 1.00 and 1.02 the protection (21) | not in 1.04 |
 | [8](#8-fiona-does-not-hand-over-the-wand) | Forest | Won, but no wand: a typing error in a text file | Not in our releases | – |
-| [9](#9-the-hives-spider-cannot-be-killed) | Hive | The big spider cannot be killed | **No**, tested | – |
-| [10](#10-the-ruins-stone-monster-cannot-be-killed) | Ruins | The stone monster cannot be killed | **No**, from the code | – |
+| [9](#9-the-hives-spider-cannot-be-killed) | Hive | The big spider cannot be killed | **No**, tested; in 1.00 and 1.02 the protection (21) | not in 1.04 |
+| [10](#10-the-ruins-stone-monster-cannot-be-killed) | Ruins | The stone monster cannot be killed | **No**, from the code; in 1.00 and 1.02 the protection (21) | not in 1.04 |
 | [11](#11-the-last-enemy-is-reborn-again-and-again) | Ruins, the end | The last enemy is reborn again and again | **No**, from the code | – |
 | [12](#12-the-hives-last-bridge-retracts) | Hive | The last bridge retracts | **No**, tested | – |
-| [13](#13-the-volcanos-pipe-cannot-be-repaired) | Volcano | The pipe cannot be repaired | **No**, tested | – |
-| [14](#14-the-power-plants-wheel-and-the-dragons-horn) | Steamertown, Canyon | The wheel and the horn are not accepted | **Not in our version**, tested | – |
+| [13](#13-the-volcanos-pipe-cannot-be-repaired) | Volcano | The pipe cannot be repaired | **No**, tested; in 1.00 and 1.02 the protection (21) | not in 1.04 |
+| [14](#14-the-power-plants-wheel-and-the-dragons-horn) | Steamertown, Canyon | The wheel and the horn are not accepted | **On purpose**: the protection of 1.00 and 1.02 (21) | not in 1.04 |
 | [15](#15-six-more-reports) | several | Six more reports | **None found** in our version | – |
 | [16](#16-fixed-by-the-official-patches) | several | What patches 1.02 and 1.04 fixed | **Yes** | **fixed** (the project runs 1.04) |
+| [21](#21-the-hidden-copy-protection-of-100-and-102) | seven worlds | One puzzle or fight a world cannot be won | **No: a hidden copy protection**, from the code of 1.00 and 1.02 | not in 1.04, which the project runs |
 | [17](#17-the-magic-trials-timers-multiply) | Ruins, the trial of magic | Found here: every loading adds a timer, until no other can start | **Yes**, reproduced | not fixed |
 | [18](#18-more-from-the-makers-forum) | several | More reports from the maker's own forum and from players' sites, 2004 to 2007 | **None found**, some open | – |
 
@@ -168,13 +169,14 @@ hides it again at each step by the keyboard or the gamepad. **A bug, reproduced.
 ### 6. The system date
 
 *Russian FAQ: change the date to 5 March 1999 (or the 3rd, 6th, 9th) when the dice, the pipe or the Tower's gate do
-not work.* **Not so.** The game never asks for the date, and its random numbers always start from the same value.
-That it seemed to help comes from trying again.
+not work.* **Right, for versions 1.00 and 1.02:** the day of the week chooses which of five checks their hidden copy
+protection makes (21), and those are its places. Version 1.04, and so this project, never asks for the date.
 
 ### 7. Fiona cannot be beaten at dice
 
 **Not a bug, tested.** The dice are not random: whoever has the good luck potion in the rucksack when talking to
-Fiona wins, everybody else loses. The potion comes from Lonicera, for a full honeycomb.
+Fiona wins, everybody else loses. The potion comes from Lonicera, for a full honeycomb. In 1.00 and 1.02 the potion
+does not help once the protection (21) has struck.
 
 ### 8. Fiona does not hand over the wand
 
@@ -187,13 +189,14 @@ It may be true of another release.
 value is right: a fixed 500 hit points. In a scripted fight with a well equipped hero (kept alive by the script)
 each hit took 50 to 90 of them and the spider died after about eight. The change only leaves it a single hit point.
 With a weak weapon the fight is long, which may be where the report comes from. Kerstin's walkthrough has it too: the
-spider can be beaten like any enemy, but is now and then invulnerable; an older saved game helps. That is no matter of
-hit points. It sounds like bug 19, but that one needs a mysticism of 21, which is much for the Hive.
+spider can be beaten like any enemy, but is now and then invulnerable; an older saved game helps. That is the
+protection of 1.00 and 1.02 (21): it gives the spider its hit points back in every frame.
 
 ### 10. The Ruins' stone monster cannot be killed
 
 *The same sources: `RUINS.RUL` at 0x880.* **Not a bug, from the code**: the same kind of value, a fixed 2700 hit
-points, more than five times the spider's. The fight itself was not tested.
+points, more than five times the spider's. The fight itself was not tested. In 1.00 and 1.02 the protection (21)
+renews its hit points as it does the spider's.
 
 ### 11. The last enemy is reborn again and again
 
@@ -212,7 +215,8 @@ saved game was loaded (18).
 
 *Russian FAQ: change the date; DxWnd forum: the lump of metal does nothing.* **Not a bug, tested.** The pipe needs
 the **flattened** bucket in the rucksack, nothing else; the bucket is flattened in the stable. With it the pipe is
-mended and the worker says his thanks, without it Melvin remarks on the broken pipe. The date plays no part (6).
+mended and the worker says his thanks, without it Melvin remarks on the broken pipe. In 1.00 and 1.02 he remarks on it
+with the bucket too once the protection (21) has struck, and there the date does play a part (6).
 
 ## Not found in our version
 
@@ -227,12 +231,11 @@ action key. The wheel is fitted (without it Melvin says that it is missing, as h
 then the very ones the forum's user wrote into the saved game by hand. The dragon takes the horn and gives the blue
 lens.
 
-So the program of those who reported it did not see items that were there. The good luck potion at Fiona's (7) is
-the same case: there, too, the saved game had it. **The maker knew this:** its own technical FAQ (January 2001) has
-the question "I cannot fit the steering wheel in Steamertown, in Shachtown the pipe cannot be mended, and so on",
-and answers that the installation should be checked with the diagnosis program of the patch, as it does for a
-damaged one. So it happens with changed or damaged files, not by a fault in the game's logic. A player who reported the wheel in 2009 also saw no water levels on the tanks. Whether the game does
-it on purpose, as a protection against copies, is not known.
+So the program of those who reported it did not see items that were there: this is the **copy protection of 1.00 and
+1.02** (21). The maker knew the question: its own technical FAQ (January 2001) has "I cannot fit the steering wheel in
+Steamertown, in Shachtown the pipe cannot be mended, and so on", and answers only that the installation should be
+checked with the patch's diagnosis program. The forum's user names version 1.04, whose program has nothing of it; an
+older program over 1.04's data would do exactly this, always (21), but which one they had is not known.
 
 ### 15. Six more reports
 
@@ -241,7 +244,7 @@ was only read in the code; none showed the fault.
 
 | Where | Report | Tested here |
 | --- | --- | --- |
-| Tower, the way to the glasses | The green field in front of a door closes too fast, 7 strikes in the German version and 12 in another; also "always a few metres ahead of me", in spite of the fast shoes | From the code, not played: after the last of level 5's four beam switches the way is open for 6.5 seconds, about 12 strikes. The code also has 3.5 seconds, which are the **7**, for when a certain variable is set; nothing in our program ever sets it. So it is the long time here. (The similar fields in Steamertown's crypt were tested: 5, 6 and 12 seconds) |
+| Tower, the way to the glasses | The green field in front of a door closes too fast, 7 strikes in the German version and 12 in another; also "always a few metres ahead of me", in spite of the fast shoes | From the code, not played: after the last of level 5's four beam switches the way is open for 6.5 seconds, about 12 strikes. The code also has 3.5 seconds, which are the **7**, for when a certain variable is set: the copy protection of 1.00 and 1.02 sets it (21), nothing in our program does. So it is the long time here. (The similar fields in Steamertown's crypt were tested: 5, 6 and 12 seconds) |
 | Volcano, merchants' town | Crash after the bomb at the wall | The scene plays to its end, and the pipe behind the wall can be mended |
 | Ruins | The golden doors do not open | Which doors is not said. The one that opens by six switches does, if each is reached in time after the one before (5 to 13 seconds); otherwise all go back |
 | Canyon | The old man (Dagomar) does not appear after the rock is opened with the blue stone | He appears and hands over the red lens. He waits at a place up on the rocks, not at the opened one |
@@ -260,6 +263,42 @@ As the patches' own pages list it, all of it contained in version 1.04:
   data. Saved games of older versions are converted.
 
 The key 1.02 speaks of is not named. Bug 1 is still in the original's 1.04.
+
+### 21. The hidden copy protection of 1.00 and 1.02
+
+*Is the wheel that does not fit a protection against copies?* **Yes.** Versions 1.00 and 1.02 check themselves when a
+world begins and say nothing if a check fails. They set a mark, and one thing in that world can no longer be done:
+
+| World | What the mark does |
+| --- | --- |
+| Forest | Fiona wins at dice in spite of the good luck potion (7) |
+| Hive | the big spider gets its hit points back in every frame (9) |
+| Steamertown | the steering wheel is "missing", with the wheel in the rucksack (14) |
+| Canyon | the dragon does not see Cohoch-Ran's horn (14) |
+| Tower | the green field on the way to the glasses closes after 3.5 instead of 6.5 seconds (15) |
+| Volcano | the pipe is not mended, with the flattened bucket (13) |
+| Ruins | the stone monster gets its hit points back (10) |
+
+Always checked are the checksums of ten small programs, which lie among the levels as `Lev/*.LVL`, and of a part of ten
+level files. One of five further checks is **chosen by the day of the week**, from a different start in most worlds: the
+size of a level file; a hidden copy of one of the `.LVL` programs in a level file; pieces of the videos and the speech, or
+of the music and the speech, on the CD; and the game's program, byte by byte, against a disguised copy of the original one
+(`DATA.OVL`). So a changed program (without its CD check, say) was found out on one or two days of the week only, and
+setting the date helped (6). In the Forest, the Canyon and the Volcano that day is Thursday; none of the four dates the
+Russian FAQ recommends is one.
+
+**It could hit honest players too:** a damaged file fails the same checks. And 1.04's level files no longer contain the
+hidden copies, so an older program over 1.04's data fails always.
+
+**What the diagnosis program does** (`TM_Diagnostic.exe`, with patch 1.04): it compares 163 installed files and, if asked to,
+82 on the CD with the sizes and checksums of the German 1.00, 1.02 and 1.04, and copies the CD's again if they are damaged.
+It knows nothing of the protection and does not mention it. The FAQ's advice was right for a damaged installation, and
+silent about the other cause.
+
+**Version 1.04 has none of it** (the project runs that one for every language): the checks and the marks are gone from the
+program, only some files are still installed and the Tower's short time is still in the code. Found by reading the
+programs, not by playing 1.00 or 1.02; the lists were checked against the German 1.00's files, and all agree
+(2026-12-12). Details in [RESEARCH.md](RESEARCH.md), "The hidden copy protection".
 
 ### 17. The magic trial's timers multiply
 

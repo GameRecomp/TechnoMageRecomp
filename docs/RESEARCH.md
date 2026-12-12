@@ -23,6 +23,21 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
   The patch is a RAR SFX (RAR 2.0 method, solid) with an InstallShield 5 setup and the changed files:
   `TechnoMage.exe`, `TM_Diagnostic.exe`, `TM_Setup.exe`, `DATA.OVL`, `resource.cmp`, 23 `Lev/*.cmp`,
   `Sfx/HBoss.SBK`, `History.txt`.
+- **The hidden copy protection** of 1.00 and 1.02 (2026-12-12; what it does in the game: ORIGINAL-BUGS.md, 21). 1.04 has
+  no trace of its code. `DATA.OVL` is the version's own wrapped executable, XORed with a 32-bit word that turns by a bit a
+  byte: decoded, the German file (1.02's, 1.04 left it) and the English one (1.00's) have exactly the checksums the
+  diagnosis program lists for those executables. Read was what SecuROM leaves plain in them (UPX's data but for its end).
+  `resource.cmp` is an archive as the levels' (a directory of 32-byte entries, the data from `0x800`) of eleven `.DAT`,
+  encrypted alike, each with a key of its own: the lists of files, sizes and checksums. The `Lev/*.LVL` are five small
+  Windows programs, each there twice. A world's start (in 1.02 Steamertown's, `0x499c3d`) calls the checksums (`0x40f790`),
+  then one of five checks by `(day of the week + a number of the world's + 3) mod 5` (`0x40f9d0`): the game hands a list
+  to the `.LVL` through shared memory, starts it and expects an answer made from a random number. A failure is a byte
+  of the world's (Steamertown `0x545a50`), asked where the puzzle is (the wheel at `0x49f312`). Checked with the German
+  1.00's cabinet: `DATA.OVL` decoded is its `Technomage.EXE` to the byte, the ten `.LVL`, ten sizes and ten `HEADER.LEV`
+  (a `.LVL` inside a level's `.cmp`) are as listed. 1.04's `.cmp` have no `HEADER.LEV`; the English CD has neither
+  `.LVL` nor `resource.cmp`, only `DATA.OVL`.
+- **`TM_Diagnostic.exe`**: three lists (1.00, 1.02, 1.04) of 163 files with size and CRC-32, one of 82 on the CD. Our
+  German files match 1.04's but for the executable (the list has the wrapped one) and `HBoss.SBK` (known, "Media").
 - No English patch: the English download page (2001-04-27) offered only the German 1.02.
 - **The SCREENFUN 03/2004 cover CD is version 1.04.** Its `TechnoMage.exe` has the same link time as the patch's
   (2001-03-19 18:43:50), and every level and data file the patch carries is byte-identical to the cover CD's
@@ -230,7 +245,8 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
 ## Data formats (only as far as the HLE needs them)
 
 `.TPL` graphics, `.cmp` levels/maps, `.LVL`, `.RUL`, `.SBK` sound banks, `.PCK` speech, `.dlg` dialogue text,
-`DATA.OVL`, `resource.cmp`, `default.pal`: all read by the game's own code; nothing to implement unless a
+`default.pal`: all read by the game's own code (`.LVL`, `DATA.OVL` and `resource.cmp` by no code of 1.04's: what is
+left of the older versions' copy protection); nothing to implement unless a
 format needs a host service **(open)**.
 
 ## The pause menu, the options panel and the texts (for the project's patches)
@@ -585,7 +601,7 @@ the rules below. Layout:
 | `0x73b4` | The selected weapon, spell, tool and defence item (1-based in their ring, 0 none), the rucksack cursor, world 1..8, stage, entry point, map variant, the furthest story video seen, play time (1/3840 s) |
 | `0x73c4` | The current world's script state, up to 256 bytes, its layout the world's own (DREAMER `0x94`, STEAMER `0xbc`, THEHIVE `0x17`, FOREST `0x100`, CANYON `0xbc`, TOWER `0x88`, VULCANO `0xd8`, RUINS `0xf8`): timer slots, shop stock, object snapshots, quest stages |
 | `0x74c4` | The quest log: 16 × {key without `QUESTLOG_`, 15 bytes; done bit; a text pointer the game renews}, the count at `0x7604` |
-| `0x7608` | 4 × u32 cheat markers (a bit per cheat used; never read) |
+| `0x7608` | 4 × u32 cheat markers (a bit per cheat used; never read in 1.04, the copy protection's results in 1.00 and 1.02) |
 
 What breaks the game (the checks' errors): a world outside 1..8 or a stage without a level; level 0 (a division
 by zero in the stats screen) or above 20 (past the experience table); max HP below 2 (divisions by zero); a
