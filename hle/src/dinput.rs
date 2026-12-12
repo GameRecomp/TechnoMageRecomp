@@ -150,10 +150,21 @@ pub fn mouse_button_down(b: usize) -> bool {
         .is_some_and(|&v| v & 0x80 != 0)
 }
 
+static CLICKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// How often the left mouse button has gone down so far: also a click that was over before the
+/// game looked.
+pub fn clicks() -> u32 {
+    CLICKS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// A mouse button (0 left, 1 right, 2 middle) went down or up.
 pub fn mouse_button(b: usize, down: bool) {
     if down {
         PAD_IN_USE.store(false, std::sync::atomic::Ordering::Relaxed);
+        if b == 0 {
+            CLICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
     }
     if b < 4 {
         let mut s = STATE.lock().expect("dinput");

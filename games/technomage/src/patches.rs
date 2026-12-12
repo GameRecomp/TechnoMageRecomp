@@ -198,6 +198,8 @@ const HERO: u32 = 0x0059_142c;
 /// playing (its width and height first).
 const PLAY_VIDEO: u32 = 0x0053_c8d0;
 const VIDEO: u32 = 0x0080_8ce8;
+/// Asked after each of a video's frames whether it is to end: the buttons just pressed.
+const VIDEO_SKIP: u32 = 0x0045_4cd0;
 /// The ordering table's buckets the world's primitives go to start here (their depth); the
 /// menus', texts' and panels' are below (0 to 0x1b seen, the world from 0xf8 on).
 pub(crate) const WORLD_BUCKET: u32 = 0x80;
@@ -2685,9 +2687,26 @@ fn play_video(c: &mut Cpu) {
             return;
         }
     }
+    VIDEO_CLICKS.store(rc_hle::dinput::clicks(), Ordering::Relaxed);
     PLAYING.store(true, Ordering::Relaxed);
     call_original(c, PLAY_VIDEO);
     PLAYING.store(false, Ordering::Relaxed);
+}
+
+/// The clicks there were when the video last asked.
+static VIDEO_CLICKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// A video ends with a click of the left button, however short: the game looks only once a
+/// video's frame (there are fifteen a second) whether the button is down, and missed one that was
+/// over by then. Escape comes through DirectInput's buffer and was never missed.
+fn video_skip(c: &mut Cpu) {
+    use std::sync::atomic::Ordering;
+    call_original(c, VIDEO_SKIP);
+    let clicks = rc_hle::dinput::clicks();
+    if VIDEO_CLICKS.swap(clicks, Ordering::Relaxed) != clicks && c.r[EAX] & 0xffff == 0 {
+        // As the action's button, which the left one is unless it was given another.
+        c.r[EAX] = 0x80;
+    }
 }
 
 /// Where the video playing is on the screen (the game centres it): widescreen shows only it,
@@ -3935,6 +3954,7 @@ pub fn register() {
     hook(ASKS_640[3], asks_640_3);
     hook(READ_INPUT, read_input);
     hook(PLAY_VIDEO, play_video);
+    hook(VIDEO_SKIP, video_skip);
     hook(DRAW_TEXT, draw_text);
     hook(TOWER_EVENT, tower_event);
     hook(DREAMER_ENTER, dreamer_enter);
