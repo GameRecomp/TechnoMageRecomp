@@ -32,6 +32,28 @@ pub struct Vfs {
 
 static VFS: RwLock<Option<Vfs>> = RwLock::new(None);
 
+/// A language's own file as the game is to read it, from its name (as on the host) and its bytes;
+/// `None`: as it is.
+pub type Filter = fn(&str, &[u8]) -> Option<Vec<u8>>;
+
+static FILTER: RwLock<Option<Filter>> = RwLock::new(None);
+
+/// Let `filter` see the chosen language's own files before the game reads them (a translation
+/// whose files have faults the game cannot read past); the files stay as they are.
+pub fn set_filter(filter: Option<Filter>) {
+    *FILTER.write().expect("vfs filter") = filter;
+}
+
+/// The host file `path` in place of which the game reads other bytes ([`set_filter`]): those.
+pub fn filtered(path: &Path) -> Option<Vec<u8>> {
+    let filter = (*FILTER.read().expect("vfs filter"))?;
+    if !path.starts_with(get().language_dir?) {
+        return None;
+    }
+    let name = path.file_name()?.to_str()?.to_string();
+    filter(&name, &host::read(path).ok()?)
+}
+
 /// Set up the file system for an install in `game_dir`.
 pub fn init(game_dir: &Path, user_dir: Option<PathBuf>) {
     let cd = game_dir.join("cd");

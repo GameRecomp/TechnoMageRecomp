@@ -1001,7 +1001,11 @@ fn CreateFileA(c: &mut Cpu) {
     let result = if !write {
         match &existing {
             Some(p) if host::is_file(p) => {
-                host::File::open(p, host::Open::default()).map(|f| (f, p.clone()))
+                let file = match vfs::filtered(p) {
+                    Some(data) => Ok(host::File::from_bytes(data)),
+                    None => host::File::open(p, host::Open::default()),
+                };
+                file.map(|f| (f, p.clone()))
             }
             _ => Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
         }

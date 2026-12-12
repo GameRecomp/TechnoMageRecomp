@@ -377,7 +377,52 @@ mod imp {
     }
 }
 
-pub use imp::File;
+/// A file open on the host, or bytes to read in place of one ([`File::from_bytes`]).
+#[derive(Debug)]
+pub enum File {
+    Host(imp::File),
+    Memory(io::Cursor<Vec<u8>>),
+}
+
+impl File {
+    pub fn open(p: &Path, how: Open) -> io::Result<File> {
+        imp::File::open(p, how).map(File::Host)
+    }
+    /// A file of these bytes, for reading.
+    pub fn from_bytes(data: Vec<u8>) -> File {
+        File::Memory(io::Cursor::new(data))
+    }
+    pub fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            File::Host(f) => f.read(buf),
+            File::Memory(c) => io::Read::read(c, buf),
+        }
+    }
+    pub fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
+        match self {
+            File::Host(f) => f.write_all(data),
+            File::Memory(_) => Err(io::ErrorKind::PermissionDenied.into()),
+        }
+    }
+    pub fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        match self {
+            File::Host(f) => f.seek(to),
+            File::Memory(c) => io::Seek::seek(c, to),
+        }
+    }
+    pub fn truncate_here(&mut self) -> io::Result<()> {
+        match self {
+            File::Host(f) => f.truncate_here(),
+            File::Memory(_) => Err(io::ErrorKind::PermissionDenied.into()),
+        }
+    }
+    pub fn flush(&mut self) -> io::Result<()> {
+        match self {
+            File::Host(f) => f.flush(),
+            File::Memory(_) => Ok(()),
+        }
+    }
+}
 
 pub fn metadata(p: &Path) -> Option<Meta> {
     imp::metadata(p)
