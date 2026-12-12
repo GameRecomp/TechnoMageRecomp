@@ -29,7 +29,7 @@ read there, not seen in the game.
 | [15](#15-six-more-reports) | several | Six more reports | **None found** in our version | – |
 | [16](#16-fixed-by-the-official-patches) | several | What patches 1.02 and 1.04 fixed | **Yes** | **fixed** (the project runs 1.04) |
 | [17](#17-the-magic-trials-timers-multiply) | Ruins, the trial of magic | Found here: every loading adds a timer, until no other can start | **Yes**, reproduced | not fixed |
-| [18](#18-from-the-makers-forum-not-examined-yet) | several | Reports from the maker's own forum, 2004 and 2005 | **Open** | – |
+| [18](#18-from-the-makers-forum-not-examined-yet) | several | Reports from the maker's own forum and from players' sites, 2004 to 2007 | **Open** | – |
 
 ## Bugs
 
@@ -101,7 +101,11 @@ In the original, leaving the level and coming back helps. In Dreamertown the sam
 nine seconds of one fight (its music's timer); only the bell's strokes are missing then, until the next level.
 
 **Fixed here** (v1.0.6): when a saved game is loaded, timers left out of it are free and the count is that of the
-timers there are. That also mends saved games whose count is wrong already. In the code: saving `0x4ddcc0` and
+timers there are. That also mends saved games whose count is wrong already.
+
+The maker's forum knew the door: in 2005 and 2006 its regulars advised to save and load if it stays shut although the
+torches are right ("the game likes to hang there"). Here a single loading does no harm, but it is not what made the
+door fail in our runs either, so there may be a second cause that is not found yet. In the code: saving `0x4ddcc0` and
 `0x47a190`, the timers each frame `0x4dd630`, the torches `0x4dee00`; the fix is `mend_timers` in
 `games/technomage/src/patches.rs`.
 
@@ -135,7 +139,9 @@ It may be true of another release.
 *Russian FAQ, DxWnd forum: change `F4 01 02` to `01 01 01` in `THEHIVE.RUL` at 0x620.* **Not a bug, tested.** The
 value is right: a fixed 500 hit points. In a scripted fight with a well equipped hero (kept alive by the script)
 each hit took 50 to 90 of them and the spider died after about eight. The change only leaves it a single hit point.
-With a weak weapon the fight is long, which may be where the report comes from.
+With a weak weapon the fight is long, which may be where the report comes from. Kerstin's walkthrough has it too: the
+spider can be beaten like any enemy, but is now and then invulnerable; an older saved game helps. That is no matter of
+hit points, and could be what the weapons do in 18.
 
 ### 10. The Ruins' stone monster cannot be killed
 
@@ -178,7 +184,7 @@ So the program of those who reported it did not see items that were there. The g
 the same case: there, too, the saved game had it. **The maker knew this:** its own technical FAQ (January 2001) has
 the question "I cannot fit the steering wheel in Steamertown, in Shachtown the pipe cannot be mended, and so on",
 and answers that the installation should be checked with the diagnosis program of the patch, as it does for a
-damaged one. So it happens with changed or damaged files, not by a fault in the game's logic. Whether the game does
+damaged one. So it happens with changed or damaged files, not by a fault in the game's logic. A player who reported the wheel in 2009 also saw no water levels on the tanks. Whether the game does
 it on purpose, as a protection against copies, is not known.
 
 ### 15. Six more reports
@@ -232,11 +238,15 @@ program as here. Which version a report is from is mostly not said:
 
 | Where | Report |
 | --- | --- |
-| Everywhere | Close combat weapons get stuck in the charged blow and do nothing more; a charged blow, or saving and loading, helps |
-| Ruins, the trial of magic | The torches are right, but the door does not open; saving and loading helps. "The game likes to hang there" |
+| Everywhere, the last fight above all | Close combat weapons get stuck in the charged blow and do nothing more ("I just don't hit the fellow any more, whatever I do"); a charged blow helped one player, saving and loading another, only another saved game a third. The third one's shield did nothing to the last enemy either, which a stuck weapon does not explain |
 | Hive, level 7 | The bridge at the second pillar does not come out; an older saved game helps |
 | Forest | Fiona is not beaten in spite of the potion, and some days later she is. The player had played without the potion before |
-| several | Known by their titles only: potions that activate themselves; a game that cannot be saved; the game hanging in the Forest; dynamite that does not go off in Steamertown's mine |
+| Volcano, the corridors with the fans | Loading a saved game brings back the fans that were blown up and puts the levers of the two machines back (Russian FAQ). Whether this is a fault or meant so is open |
+| Forest, the races | With a saved game of another version of the game the wrong fairy stands at the beetles' race, and old quests are in the log; in another one the switch race's first chamber could not be reached |
+| several | Known by their titles only: potions that activate themselves; a game that cannot be saved; the game hanging in the Forest; dynamite that does not go off in Steamertown's mine; "Does the patch help against levers that no longer work, too?" |
+
+A report of the trial of magic's door, listed here before, was about the Tower's torch door (4): the answer about
+saving and loading names the marks on that door's floor.
 
 ## Sources
 
@@ -250,6 +260,10 @@ by Leonid Shestakov with BEFAR's additions,
 [technical FAQ](https://web.archive.org/web/20010124044800/http://www.technomage.de:80/german/faq/index.html) and its
 forum ([the keys](https://web.archive.org/web/20050802110422/http://forum.sunflowers.de:80/archive/index.php/t-3548.html),
 [the weapons](https://web.archive.org/web/20051004043746/http://forum.sunflowers.de:80/archive/index.php/t-3792-p-4.html),
-[the torches](https://web.archive.org/web/20050409002730/http://forum.sunflowers.de:80/showthread.php?t=3976&amp)),
+the torches [in 2005](https://web.archive.org/web/20050409002730/http://forum.sunflowers.de:80/showthread.php?t=3976&amp)
+and [2006](https://web.archive.org/web/20060514065207/http://forum.sunflowers.de:80/showthread.php?t=6476),
+[the races](https://web.archive.org/web/20070529144832/http://forum.sunflowers.de:80/showthread.php?s=251458c076f4280b026c59f0eda4d25a&t=17568)),
+[Kerstin's walkthrough](https://www.kerstins-spieleloesungen.de/loesungen/techno/techno.htm),
+[mogelpower.de](https://www.mogelpower.de/forum/thread.php?thread_id=261695),
 [adventurespiele.net](https://www.adventurespiele.net/module-pnForum-viewtopic-topic-40-start-15.htm) and
 [issue #8](https://github.com/GameRecomp/TechnoMageRecomp/issues/8).
