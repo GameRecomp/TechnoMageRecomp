@@ -1194,8 +1194,28 @@ fn mark_texel_for_pixel(tris: &mut [rc_platform::gpu::Vertex], width: f32, heigh
     for t in tris.as_chunks_mut::<3>().0 {
         if texel_for_pixel(t, width, height) {
             any = true;
+            // Its piece of the page in whole texels: the game's quads reach a fifth of a texel
+            // past theirs (224.2), which drawn larger showed as a line of what lies beside it
+            // (seams in the saved games' book, the book under a letter on the same page).
+            let whole = |v: f32, size: f32| {
+                let texel = (v * size).round();
+                if (v * size - texel).abs() < 0.3 {
+                    texel / size
+                } else {
+                    v
+                }
+            };
             for v in t.iter_mut() {
                 v.exact = 1.0;
+                if v.box0 != rc_platform::gpu::NO_BOX {
+                    let [u0, v0, u1, v1] = v.box0;
+                    v.box0 = [
+                        whole(u0, width),
+                        whole(v0, height),
+                        whole(u1, width),
+                        whole(v1, height),
+                    ];
+                }
             }
         }
     }

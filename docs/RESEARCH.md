@@ -261,7 +261,11 @@ format needs a host service **(open)**.
   rectangle is ink all over). The dialogue font looks like Verdana, the status font like its bold with a black
   rim. Text is drawn glyph by glyph as 2D quads, one texel a pixel; at native resolution such a quad's last
   pixels reach up to a pixel past its rectangle (below, also into an opaque band under the glyphs), harmless only
-  while each game pixel is sampled at its texel's centre.
+  while each game pixel is sampled at its texel's centre. The menus' font shares its page with the saved games'
+  book: a strip of the paper lies right under its lowest letters (V, T, 4), which the smooth fonts' clearing of a
+  texel around each glyph cut (2026-12-12: black dashes in the book, at each of the strip's copies); only what is
+  transparent or another glyph's is cleared now. Such a quad's rectangle on its page ends a fifth of a texel past
+  its piece (224.2 for 224): rounded to whole texels for what is drawn texel for pixel (`mark_texel_for_pixel`).
 - **Thunks.** The executable was linked incrementally: most calls go to a jump thunk near `0x401000`, and the code
   map merges a thunk with its target into one function entered at the thunk. Hooks therefore name the thunk's
   address (`[binary.patch]` refuses an address that is not a function entry).

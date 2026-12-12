@@ -185,7 +185,7 @@ pub fn refine_cells(
             && (y..y + h).any(|yy| (x..x + w).any(|xx| src[yy * width + xx][3] < 128))
     });
     if clear && cells.start == 0 {
-        clear_rings(set, (width, height), factor, base);
+        clear_rings(set, src, (width, height), factor, base);
     }
     for cell in set.cells.get(cells).unwrap_or_default() {
         draw_cell(&font, cell, clear, src, (width, height), factor, base);
@@ -195,10 +195,27 @@ pub fn refine_cells(
 /// A texel around each glyph made transparent (before the glyphs are drawn, so one beside
 /// another's rectangle is drawn again with it): the game's quads for its letters reach up to a
 /// texel past their rectangles, which on the enlarged page showed what the page held there
-/// (the next glyph's edge, smeared by the scaler) as a thin line beside each letter.
-fn clear_rings(set: &GlyphSet, (width, height): (usize, usize), factor: usize, base: &mut [Px]) {
+/// (the next glyph's edge, smeared by the scaler) as a thin line beside each letter. Not a texel
+/// of another picture that a glyph touches: the page of TechnoMage's menu font holds a strip of
+/// the saved games' book right under its letters, which had gaps then (black dashes on its page).
+fn clear_rings(
+    set: &GlyphSet,
+    src: &[Px],
+    (width, height): (usize, usize),
+    factor: usize,
+    base: &mut [Px],
+) {
     let k = factor.max(1);
     let stride = k * width;
+    let mut glyphs = vec![false; width * height];
+    for cell in &set.cells {
+        let [x, y, w, h] = cell.rect.map(usize::from);
+        if x + w <= width && y + h <= height {
+            for row in y..y + h {
+                glyphs[row * width + x..row * width + x + w].fill(true);
+            }
+        }
+    }
     for cell in &set.cells {
         let [x, y, w, h] = cell.rect.map(usize::from);
         if w == 0 || h == 0 || x + w > width || y + h > height {
@@ -208,6 +225,10 @@ fn clear_rings(set: &GlyphSet, (width, height): (usize, usize), factor: usize, b
         for ty in y.saturating_sub(1)..y1 {
             for tx in x.saturating_sub(1)..x1 {
                 if (x..x + w).contains(&tx) && (y..y + h).contains(&ty) {
+                    continue;
+                }
+                let texel = ty * width + tx;
+                if src[texel][3] >= 128 && !glyphs[texel] {
                     continue;
                 }
                 for py in 0..k {
@@ -454,6 +475,33 @@ mod tests {
             refine(&sets, &src, w, h, k, &mut page);
             assert!(page.contains(&[255, 255, 255, 255]), "{k}");
         }
+    }
+
+    #[test]
+    fn a_picture_a_glyph_touches_stays() {
+        // A glyph with a transparent texel right of it, and a picture under both.
+        let set = GlyphSet {
+            cells: vec![Cell {
+                rect: [0, 0, 6, 8],
+                ch: 'T',
+            }],
+            face: FACE,
+        };
+        let (w, h, k) = (8usize, 12usize, 2usize);
+        let brown = [120, 90, 60, 255];
+        let mut src = vec![[0u8; 4]; w * h];
+        for x in 0..6 {
+            src[w + x] = [255; 4];
+        }
+        src[8 * w..].fill(brown);
+        let mut page = vec![brown; k * k * w * h];
+        refine(&[Arc::new(set)], &src, w, h, k, &mut page);
+        assert!(page[k * 8 * k * w..].iter().all(|&p| p == brown));
+        assert_eq!(
+            page[k * 6],
+            [0; 4],
+            "the ring where the page is transparent"
+        );
     }
 
     #[test]
