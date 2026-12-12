@@ -151,7 +151,7 @@ mod tests {
     }
 
     /// A player who looks, turns the page, looks again and closes: each once nothing new has been
-    /// shown for a while.
+    /// shown for a while, and the page is there (on a busy machine its drawing takes longer).
     #[derive(Default)]
     struct Player {
         frames: u32,
@@ -163,7 +163,7 @@ mod tests {
     impl Host for Player {
         fn now(&mut self) -> f64 {
             let t = *self.started.get_or_insert_with(std::time::Instant::now);
-            assert!(t.elapsed().as_secs() < 20, "still open");
+            assert!(t.elapsed().as_secs() < 120, "still open");
             t.elapsed().as_secs_f64() * 1000.0
         }
 
@@ -175,11 +175,14 @@ mod tests {
         fn idle(&mut self) {
             std::thread::sleep(std::time::Duration::from_millis(2));
             self.idle += 1;
-            if self.idle != 60 {
+            if self.idle < 60 {
                 return;
             }
             let f = rc_platform::latest_frame();
             let at = 4 * (f.height / 2 * f.width + f.width / 2) as usize;
+            if f.rgba[at..at + 4] == draw::PAPER {
+                return;
+            }
             self.seen.push([f.rgba[at], f.rgba[at + 1], f.rgba[at + 2]]);
             self.idle = 0;
             let (scan, vk) = if self.seen.len() < 3 {

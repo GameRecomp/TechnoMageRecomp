@@ -12,7 +12,7 @@ pub struct Frame {
 
 /// The colours: a warm black, the paper before its page is drawn, the buttons' gold.
 const GROUND: [u8; 4] = [22, 19, 16, 255];
-const PAPER: [u8; 4] = [232, 230, 226, 255];
+pub(crate) const PAPER: [u8; 4] = [232, 230, 226, 255];
 const GOLD: [f32; 3] = [216.0, 176.0, 96.0];
 const GOLD_BRIGHT: [f32; 3] = [255.0, 224.0, 144.0];
 const DARK: [f32; 3] = [16.0, 12.0, 8.0];
