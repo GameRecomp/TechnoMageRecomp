@@ -16,6 +16,7 @@ read there, not seen in the game.
 | [2](#2-sparkles-over-the-character-menus-bars) | Character menu | The sparkles for new items lie over the stat bars, not on their boxes | **Yes** | **fixed** (v1.0.0) |
 | [3](#3-people-far-out-stand-on-their-heads) | Everywhere, widescreen only | People far out upside down and too large | **Yes**, not visible in the original's 4:3 | **fixed** (v1.0.6) |
 | [4](#4-the-towers-torch-door-stays-shut-after-saving-and-loading) | Tower, Dreamertown | Found here: the door of the torch puzzle stays shut after saving and loading twice | **Yes**, reproduced | **fixed** (v1.0.6) |
+| [19](#19-weapons-hit-nobody-after-a-charged-blow) | Everywhere, with mysticism 21 | Close combat weapons hit nobody any more, in the last fight above all | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, reproduced, without effect | not fixed |
 | [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **No** | – |
 | [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested | – |
@@ -29,7 +30,7 @@ read there, not seen in the game.
 | [15](#15-six-more-reports) | several | Six more reports | **None found** in our version | – |
 | [16](#16-fixed-by-the-official-patches) | several | What patches 1.02 and 1.04 fixed | **Yes** | **fixed** (the project runs 1.04) |
 | [17](#17-the-magic-trials-timers-multiply) | Ruins, the trial of magic | Found here: every loading adds a timer, until no other can start | **Yes**, reproduced | not fixed |
-| [18](#18-from-the-makers-forum-not-examined-yet) | several | Reports from the maker's own forum and from players' sites, 2004 to 2007 | **Open** | – |
+| [18](#18-more-from-the-makers-forum) | several | More reports from the maker's own forum and from players' sites, 2004 to 2007 | **None found**, some open | – |
 
 ## Bugs
 
@@ -104,8 +105,8 @@ nine seconds of one fight (its music's timer); only the bell's strokes are missi
 timers there are. That also mends saved games whose count is wrong already.
 
 The maker's forum knew the door: in 2005 and 2006 its regulars advised to save and load if it stays shut although the
-torches are right ("the game likes to hang there"). Here a single loading does no harm, but it is not what made the
-door fail in our runs either, so there may be a second cause that is not found yet. In the code: saving `0x4ddcc0` and
+torches are right ("the game likes to hang there"). That one loading helped is not explained: in our runs loading
+is what breaks the door, and reading the rest of its code turned up no second cause. In the code: saving `0x4ddcc0` and
 `0x47a190`, the timers each frame `0x4dd630`, the torches `0x4dee00`; the fix is `mend_timers` in
 `games/technomage/src/patches.rs`.
 
@@ -115,6 +116,37 @@ When the quake after the fight with the dragon ends, one flag should be cleared;
 instead (an "or" where an "and" was meant, `0x4dace9` and `0x4dccb9`), among them "fight running" from bug 1. **A
 bug, reproduced, but without effect**: the talk that follows leads straight to the Volcano, and the Tower's flags
 are never asked again. Left as it is.
+
+### 19. Weapons hit nobody after a charged blow
+
+*The maker's forum, 2005, in the last fight: "I just don't hit the fellow any more, whatever I do"; "there is a bug
+where the close combat weapons simply get stuck in the charged blow"; a charged blow helps, says another.* Holding the
+action charges a blow, from a mysticism of 21 on.
+
+**A bug, reproduced** with nothing but keys. The blow charges until the game sees the button let go, and it looks for
+that only while the hero is played. Two ways to miss it:
+
+- the action pressed shortly **after a charged blow** and let go at once: the new blow is kept for a moment and begins
+  when the button is up already;
+- the map or the quest log opened during a blow and the button let go there. (The rucksack and the pause menu do
+  no harm.)
+
+The hero then goes on charging by himself. The next press begins a new blow without clearing the charge, and from then
+on the game takes every plain blow for a part of a charged one, which hits nobody:
+
+| Five blows at the same enemy | Original | Here |
+| --- | --- | --- |
+| As usual | some hit | the same |
+| After one of the two | **none hits** | some hit |
+
+Only a new charged blow or starting the program again helps. A change of level does not, and neither does loading a
+saved game, for the charge is not part of it: that is why one player found that an older saved game "doesn't help
+either".
+
+**Fixed here** (v1.0.6): a blow whose button is up is let go before anything is charged. Charging on purpose is as
+before, also with the button held while the map is open. In the code: the charging `0x410360` to `0x41060d`, a blow's
+start `0x411097`, the charge that stays `0x7fd668`, asked for each blow at `0x528442`; the fix is `blow_let_go` in
+`games/technomage/src/patches.rs`.
 
 ## Not bugs
 
@@ -141,7 +173,7 @@ value is right: a fixed 500 hit points. In a scripted fight with a well equipped
 each hit took 50 to 90 of them and the spider died after about eight. The change only leaves it a single hit point.
 With a weak weapon the fight is long, which may be where the report comes from. Kerstin's walkthrough has it too: the
 spider can be beaten like any enemy, but is now and then invulnerable; an older saved game helps. That is no matter of
-hit points, and could be what the weapons do in 18.
+hit points. It sounds like bug 19, but that one needs a mysticism of 21, which is much for the Hive.
 
 ### 10. The Ruins' stone monster cannot be killed
 
@@ -159,7 +191,7 @@ line of Dagomar's between them, and goes on to the end after the fourth. No key 
 moves up to three bridges at once, and one that is out goes in again. A bridge switched five times in a row went out
 and back each time. The FAQ's advice is the solution. A second report is another place, the Hive's level 7: behind
 the hidden door a bridge should come out when the hero jumps on the second pillar, and did so only after an older
-saved game was loaded. Not examined yet (18).
+saved game was loaded (18).
 
 ### 13. The Volcano's pipe cannot be repaired
 
@@ -231,19 +263,20 @@ With no place left, nothing else that needs a timer starts in that level until i
 themselves are still looked at. What the player notices of it has not been examined. In the code: the check
 `0x4ae150`, entering `0x4ac1d0`, the timers each frame from `0x4a9a67`. Not fixed.
 
-### 18. From the maker's forum, not examined yet
+### 18. More from the maker's forum
 
 Sunflowers' own forum is gone; some of it is in the web archive. Some there played the cover CD's version, the same
 program as here. Which version a report is from is mostly not said:
 
-| Where | Report |
-| --- | --- |
-| Everywhere, the last fight above all | Close combat weapons get stuck in the charged blow and do nothing more ("I just don't hit the fellow any more, whatever I do"); a charged blow helped one player, saving and loading another, only another saved game a third. The third one's shield did nothing to the last enemy either, which a stuck weapon does not explain |
-| Hive, level 7 | The bridge at the second pillar does not come out; an older saved game helps |
-| Forest | Fiona is not beaten in spite of the potion, and some days later she is. The player had played without the potion before |
-| Volcano, the corridors with the fans | Loading a saved game brings back the fans that were blown up and puts the levers of the two machines back (Russian FAQ). Whether this is a fault or meant so is open |
-| Forest, the races | With a saved game of another version of the game the wrong fairy stands at the beetles' race, and old quests are in the log; in another one the switch race's first chamber could not be reached |
-| several | Known by their titles only: potions that activate themselves; a game that cannot be saved; the game hanging in the Forest; dynamite that does not go off in Steamertown's mine; "Does the patch help against levers that no longer work, too?" |
+| Where | Report | Looked at here |
+| --- | --- | --- |
+| Everywhere | Close combat weapons get stuck in the charged blow | A bug, see [19](#19-weapons-hit-nobody-after-a-charged-blow) |
+| Hive, level 7 | The bridge at the second pillar does not come out; an older saved game helps | **Not reproduced**: the level's two bridges come out when asked to and stay out, also saved half way out, loaded, or left and come back to. What asks them at the pillar was not tried |
+| Forest | Fiona is not beaten in spite of the potion, and some days later she is. The player had played without the potion before | **Not a bug, from the code**: the potion is looked for anew at every talk with her, a game lost before is not remembered |
+| Canyon, the mine (the Russian FAQ says "Volcano") | Loading a saved game brings back the fans that were blown up and puts the levers of the two machines back | **Tested: true for the fans**, and not only for loading: leaving the level is enough, the game keeps no record of them. Each time a bomb is needed again. The levers and the machines stay as they were, saved, loaded or left. Only the second machine's levers go back, if both are pulled before the first machine is where it belongs |
+| Ruins, the switch race | "I have the feeling that the clock runs even faster" after loading a game saved during the race | **Not a bug in practice**: loading keeps the time that was left. A new attempt is cut short (3 seconds instead of 12) if the one before is still running out, but nobody is back at the first switch that soon |
+| Forest, the races | With a saved game of another version of the game the wrong fairy stands at the beetles' race, and old quests are in the log; in another one the switch race's first chamber could not be reached | Not examined; 1.04 says that it converts older saved games |
+| several | Known by their titles only: potions that activate themselves; a game that cannot be saved; the game hanging in the Forest; dynamite that does not go off in Steamertown's mine; "Does the patch help against levers that no longer work, too?" | **Open** |
 
 A report of the trial of magic's door, listed here before, was about the Tower's torch door (4): the answer about
 saving and loading names the marks on that door's floor.
