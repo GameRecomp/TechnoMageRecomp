@@ -442,15 +442,15 @@ impl Install {
 
 /// Languages of a game in one package (the manifest's `[multilang]`): the base variant's install
 /// whole, of each other language's install the files the manifest lists for it, and the files of
-/// a language converted from another system's disc ([`crate::technomage_psx`]), below
+/// a language converted from another medium ([`crate::converted`]), below
 /// [`language_dir`], with [`LANGUAGES_FILE`] naming the languages, the one to start in first.
 pub struct Multi {
     pub base: Install,
     /// The other languages: the language, its install and its files (lower case), the
     /// manifest's order.
     others: Vec<(String, Install, Vec<String>)>,
-    /// Languages converted from another system's disc.
-    converted: Vec<crate::technomage_psx::PsxLanguage>,
+    /// Languages converted from another medium.
+    converted: Vec<crate::converted::Converted>,
     languages: String,
 }
 
@@ -461,7 +461,7 @@ impl Multi {
     /// them; the base's language if `None`).
     pub fn new(
         installs: Vec<Install>,
-        converted: Vec<crate::technomage_psx::PsxLanguage>,
+        converted: Vec<crate::converted::Converted>,
         default: Option<&str>,
     ) -> Result<Multi, Error> {
         let mut installs: Vec<Option<Install>> = installs.into_iter().map(Some).collect();

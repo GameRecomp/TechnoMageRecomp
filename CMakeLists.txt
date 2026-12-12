@@ -137,7 +137,7 @@ add_custom_target(inputs
 add_dependencies(inputs recomp)
 
 # Every language in one folder, as a package of them has its game (orig/technomage/all/: the English
-# release whole, the others' own files below lang/<language>/, Dutch converted from its CHD), for the
+# release whole, the others' own files below lang/<language>/, Dutch converted from its CHD, Czech from its installer), for the
 # launch configuration "TechnoMage (every language)". The media are downloaded where missing.
 add_custom_target(inputs-all
   COMMAND "${_recomp}" extract --download technomage --language all --dest orig

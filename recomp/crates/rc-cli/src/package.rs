@@ -268,13 +268,11 @@ fn templates_beside_program() -> Result<std::path::PathBuf, String> {
         .join("templates"))
 }
 
-/// Whether the file is a CHD (a CD image as MAME compresses it).
-fn is_chd(p: &Path) -> bool {
-    let mut tag = [0u8; 8];
+/// Whether the file is a language of its own without a PC release (a CHD of another system's disc,
+/// a translation: [`rc_convert::converted`]).
+fn is_converted(p: &Path) -> bool {
     fs::File::open(p)
-        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut tag))
-        .is_ok()
-        && &tag == b"MComprHD"
+        .is_ok_and(|f| rc_convert::converted::Converted::is_medium(&mut std::io::BufReader::new(f)))
 }
 
 /// What a package holds: one release, or every language ([`rc_convert::install::Multi`]).
@@ -366,8 +364,8 @@ fn open_medium(
     Ok(inst)
 }
 
-/// The media of a game in several languages opened as one: each one's install, a language from
-/// another system's disc (a CHD) converted (`multi` with more than one medium).
+/// The media of a game in several languages opened as one: each one's install, a language without
+/// a PC release of its own converted (`multi` with more than one medium).
 fn open_game(
     ms: &[rc_convert::rc_manifest::Manifest],
     media: &[std::path::PathBuf],
@@ -377,12 +375,12 @@ fn open_game(
     let mut installs = Vec::new();
     let multi = media.len() > 1;
     for m in media {
-        if is_chd(m) {
+        if is_converted(m) {
             let f = fs::File::open(m).map_err(|e| format!("{}: {e}", m.display()))?;
             eprintln!("{}: converting its texts and speech", m.display());
             let reader = Box::new(std::io::BufReader::with_capacity(1 << 20, f));
             converted.push(
-                rc_convert::technomage_psx::PsxLanguage::open(reader, ms, &mut |_, _| {})
+                rc_convert::converted::Converted::open(reader, ms, &mut |_, _| {})
                     .map_err(|e| format!("{}: {e}", m.display()))?,
             );
         } else {
@@ -396,7 +394,7 @@ fn open_game(
     } else if converted.is_empty() {
         Ok(Game::One(Box::new(installs.remove(0))))
     } else {
-        Err("a language from a PlayStation disc needs the PC release it runs with beside it (recomp download downloads both)".into())
+        Err("a language without a PC release of its own needs the one it runs with beside it (recomp download downloads both)".into())
     }
 }
 
@@ -472,8 +470,8 @@ pub fn convert_package(
     let ms = rc_convert::lift::manifests()?;
     // One medium: its release. Several: every language in one package (the manifest's
     // `[multilang]`), the base language's medium with its supplements, the others' alone.
-    // A language from another system's disc (a CHD: TechnoMage's Dutch PlayStation CD) is
-    // converted and joins the base release's medium.
+    // A language without a PC release (TechnoMage's Dutch from the PlayStation CD, its Czech
+    // translation) is converted and joins the base release's medium.
     let mut game = open_game(&ms, media, language)?;
     let listing = game.plan();
     let files = &listing.1;

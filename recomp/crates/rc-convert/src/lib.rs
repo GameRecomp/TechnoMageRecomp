@@ -14,11 +14,13 @@
 //! browser later as TropicoRecomp's does.
 
 pub mod apk;
+pub mod converted;
 pub mod install;
 pub mod lift;
 pub mod macho;
 pub mod nro;
 pub mod squashfs;
+pub mod technomage_cs;
 pub mod technomage_psx;
 pub mod zip;
 

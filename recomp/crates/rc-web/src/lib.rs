@@ -518,22 +518,22 @@ fn all_media(media: &JsValue) -> Result<Vec<(f64, Function, JsValue)>, JsValue> 
 }
 
 /// The languages' media as one package, starting in `default` (a language code; the base
-/// release's when empty). A CHD among them is a language from another system's disc
-/// (TechnoMage's Dutch PlayStation CD), converted.
+/// release's when empty). One without a PC release of its own (TechnoMage's Dutch from the
+/// PlayStation CD, its Czech translation) is converted.
 fn open_all(media: &JsValue, default: &str, progress: Option<&Function>) -> Result<Multi, JsValue> {
     let ms = manifests().map_err(err)?;
     let mut installs = Vec::new();
     let mut converted = Vec::new();
     for (size, read, extra) in all_media(media)? {
         let mut r = JsReader::new(size, read.clone());
-        if rc_convert::technomage_psx::PsxLanguage::is_disc(&mut r) {
+        if rc_convert::converted::Converted::is_medium(&mut r) {
             let mut tell_progress = |done: usize, total: usize| {
                 if let Some(p) = progress {
                     tell(p, "identify", done as f64, total.max(1) as f64);
                 }
             };
             converted.push(
-                rc_convert::technomage_psx::PsxLanguage::open(Box::new(r), &ms, &mut tell_progress)
+                rc_convert::converted::Converted::open(Box::new(r), &ms, &mut tell_progress)
                     .map_err(err)?,
             );
         } else {

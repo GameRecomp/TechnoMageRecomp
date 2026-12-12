@@ -76,9 +76,11 @@ USAGE:
                     --out T.zip                 a shell template; on Linux with the AppImage
                                             runtime (type2-runtime) and the game's icon, its
                                             packages are AppImages
+    recomp translation ZIP -o PACK.zip      the Czech translation's files out of its archived
+                                            zip, unchanged, as the converter page offers them
     recomp download [--games DIR] [--dest DIR] GAME LANGUAGE
                                             download the game's medium in that language
-                                            (technomage: de, en, fr, it, es, nl or all) and the
+                                            (technomage: de, en, fr, it, es, nl, cs or all) and the
                                             media that supplement it from archive.org into DIR
                                             (default: the current folder), checked by their
                                             SHA-256; first shows a notice to accept by typing \"yes\"
@@ -320,6 +322,17 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 return Err("package needs one install folder".into());
             };
             package::package(&o.games, tpl, o.out.as_deref(), install)
+        }
+        "translation" => {
+            let o = parse_opts(rest)?;
+            let ([zip], Some(out)) = (o.paths.as_slice(), o.out.as_deref()) else {
+                return Err("usage: recomp translation ZIP -o PACK.zip".into());
+            };
+            let f = std::fs::File::open(zip).map_err(|e| format!("{}: {e}", zip.display()))?;
+            let pack = rc_convert::technomage_cs::pack(Box::new(f))?;
+            std::fs::write(out, &pack).map_err(|e| format!("{}: {e}", out.display()))?;
+            println!("{}: {} bytes", out.display(), pack.len());
+            Ok(ExitCode::SUCCESS)
         }
         "download" => {
             let o = parse_opts(rest)?;

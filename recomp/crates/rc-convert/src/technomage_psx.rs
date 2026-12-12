@@ -27,6 +27,7 @@ use rc_media::iso::Iso;
 use rc_media::{Archive, ReadSeek};
 
 use crate::Error;
+use crate::converted::Converted;
 
 const RAW: u64 = 2352;
 /// The disc's speech rate (XA, coding byte 0x04: 18 900 Hz, mono, 4 bits).
@@ -103,16 +104,6 @@ impl Seek for Cooked {
     }
 }
 
-/// A language from the PlayStation disc: its files for the PC game, made when it is opened.
-pub struct PsxLanguage {
-    pub language: String,
-    /// The variant (the manifest's) and the release it runs on.
-    pub variant: String,
-    pub base: String,
-    /// The files, as below the install (`Txt/NL/…`, `cd/Spc/…`, `techmage.cfg`).
-    pub files: Vec<(String, Vec<u8>)>,
-}
-
 /// The game's folder and number of a language (its `LANGUAGE=`), by its code: the PC program's
 /// table (docs/RESEARCH.md).
 fn game_language(code: &str) -> Option<(&'static str, u32)> {
@@ -122,101 +113,99 @@ fn game_language(code: &str) -> Option<(&'static str, u32)> {
     }
 }
 
-impl PsxLanguage {
-    /// Whether `r` is a CHD (the archived PlayStation disc's form).
-    pub fn is_disc(r: &mut dyn ReadSeek) -> bool {
-        Chd::is_chd(r)
-    }
+/// Whether `r` is a CHD (the archived PlayStation disc's form).
+pub fn is_disc(r: &mut dyn ReadSeek) -> bool {
+    Chd::is_chd(r)
+}
 
-    /// Open the disc in `reader` (a variant of one of the manifests `ms` with a base release,
-    /// recognised by its volume name), and make its files: the texts, the speech, the language
-    /// setting. `progress(done, total)` hears the worlds' speech converted.
-    pub fn open(
-        reader: Box<dyn ReadSeek>,
-        ms: &[rc_manifest::Manifest],
-        progress: &mut dyn FnMut(usize, usize),
-    ) -> Result<PsxLanguage, Error> {
-        let mut reader = reader;
-        let sectors = if Chd::is_chd(&mut *reader) {
-            Sectors::Chd(Box::new(Chd::open(reader).map_err(|e| e.to_string())?))
-        } else {
-            Sectors::Raw(reader)
-        };
-        let disc = Rc::new(RefCell::new(sectors));
-        let len = disc.borrow_mut().count() * 2048;
-        let mut iso = Iso::from_reader(Box::new(Cooked {
-            disc: disc.clone(),
-            pos: 0,
-            len,
-        }))
-        .map_err(|e| format!("the PlayStation disc: {e}"))?;
-        let volume = iso.volume_id().to_string();
-        let v = ms
-            .iter()
-            .flat_map(|m| &m.variants)
-            .find(|v| v.base.is_some() && v.disc_id.as_deref() == Some(volume.as_str()))
-            .ok_or_else(|| format!("{volume}: not a PlayStation disc the converter knows"))?;
-        let (folder, number) = game_language(&v.language)
-            .ok_or_else(|| format!("{}: a language the game has no folder for", v.language))?;
-        let entries: Vec<String> = iso.entries().iter().map(|e| e.path.clone()).collect();
-        let mut files = Vec::new();
-        // The texts, as they are.
-        let txt = format!("TXT/{folder}/");
-        for (i, path) in entries.iter().enumerate() {
-            if path.to_ascii_uppercase().starts_with(&txt) {
-                let data = iso.read_entry(i).map_err(|e| e.to_string())?;
-                let name = &path[txt.len()..];
-                files.push((format!("Txt/{folder}/{name}"), data));
-            }
+/// Open the disc in `reader` (a variant of one of the manifests `ms` with a base release,
+/// recognised by its volume name), and make its files: the texts, the speech, the language
+/// setting. `progress(done, total)` hears the worlds' speech converted.
+pub fn open(
+    reader: Box<dyn ReadSeek>,
+    ms: &[rc_manifest::Manifest],
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<Converted, Error> {
+    let mut reader = reader;
+    let sectors = if Chd::is_chd(&mut *reader) {
+        Sectors::Chd(Box::new(Chd::open(reader).map_err(|e| e.to_string())?))
+    } else {
+        Sectors::Raw(reader)
+    };
+    let disc = Rc::new(RefCell::new(sectors));
+    let len = disc.borrow_mut().count() * 2048;
+    let mut iso = Iso::from_reader(Box::new(Cooked {
+        disc: disc.clone(),
+        pos: 0,
+        len,
+    }))
+    .map_err(|e| format!("the PlayStation disc: {e}"))?;
+    let volume = iso.volume_id().to_string();
+    let v = ms
+        .iter()
+        .flat_map(|m| &m.variants)
+        .find(|v| v.base.is_some() && v.disc_id.as_deref() == Some(volume.as_str()))
+        .ok_or_else(|| format!("{volume}: not a PlayStation disc the converter knows"))?;
+    let (folder, number) = game_language(&v.language)
+        .ok_or_else(|| format!("{}: a language the game has no folder for", v.language))?;
+    let entries: Vec<String> = iso.entries().iter().map(|e| e.path.clone()).collect();
+    let mut files = Vec::new();
+    // The texts, as they are.
+    let txt = format!("TXT/{folder}/");
+    for (i, path) in entries.iter().enumerate() {
+        if path.to_ascii_uppercase().starts_with(&txt) {
+            let data = iso.read_entry(i).map_err(|e| e.to_string())?;
+            let name = &path[txt.len()..];
+            files.push((format!("Txt/{folder}/{name}"), data));
         }
-        if files.is_empty() {
-            return Err(format!("{volume}: no texts in TXT/{folder}"));
-        }
-        // The speech: each world's lines (the music's stream has no lines).
-        let cues: Vec<(usize, String)> = entries
-            .iter()
-            .enumerate()
-            .filter_map(|(i, p)| {
-                let up = p.to_ascii_uppercase();
-                let world = up.strip_prefix("XA/")?.strip_suffix(".CUE")?.to_string();
-                (world != "MUSIC").then_some((i, world))
-            })
-            .collect();
-        for (k, (cue_index, world)) in cues.iter().enumerate() {
-            progress(k, cues.len());
-            let cue = iso.read_entry(*cue_index).map_err(|e| e.to_string())?;
-            let xa = entries
-                .iter()
-                .position(|p| p.eq_ignore_ascii_case(&format!("XA/{world}.XA")))
-                .ok_or_else(|| format!("{volume}: no XA/{world}.XA"))?;
-            // The stream read once, in order (its lines take every 32nd sector of a span).
-            let (first, bytes) = iso.extent(xa);
-            let count = bytes / 2048;
-            let mut stream = Vec::with_capacity((count * RAW) as usize);
-            for lba in first / 2048..first / 2048 + count {
-                stream.extend_from_slice(&disc.borrow_mut().sector(lba)?);
-            }
-            let pck = speech(&cue, |lba| {
-                let at = (lba * RAW) as usize;
-                stream
-                    .get(at..at + RAW as usize)
-                    .map(|s| s.try_into().expect("a sector"))
-                    .ok_or_else(|| format!("{world}: a line past its stream"))
-            })?;
-            files.push((format!("cd/Spc/{}.PCK", world.to_ascii_lowercase()), pck));
-        }
-        progress(cues.len(), cues.len());
-        files.push((
-            "techmage.cfg".into(),
-            format!("LANGUAGE = {number};\r\n").into_bytes(),
-        ));
-        Ok(PsxLanguage {
-            language: v.language.clone(),
-            variant: v.id.clone(),
-            base: v.base.clone().unwrap_or_default(),
-            files,
-        })
     }
+    if files.is_empty() {
+        return Err(format!("{volume}: no texts in TXT/{folder}"));
+    }
+    // The speech: each world's lines (the music's stream has no lines).
+    let cues: Vec<(usize, String)> = entries
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| {
+            let up = p.to_ascii_uppercase();
+            let world = up.strip_prefix("XA/")?.strip_suffix(".CUE")?.to_string();
+            (world != "MUSIC").then_some((i, world))
+        })
+        .collect();
+    for (k, (cue_index, world)) in cues.iter().enumerate() {
+        progress(k, cues.len());
+        let cue = iso.read_entry(*cue_index).map_err(|e| e.to_string())?;
+        let xa = entries
+            .iter()
+            .position(|p| p.eq_ignore_ascii_case(&format!("XA/{world}.XA")))
+            .ok_or_else(|| format!("{volume}: no XA/{world}.XA"))?;
+        // The stream read once, in order (its lines take every 32nd sector of a span).
+        let (first, bytes) = iso.extent(xa);
+        let count = bytes / 2048;
+        let mut stream = Vec::with_capacity((count * RAW) as usize);
+        for lba in first / 2048..first / 2048 + count {
+            stream.extend_from_slice(&disc.borrow_mut().sector(lba)?);
+        }
+        let pck = speech(&cue, |lba| {
+            let at = (lba * RAW) as usize;
+            stream
+                .get(at..at + RAW as usize)
+                .map(|s| s.try_into().expect("a sector"))
+                .ok_or_else(|| format!("{world}: a line past its stream"))
+        })?;
+        files.push((format!("cd/Spc/{}.PCK", world.to_ascii_lowercase()), pck));
+    }
+    progress(cues.len(), cues.len());
+    files.push((
+        "techmage.cfg".into(),
+        format!("LANGUAGE = {number};\r\n").into_bytes(),
+    ));
+    Ok(Converted {
+        language: v.language.clone(),
+        variant: v.id.clone(),
+        base: v.base.clone().unwrap_or_default(),
+        files,
+    })
 }
 
 /// A world's speech file (PCK) from its cue and its XA stream's sectors (by number in the file).
@@ -531,7 +520,7 @@ mod disc {
         }
         let ms = crate::lift::manifests().unwrap();
         let t0 = std::time::Instant::now();
-        let lang = super::PsxLanguage::open(
+        let lang = super::open(
             Box::new(std::io::BufReader::with_capacity(1 << 20, f)),
             &ms,
             &mut |k, n| eprintln!("speech {k}/{n} ({:.1} s)", t0.elapsed().as_secs_f64()),

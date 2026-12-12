@@ -112,14 +112,21 @@ pub struct Variant {
     /// from instead (the German TechnoMage cover CD's 20 unreadable sound banks).
     #[serde(default, rename = "supplement")]
     pub supplements: Vec<Supplement>,
-    /// A language taken from another system's disc (TechnoMage's Dutch PlayStation CD): the PC
-    /// release whose program and files it runs with; the medium gives only the language's own
-    /// files, converted (`rc_convert::technomage_psx`).
+    /// A language with no release of its own (TechnoMage's Dutch, from the PlayStation disc, and
+    /// its Czech, players' own translation): the PC release whose program and files it runs with;
+    /// the medium gives only the language's own files (`rc_convert::converted`).
     #[serde(default)]
     pub base: Option<String>,
     /// Such a disc's volume name, by which it is recognised (`SLES_03245`).
     #[serde(default)]
     pub disc_id: Option<String>,
+    /// An unofficial translation: who made it. The page and the docs say so.
+    #[serde(default)]
+    pub translator: Option<String>,
+    /// What the converter page downloads instead of the medium, from its own site: the files
+    /// taken out of it by `tools/build-web` (for a medium no page may read, without CORS).
+    #[serde(default)]
+    pub pack: Option<Media>,
 }
 
 /// Other media that supply some of a variant's files: downloaded beside the main medium, and
@@ -178,6 +185,8 @@ pub enum MediaKind {
     Part,
     /// MAME's compressed CD image (CHD, version 5), read as a raw CD (`rc_media::chd`).
     Chd,
+    /// Players' own translation as it is archived (`rc_convert::technomage_cs`).
+    Translation,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -596,9 +605,9 @@ pub fn validate(manifests: &[Manifest]) -> Result<(), Error> {
                         v.id
                     ));
                 }
-                if v.disc_id.is_none() {
+                if v.disc_id.is_none() == v.translator.is_none() {
                     errs.push(format!(
-                        "{g}/{}: a converted language needs its disc_id",
+                        "{g}/{}: a converted language needs its disc_id or its translator",
                         v.id
                     ));
                 }
@@ -785,15 +794,17 @@ mod tests {
         let ids: Vec<_> = ms.iter().map(|m| m.game.id.as_str()).collect();
         assert_eq!(ids, ["technomage"]);
         let c = Catalog::new(&ms);
-        // Every medium can be downloaded from archive.org.
-        assert!(ms
-            .iter()
-            .flat_map(|m| &m.variants)
-            .flat_map(|v| &v.media)
-            .all(|m| m
-                .url
-                .as_deref()
-                .is_some_and(|u| u.starts_with("https://archive.org/download/"))));
+        // Every medium can be downloaded from archive.org (a translation from its web archive).
+        for v in ms.iter().flat_map(|m| &m.variants) {
+            let from = if v.translator.is_some() {
+                "https://web.archive.org/web/"
+            } else {
+                "https://archive.org/download/"
+            };
+            for m in &v.media {
+                assert!(m.url.as_deref().is_some_and(|u| u.starts_with(from)));
+            }
+        }
         // The main executable is packed and its restored image is pinned too.
         let main = ms
             .iter()
@@ -815,10 +826,10 @@ mod tests {
             .iter()
             .map(|v| v.language.as_str())
             .collect();
-        assert_eq!(langs, ["en", "de", "fr", "it", "es", "nl"]);
+        assert_eq!(langs, ["en", "de", "fr", "it", "es", "nl", "cs"]);
         // The page offers the same, in the same order.
         let page = fs::read_to_string(repo_games().join("../web/games.js")).expect("web/games.js");
-        assert!(page.contains("order: ['en', 'de', 'fr', 'it', 'es', 'nl']"));
+        assert!(page.contains("order: ['en', 'de', 'fr', 'it', 'es', 'nl', 'cs']"));
         let ml = m.multilang.as_ref().expect("multilang");
         // Dutch from the PlayStation disc: converted, all its files its own, with the English release.
         let nl = m
@@ -828,7 +839,15 @@ mod tests {
             .expect("ps1-nl");
         assert_eq!(nl.base.as_deref(), Some("cd-en"));
         assert_eq!(nl.disc_id.as_deref(), Some("SLES_03245"));
-        for l in ml.languages.iter().filter(|l| l.variant != "ps1-nl") {
+        // Czech, players' own translation: named as that, and the page's pack pinned.
+        let cs = m
+            .variants
+            .iter()
+            .find(|v| v.id == "fan-cs")
+            .expect("fan-cs");
+        assert_eq!(cs.base.as_deref(), Some("cd-en"));
+        assert!(cs.translator.is_some() && cs.pack.is_some());
+        for l in ml.languages.iter().filter(|l| !l.files.is_empty()) {
             for f in &l.files {
                 let f = f.to_ascii_lowercase();
                 assert!(
@@ -872,7 +891,12 @@ mod tests {
         let page = fs::read_to_string(repo_games().join("../web/games.js")).expect("web/games.js");
         let ms = load_dir(&repo_games()).unwrap();
         for v in ms.iter().flat_map(|m| &m.variants) {
-            for md in &v.media {
+            // A translation's pack in place of its medium, from the page's own site.
+            let media = v
+                .pack
+                .as_ref()
+                .map_or(v.media.as_slice(), std::slice::from_ref);
+            for md in media {
                 assert!(
                     page.contains(&md.sha256),
                     "web/games.js lacks {} ({})",

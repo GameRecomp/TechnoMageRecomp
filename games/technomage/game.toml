@@ -175,6 +175,25 @@ media = [
   { file = "TechnoMage - De Terugkeer der Eeuwigheid (Netherlands).chd", kind = "chd", size = 418168847, sha256 = "88cf65867ca6d9c018947af4f46c288a3824e94d329e55033c5546d176a0d9ea", url = "https://archive.org/download/twisted-metal-4-usa/TechnoMage%20-%20De%20Terugkeer%20der%20Eeuwigheid%20%28Netherlands%29.chd" },
 ]
 
+# Czech: no release has it. Ondřej Regal (Corvus) translated the English release's texts (version
+# 1.0, unofficial); speech, pictures and videos stay English. The files are used as they are: the
+# program puts right what is wrong with them while it reads them (games/technomage/src/czech.rs).
+# The archived zip sends no CORS headers: the page takes the pack `tools/build-web` makes of it.
+[[variant]]
+id = "fan-cs"
+store = "cd"
+language = "cs"
+content = ["base"]
+base = "cd-en"
+translator = "Ondřej Regal (Corvus)"
+notes = """Unofficial Czech translation, version 1.0, by Ondřej Regal (Corvus), from abcgames.cz (2009-08-07) as \
+the web archive keeps it: a zip holding an installer (docs/TARGETS.md). Only the nine files of Txt/Eng/ and \
+the author's notes and terms are taken."""
+media = [
+  { file = "technomage-cz.zip", kind = "translation", size = 493256, sha256 = "e003c8cf95432b1f17362bb4f974d779fd05d9233f226dd1f3b8714215e47eec", url = "https://web.archive.org/web/20261212150359if_/https://www.abcgames.cz/download/file.ashx?s=7&id=1374" },
+]
+pack = { file = "technomage-cs.zip", kind = "translation", size = 297293, sha256 = "7616ef73b18e9de9971ec3da87309eeaa8cb17c99b9d7d4765e691c07b113701" }
+
 # --- executables -------------------------------------------------------------
 
 [[binary]]
@@ -464,3 +483,7 @@ files = [
 # Dutch, converted from the PlayStation disc (its files are all its own).
 [[multilang.language]]
 variant = "ps1-nl"
+
+# Czech, players' own translation of the English texts (its files are all its own).
+[[multilang.language]]
+variant = "fan-cs"
