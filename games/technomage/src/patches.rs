@@ -233,17 +233,19 @@ const KEY_GAME: &str = "RC_GAME";
 const KEY_LANGUAGE: &str = "RC_LANGUAGE";
 const KEY_SKIP_INTRO: &str = "RC_SKIP_INTRO";
 /// The languages' names, the language switch's values (by the game's index).
-const KEY_LANGUAGE_NAMES: [&str; 6] = [
+const KEY_LANGUAGE_NAMES: [&str; 7] = [
     "RC_LANG_GER",
     "RC_LANG_ENG",
     "RC_LANG_FRA",
     "RC_LANG_ITA",
     "RC_LANG_SPA",
     "RC_LANG_NL",
+    "RC_LANG_CS",
 ];
 
-/// Our texts by key, in the game's languages (GER, ENG, FRA, ITA, SPA, NL).
-const TEXTS: &[(&str, [&str; 6])] = &[
+/// Our texts by key, in the game's languages (GER, ENG, FRA, ITA, SPA, NL) and Czech (without
+/// its accents, which the game's fonts lack: so are the translation's own texts).
+const TEXTS: &[(&str, [&str; 7])] = &[
     (
         KEY_GRAPHICS,
         [
@@ -253,6 +255,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Configura la grafica",
             "Configurar gráficos",
             "Grafische instellingen",
+            "Nastaveni grafiky",
         ],
     ),
     (
@@ -264,6 +267,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Mostra informazioni",
             "Mostrar información",
             "Informatie tonen",
+            "Zobrazit informace",
         ],
     ),
     (
@@ -275,6 +279,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Risoluzione di rendering",
             "Resolución de renderizado",
             "Renderresolutie",
+            "Rozliseni vykreslovani",
         ],
     ),
     (
@@ -286,6 +291,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Risoluzione",
             "Resolución",
             "Resolutie",
+            "Rozliseni",
         ],
     ),
     (
@@ -297,15 +303,24 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Originale",
             "Original",
             "Origineel",
+            "Puvodni",
         ],
     ),
-    (KEY_X15, ["1,5x", "1.5x", "1,5x", "1,5x", "1,5x", "1,5x"]),
-    (KEY_X2, ["2x"; 6]),
-    (KEY_X25, ["2,5x", "2.5x", "2,5x", "2,5x", "2,5x", "2,5x"]),
-    (KEY_X3, ["3x"; 6]),
+    (
+        KEY_X15,
+        ["1,5x", "1.5x", "1,5x", "1,5x", "1,5x", "1,5x", "1,5x"],
+    ),
+    (KEY_X2, ["2x"; 7]),
+    (
+        KEY_X25,
+        ["2,5x", "2.5x", "2,5x", "2,5x", "2,5x", "2,5x", "2,5x"],
+    ),
+    (KEY_X3, ["3x"; 7]),
     (
         KEY_NATIVE,
-        ["Nativ", "Native", "Native", "Nativa", "Nativa", "Native"],
+        [
+            "Nativ", "Native", "Native", "Nativa", "Nativa", "Native", "Nativni",
+        ],
     ),
     (
         KEY_WIDESCREEN,
@@ -316,6 +331,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Schermo panoramico",
             "Pantalla panorámica",
             "Breedbeeld",
+            "Siroky obraz",
         ],
     ),
     (
@@ -327,6 +343,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Antialiasing",
             "Suavizado de bordes",
             "Anti-aliasing",
+            "Vyhlazovani hran",
         ],
     ),
     (
@@ -338,6 +355,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Mostra fotogrammi al secondo",
             "Mostrar fotogramas por segundo",
             "Framerate tonen",
+            "Zobrazit FPS",
         ],
     ),
     (
@@ -349,6 +367,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Esteso",
             "Ampliado",
             "Uitgebreid",
+            "Rozsirene",
         ],
     ),
     (
@@ -360,6 +379,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Limite fotogrammi al secondo",
             "Límite de fotogramas por segundo",
             "Framerate beperken",
+            "Omezeni FPS",
         ],
     ),
     (
@@ -371,13 +391,14 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Illimitato",
             "Sin límite",
             "Onbeperkt",
+            "Neomezene",
         ],
     ),
-    (KEY_FPS30, ["30 FPS"; 6]),
-    (KEY_FPS60, ["60 FPS"; 6]),
-    (KEY_FPS90, ["90 FPS"; 6]),
-    (KEY_FPS120, ["120 FPS"; 6]),
-    (KEY_VSYNC, ["VSync"; 6]),
+    (KEY_FPS30, ["30 FPS"; 7]),
+    (KEY_FPS60, ["60 FPS"; 7]),
+    (KEY_FPS90, ["90 FPS"; 7]),
+    (KEY_FPS120, ["120 FPS"; 7]),
+    (KEY_VSYNC, ["VSync"; 7]),
     (
         KEY_DEV_MENU,
         [
@@ -387,6 +408,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Menu sviluppatore",
             "Menú de desarrollador",
             "Ontwikkelaarsmenu",
+            "Vyvojarske menu",
         ],
     ),
     (
@@ -398,6 +420,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Equipaggiamento completo",
             "Equipo completo",
             "Volledige uitrusting",
+            "Plna vybava",
         ],
     ),
     (
@@ -409,6 +432,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Il giocatore è",
             "El jugador es",
             "Speler is",
+            "Hrac je",
         ],
     ),
     (
@@ -420,6 +444,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Inizia nel livello",
             "Empezar en el nivel",
             "Start in level",
+            "Zacit v levelu",
         ],
     ),
     (
@@ -431,6 +456,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Applica",
             "Aplicar",
             "Toepassen",
+            "Provest",
         ],
     ),
     (
@@ -442,6 +468,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Affina la grafica",
             "Refinar gráficos",
             "Graphics verfijnen",
+            "Vylepseni grafiky",
         ],
     ),
     (
@@ -453,6 +480,7 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Ammorbidisci le texture",
             "Suavizar texturas",
             "Texturen gladmaken",
+            "Vyhladit textury",
         ],
     ),
     (
@@ -464,12 +492,13 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Ammorbidisci i caratteri",
             "Suavizar fuentes",
             "Lettertypen gladmaken",
+            "Vyhladit pismo",
         ],
     ),
     (
         KEY_VERSION,
         [
-            "Version", "Version", "Version", "Versione", "Versión", "Versie",
+            "Version", "Version", "Version", "Versione", "Versión", "Versie", "Verze",
         ],
     ),
     (
@@ -481,11 +510,14 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Compilato",
             "Compilado",
             "Gebouwd",
+            "Sestaveno",
         ],
     ),
     (
         KEY_COMMIT,
-        ["Commit", "Commit", "Commit", "Commit", "Commit", "Commit"],
+        [
+            "Commit", "Commit", "Commit", "Commit", "Commit", "Commit", "Commit",
+        ],
     ),
     (
         KEY_PLATFORM,
@@ -496,12 +528,18 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Piattaforma",
             "Plataforma",
             "Platform",
+            "Platforma",
         ],
     ),
-    (KEY_GAME, ["Spiel", "Game", "Jeu", "Gioco", "Juego", "Spel"]),
+    (
+        KEY_GAME,
+        ["Spiel", "Game", "Jeu", "Gioco", "Juego", "Spel", "Hra"],
+    ),
     (
         KEY_LANGUAGE,
-        ["Sprache", "Language", "Langue", "Lingua", "Idioma", "Taal"],
+        [
+            "Sprache", "Language", "Langue", "Lingua", "Idioma", "Taal", "Jazyk",
+        ],
     ),
     (
         KEY_SKIP_INTRO,
@@ -512,25 +550,28 @@ const TEXTS: &[(&str, [&str; 6])] = &[
             "Salta i video introduttivi",
             "Saltar los vídeos de inicio",
             "Introvideo's overslaan",
+            "Preskocit uvodni videa",
         ],
     ),
     // Each language by its own name, in every language.
-    (KEY_LANGUAGE_NAMES[0], [LANGUAGES[0]; 6]),
-    (KEY_LANGUAGE_NAMES[1], [LANGUAGES[1]; 6]),
-    (KEY_LANGUAGE_NAMES[2], [LANGUAGES[2]; 6]),
-    (KEY_LANGUAGE_NAMES[3], [LANGUAGES[3]; 6]),
-    (KEY_LANGUAGE_NAMES[4], [LANGUAGES[4]; 6]),
-    (KEY_LANGUAGE_NAMES[5], [LANGUAGES[5]; 6]),
+    (KEY_LANGUAGE_NAMES[0], [LANGUAGES[0]; 7]),
+    (KEY_LANGUAGE_NAMES[1], [LANGUAGES[1]; 7]),
+    (KEY_LANGUAGE_NAMES[2], [LANGUAGES[2]; 7]),
+    (KEY_LANGUAGE_NAMES[3], [LANGUAGES[3]; 7]),
+    (KEY_LANGUAGE_NAMES[4], [LANGUAGES[4]; 7]),
+    (KEY_LANGUAGE_NAMES[5], [LANGUAGES[5]; 7]),
+    (KEY_LANGUAGE_NAMES[6], [LANGUAGES[6]; 7]),
 ];
 
 /// The game's languages by their own names.
-const LANGUAGES: [&str; 6] = [
+const LANGUAGES: [&str; 7] = [
     "Deutsch",
     "English",
     "Français",
     "Italiano",
     "Español",
     "Nederlands",
+    "Cestina",
 ];
 
 /// The game's version: the only executable lifted (German cover CD, also run with the English
@@ -587,7 +628,7 @@ fn rows(m: Mem, page: Page) -> Vec<(&'static str, String)> {
         // Its five entries are switches (the render resolution is among the information).
         Page::Graphics | Page::Refine | Page::Dev => Vec::new(),
         Page::Info => {
-            let lang = m.ld32(LANGUAGE) as usize;
+            let lang = language(m);
             let (w, h) = rc_hle::d3d::screen_render_size();
             vec![
                 (KEY_RESOLUTION, format!("{w} x {h}")),
@@ -713,7 +754,7 @@ fn arg(c: &Cpu, i: u32) -> u32 {
 
 /// Our text for `key` in the game's language, as a guest string (None: not ours).
 fn our_text(m: Mem, key: &[u8]) -> Option<u32> {
-    let t = text_for(key, m.ld32(LANGUAGE))?;
+    let t = text_for(key, language(m) as u32)?;
     let i = TEXTS.iter().position(|(n, _)| n.as_bytes() == key)? as u32;
     let at = blocks(m).strings + STR_TEXTS + STR_TEXT_SIZE * i;
     Some(put_str(m, at, STR_TEXT_SIZE, &ansi(t)))
@@ -1277,7 +1318,7 @@ const DEV_MENU_SWITCH: Switch = Switch {
 };
 
 /// The language, in a package of several (the options panel's fifth entry): German, English,
-/// French, Italian, Spanish, Dutch (the game's order; kept in the settings as `language` once
+/// French, Italian, Spanish, Dutch, Czech (the game's order; kept in the settings as `language` once
 /// chosen, `change_language`).
 const LANGUAGE_SWITCH: Switch = Switch {
     key: KEY_LANGUAGE,
@@ -1829,8 +1870,31 @@ pub(crate) fn save_settings() {
 // --- Every language in one package ------------------------------------------------------------
 
 /// The languages by the game's index (`LANGUAGE`) as a package of every language names them
-/// (Dutch, `NL`, from the PlayStation disc).
-const LANGUAGE_CODES: [&str; 6] = ["de", "en", "fr", "it", "es", "nl"];
+/// (Dutch, `NL`, from the PlayStation disc). Czech, the last, is ours: the game knows no such
+/// language ([`program_language`]).
+const LANGUAGE_CODES: [&str; 7] = ["de", "en", "fr", "it", "es", "nl", "cs"];
+
+/// Czech's place among the languages.
+const CZECH: u8 = 6;
+
+/// The game's index for a language of ours: Czech's texts take the place of the English ones
+/// (`TXT\ENG`), and with them its speech and pictures are the English release's.
+fn program_language(l: u8) -> u8 {
+    if l == CZECH {
+        1
+    } else {
+        l
+    }
+}
+
+/// The language the player reads: the one chosen in a package of several, else the game's.
+pub(crate) fn language(m: Mem) -> usize {
+    if multilingual() {
+        usize::from(CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed))
+    } else {
+        m.ld32(LANGUAGE) as usize
+    }
+}
 
 /// The settings' line for the language chosen in a package of every language.
 const LANGUAGE_SETTING: &str = "language";
@@ -1911,6 +1975,7 @@ fn choose_language(code: &str) -> bool {
     };
     CHOSEN_LANGUAGE.store(i as u8, std::sync::atomic::Ordering::Relaxed);
     rc_runtime::vfs::set_language(Some(code));
+    rc_runtime::vfs::set_filter((i as u8 == CZECH).then_some(crate::czech::mend_file));
     true
 }
 
@@ -1918,7 +1983,7 @@ fn choose_language(code: &str) -> bool {
 fn load_language(c: &mut Cpu) {
     if multilingual() {
         let l = CHOSEN_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed);
-        c.mem().st32(LANGUAGE, u32::from(l));
+        c.mem().st32(LANGUAGE, u32::from(program_language(l)));
     }
     call_original(c, LOAD_LANGUAGE);
 }
@@ -2030,7 +2095,8 @@ fn change_language(c: &mut Cpu, v: u8) {
     save_settings();
     let m = c.mem();
     let old = text_addresses(m);
-    m.st32(LANGUAGE, u32::from(v));
+    let program = program_language(v);
+    m.st32(LANGUAGE, u32::from(program));
     // The game's sprite bank as the level has it, but for the load and save menu's letters,
     // which follow its picture in the new language.
     let mut sprites = vec![0u8; SPRITE_BANK_BYTES as usize];
@@ -2041,7 +2107,7 @@ fn change_language(c: &mut Cpu, v: u8) {
     m.write(SPRITE_BANK, &sprites);
     m.write(LETTERS, &letters);
     if m.ld32(WORLD_TEXT_COUNT) != 0 {
-        let dir = m.cstr(m.ld32(LANGUAGE_DIRS + 4 * u32::from(v)), 8);
+        let dir = m.cstr(m.ld32(LANGUAGE_DIRS + 4 * u32::from(program)), 8);
         let world = m.cstr(m.ld32(WORLD_NAME), 16);
         let mut path = b"TXT\\".to_vec();
         path.extend_from_slice(&dir);

@@ -9,6 +9,7 @@
 //! [`android_main`]); `src/main.rs` is the desktop program around [`main`].
 
 mod controls;
+mod czech;
 mod icons;
 mod patches;
 #[cfg(all(target_os = "horizon", feature = "window"))]

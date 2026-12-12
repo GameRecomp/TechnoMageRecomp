@@ -31,6 +31,10 @@ mod patches;
 mod controls;
 
 #[cfg(target_family = "wasm")]
+#[path = "../../technomage/src/czech.rs"]
+mod czech;
+
+#[cfg(target_family = "wasm")]
 #[path = "../../technomage/src/icons.rs"]
 mod icons;
 

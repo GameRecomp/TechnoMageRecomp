@@ -44,7 +44,6 @@ const HELD: u32 = 0x0059_cb10;
 const MOUSE_X: u32 = 0x0059_cb14;
 const MOUSE_Y: u32 = 0x0059_cb16;
 const SCREEN_W: u32 = 0x00f5_b320;
-const LANGUAGE: u32 = 0x0059_de18;
 const DRAW_TEXT: u32 = 0x0040_10d7;
 /// Where the page puts its background at the next free primitive (`PRIM_NEXT`): a dark tile
 /// over the screen (0x18 bytes), then two Gouraud quads (0x34 bytes each) of a yellow and a
@@ -616,8 +615,9 @@ fn tab() -> Tab {
     TABS[usize::from(TAB.load(Ordering::Relaxed)) % TABS.len()]
 }
 
-/// Our texts in the game's six languages (German, English, French, Italian, Spanish, Dutch).
-type Text = [&'static str; 6];
+/// Our texts in the game's languages (German, English, French, Italian, Spanish, Dutch) and Czech
+/// (without accents, as `patches::TEXTS`).
+type Text = [&'static str; 7];
 
 // The game's font has no slash: "+" joins.
 const T_KEYS: Text = [
@@ -627,11 +627,14 @@ const T_KEYS: Text = [
     "Tastiera + mouse",
     "Teclado + ratón",
     "Toetsenbord + muis",
+    "Klavesnice + mys",
 ];
 const T_GAMEPAD: Text = [
-    "Gamepad", "Gamepad", "Manette", "Gamepad", "Mando", "Gamepad",
+    "Gamepad", "Gamepad", "Manette", "Gamepad", "Mando", "Gamepad", "Gamepad",
 ];
-const T_TOUCH: Text = ["Touch", "Touch", "Tactile", "Touch", "Táctil", "Aanraken"];
+const T_TOUCH: Text = [
+    "Touch", "Touch", "Tactile", "Touch", "Táctil", "Aanraken", "Dotyk",
+];
 const T_SETUP: Text = [
     "Belegung",
     "Set-up",
@@ -639,6 +642,7 @@ const T_SETUP: Text = [
     "Configurazione",
     "Configuración",
     "Indeling",
+    "Rozlozeni",
 ];
 const T_DPAD: Text = [
     "Steuerkreuz",
@@ -647,6 +651,7 @@ const T_DPAD: Text = [
     "Croce direzionale",
     "Cruceta",
     "Kruistoets",
+    "Smerovy kriz",
 ];
 const T_STICK: Text = [
     "Linker Stick",
@@ -655,6 +660,7 @@ const T_STICK: Text = [
     "Levetta sinistra",
     "Stick izquierdo",
     "Linker stick",
+    "Leva packa",
 ];
 const T_MENU: Text = [
     "Spielmenü",
@@ -663,6 +669,7 @@ const T_MENU: Text = [
     "Menu di gioco",
     "Menú del juego",
     "Spelmenu",
+    "Herni menu",
 ];
 const T_LAYOUT: Text = [
     "Layout",
@@ -671,6 +678,7 @@ const T_LAYOUT: Text = [
     "Layout",
     "Diseño",
     "Indeling",
+    "Rozvrzeni",
 ];
 const T_PAD: Text = [
     "Steuerkreuz",
@@ -679,6 +687,7 @@ const T_PAD: Text = [
     "Croce",
     "Cruceta",
     "Richtingspad",
+    "Smerovy kriz",
 ];
 const T_POINTER: Text = [
     "Zeiger",
@@ -687,6 +696,7 @@ const T_POINTER: Text = [
     "Puntatore",
     "Puntero",
     "Aanwijzer",
+    "Ukazatel",
 ];
 const T_ONE_FINGER: Text = [
     "Ein Finger",
@@ -695,6 +705,7 @@ const T_ONE_FINGER: Text = [
     "Un dito",
     "Un dedo",
     "Eén vinger",
+    "Jeden prst",
 ];
 const T_ONE_FINGER_DOES: Text = [
     "Zeiger, linker Mausknopf",
@@ -703,6 +714,7 @@ const T_ONE_FINGER_DOES: Text = [
     "Puntatore, tasto sinistro",
     "Puntero, botón izquierdo",
     "Aanwijzer, linkerknop",
+    "Ukazatel, leve tlacitko",
 ];
 const T_TWO_FINGER: Text = [
     "Zweiter Finger",
@@ -711,6 +723,7 @@ const T_TWO_FINGER: Text = [
     "Secondo dito",
     "Segundo dedo",
     "Tweede vinger",
+    "Druhy prst",
 ];
 const T_TWO_FINGER_DOES: Text = [
     "Rechter Mausknopf",
@@ -719,6 +732,7 @@ const T_TWO_FINGER_DOES: Text = [
     "Tasto destro",
     "Botón derecho",
     "Rechterknop",
+    "Prave tlacitko",
 ];
 const T_FINGER: Text = [
     "Linke Hälfte",
@@ -727,6 +741,7 @@ const T_FINGER: Text = [
     "Metà sinistra",
     "Mitad izquierda",
     "Linkerhelft",
+    "Leva polovina",
 ];
 const T_FINGER_DOES: Text = [
     "Steuerkreuz (in Menüs: Zeiger)",
@@ -735,6 +750,7 @@ const T_FINGER_DOES: Text = [
     "Croce direzionale (menu: puntatore)",
     "Cruceta (menús: puntero)",
     "Richtingspad (menu's: aanwijzer)",
+    "Smerovy kriz (v menu: ukazatel)",
 ];
 const T_SECOND: Text = [
     "Rechte Hälfte",
@@ -743,6 +759,7 @@ const T_SECOND: Text = [
     "Metà destra",
     "Mitad derecha",
     "Rechterhelft",
+    "Prava polovina",
 ];
 const T_SECOND_DOES: Text = [
     "Aktion, Angriff",
@@ -751,6 +768,7 @@ const T_SECOND_DOES: Text = [
     "Azione, attacco",
     "Acción, ataque",
     "Actie, aanval",
+    "Akce, utok",
 ];
 const T_BACK: Text = [
     "Zurück-Taste",
@@ -759,6 +777,7 @@ const T_BACK: Text = [
     "Tasto Indietro",
     "Botón Atrás",
     "Terugknop",
+    "Tlacitko zpet",
 ];
 const T_BOTTOM: Text = [
     "Knöpfe rechts",
@@ -767,6 +786,7 @@ const T_BOTTOM: Text = [
     "Tasti a destra",
     "Botones derecha",
     "Knoppen rechts",
+    "Tlacitka vpravo",
 ];
 const T_BOTTOM_DOES: Text = [
     "Tool, Zauber, Sprung",
@@ -775,6 +795,7 @@ const T_BOTTOM_DOES: Text = [
     "Attrezzo, magia, salto",
     "Herramienta, hechizo, salto",
     "Gereedschap, spreuk, sprong",
+    "Nastroj, kouzlo, skok",
 ];
 const T_TOP: Text = [
     "Knöpfe oben rechts",
@@ -783,6 +804,7 @@ const T_TOP: Text = [
     "Tasti in alto",
     "Botones arriba",
     "Knoppen boven",
+    "Tl. vpravo nahore",
 ];
 const T_TOP_DOES: Text = [
     "Kamera, Questlog, Karte, Rucksack",
@@ -791,9 +813,10 @@ const T_TOP_DOES: Text = [
     "Visuale, diario, mappa, zaino",
     "Cámara, diario, mapa, mochila",
     "Camera, logboek, kaart, rugzak",
+    "Kamera, denik ukolu, mapa, batoh",
 ];
 const T_SQUARE: Text = [
-    "Quadrat", "Square", "Carré", "Quadrato", "Cuadrado", "Vierkant",
+    "Quadrat", "Square", "Carré", "Quadrato", "Cuadrado", "Vierkant", "Ctverec",
 ];
 const T_TRIANGLE: Text = [
     "Dreieck",
@@ -802,9 +825,14 @@ const T_TRIANGLE: Text = [
     "Triangolo",
     "Triángulo",
     "Driehoek",
+    "Trojuhelnik",
 ];
-const T_CROSS: Text = ["Kreuz", "Cross", "Croix", "Croce", "Equis", "Kruis"];
-const T_CIRCLE: Text = ["Kreis", "Circle", "Rond", "Cerchio", "Círculo", "Cirkel"];
+const T_CROSS: Text = [
+    "Kreuz", "Cross", "Croix", "Croce", "Equis", "Kruis", "Krizek",
+];
+const T_CIRCLE: Text = [
+    "Kreis", "Circle", "Rond", "Cerchio", "Círculo", "Cirkel", "Kolecko",
+];
 
 /// The buttons as the PlayStation names them, in `rc_platform::pad`'s order.
 const PS_NAMES: [Text; 12] = [
@@ -812,14 +840,14 @@ const PS_NAMES: [Text; 12] = [
     T_TRIANGLE,
     T_CROSS,
     T_CIRCLE,
-    ["L2"; 6],
-    ["L1"; 6],
-    ["R2"; 6],
-    ["R1"; 6],
-    ["Select"; 6],
-    ["Start"; 6],
-    ["L3"; 6],
-    ["R3"; 6],
+    ["L2"; 7],
+    ["L1"; 7],
+    ["R2"; 7],
+    ["R1"; 7],
+    ["Select"; 7],
+    ["Start"; 7],
+    ["L3"; 7],
+    ["R3"; 7],
 ];
 /// As Xbox and Nintendo controllers name them (by place: the button below is Xbox's A and
 /// Nintendo's B).
@@ -843,7 +871,7 @@ fn button_names(i: usize, l: usize) -> (String, String) {
 }
 
 fn lang(m: Mem) -> usize {
-    (m.ld32(LANGUAGE) as usize).min(5)
+    crate::patches::language(m).min(6)
 }
 
 /// Guest strings of ours for one frame's texts.
