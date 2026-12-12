@@ -186,7 +186,29 @@
   </branding>
 
   <releases>
-    <release version="1.0.5" date="2026-12-11" type="stable">
+    <release version="1.0.6" date="2026-12-12" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.6</url>
+      <description>
+        <p>Fixes for people at the far side in widescreen and for the saved games' book.</p>
+        <p xml:lang="de">Korrekturen für Personen am Bildrand im Breitbild und für das Buch der Spielstände.</p>
+        <p xml:lang="fr">Des corrections pour les personnages au bord de l'image en écran large et pour le livre des sauvegardes.</p>
+        <p xml:lang="it">Correzioni per i personaggi ai bordi dell'immagine nello schermo panoramico e per il libro dei salvataggi.</p>
+        <p xml:lang="es">Correcciones para los personajes al borde de la imagen en pantalla panorámica y para el libro de partidas guardadas.</p>
+        <ul>
+          <li>Widescreen: people and creatures no longer come up inside the picture</li>
+          <li xml:lang="de">Breitbild: Personen und Wesen tauchen nicht mehr mitten im Bild auf</li>
+          <li xml:lang="fr">Écran large : les personnages et les créatures n'apparaissent plus au milieu de l'image</li>
+          <li xml:lang="it">Schermo panoramico: personaggi e creature non compaiono più all'interno dell'immagine</li>
+          <li xml:lang="es">Pantalla panorámica: los personajes y las criaturas ya no aparecen dentro de la imagen</li>
+          <li>Smooth fonts: no black dashes in the saved games' book</li>
+          <li xml:lang="de">Geglättete Schriften: keine schwarzen Striche im Buch der Spielstände</li>
+          <li xml:lang="fr">Polices lissées : plus de tirets noirs dans le livre des sauvegardes</li>
+          <li xml:lang="it">Caratteri levigati: niente più trattini neri nel libro dei salvataggi</li>
+          <li xml:lang="es">Fuentes suavizadas: sin rayas negras en el libro de partidas guardadas</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.0.5" date="2026-12-12" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.5</url>
       <description>
         <p>Every language in one game, now with Dutch, and the language in the game's options; fixes for the mouse and the vibration.</p>

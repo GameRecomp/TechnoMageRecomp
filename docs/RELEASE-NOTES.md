@@ -1,6 +1,21 @@
 # Release notes
 
-## v1.0.5
+## v1.0.6
+
+Fixes for people who came up inside the picture in widescreen and for black dashes in the saved games' book. Convert
+your game again with the new converter (the converter page's player does so by itself); saved games and settings stay
+where they are.
+
+### Fixed
+
+- **Widescreen, people at the far side** (seen in ultrawide): people and creatures came up only some way inside the
+  picture's side, and the farthest ones stood on their heads and twice as large for a moment; they are there from
+  the edge of what is drawn on, the right way up.
+- **Black dashes in the saved games' book** with smooth fonts: the letters lie on the same texture as the book's
+  page and took a line of it away. Fine seams in the book and lines under letters at some resolutions (1080p, 4K)
+  are gone as well.
+
+## v1.0.5 (2026-12-12)
 
 Every language in one game, now with Dutch, the language in the game's options and the system's at the start; the
 Nintendo Switch; the converter page in six languages. Fixes for jumping with the middle mouse button, the
@@ -13,9 +28,6 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
   part only, black beside.
 - **Widescreen, a teleport**: for a few frames after it the middle was black and the edges still showed the
   place left; now they are black as well.
-- **Widescreen, people at the far side** (seen in ultrawide): people and creatures came up only some way inside the
-  picture's side, and the farthest ones stood on their heads and twice as large for a moment; they are there from
-  the edge of what is drawn on, the right way up.
 - **Widescreen, a level's fog colour**: where the ground fades into a colour at the edge of what is drawn (the
   top of Dreamertown's outer town by day, green), that colour now spans the whole width; it lay over the middle
   4:3 part only, black beside.
