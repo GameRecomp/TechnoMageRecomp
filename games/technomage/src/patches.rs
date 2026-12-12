@@ -2320,8 +2320,133 @@ fn asks_640_1(c: &mut Cpu) {
     narrow(c, ASKS_640[1]);
 }
 
+/// A character's sprite (`ASKS_640[2]`), also far out on a wider screen.
 fn asks_640_2(c: &mut Cpu) {
-    narrow(c, ASKS_640[2]);
+    far_out(c, |c| narrow(c, ASKS_640[2]));
+}
+
+/// The round shadow under a character.
+const SHADOW: u32 = 0x0040_24c8;
+
+fn shadow(c: &mut Cpu) {
+    far_out(c, |c| call_original(c, SHADOW));
+}
+
+/// `f`, which draws the character that is its argument, with the camera moved towards one far
+/// out (`camera_shift`) and the projection's translation making up for it.
+fn far_out(c: &mut Cpu, f: impl FnOnce(&mut Cpu)) {
+    let m = c.mem();
+    let who = arg(c, 0);
+    let from = |axis: u32| {
+        m.ld32(who + OBJECT_X + axis)
+            .wrapping_sub(m.ld32(CAMERA_X + axis)) as i32
+    };
+    let (sx, sz) = (camera_shift(from(0)), camera_shift(from(8)));
+    if wide_margin() == 0 || (sx, sz) == (0, 0) {
+        return f(c);
+    }
+    let camera = [0, 8].map(|axis| m.ld32(CAMERA_X + axis));
+    let translation = TRANSLATION.map(|t| m.ld32(t));
+    m.st32(CAMERA_X, camera[0].wrapping_add(sx as u32));
+    m.st32(CAMERA_X + 8, camera[1].wrapping_add(sz as u32));
+    let matrix = m.ld32(MATRIX);
+    for (row, (at, t)) in TRANSLATION.iter().zip(translation).enumerate() {
+        let of = |column: u32| i32::from(m.ld16(matrix + 6 * row as u32 + 2 * column) as i16);
+        let by = of(0) * (sx / FIXED_ONE) + of(2) * (sz / FIXED_ONE);
+        m.st32(*at, t.wrapping_add(by as u32));
+    }
+    *CAMERA_MOVED.lock().expect("camera") = Some(camera);
+    f(c);
+    *CAMERA_MOVED.lock().expect("camera") = None;
+    m.st32(CAMERA_X, camera[0]);
+    m.st32(CAMERA_X + 8, camera[1]);
+    for (at, t) in TRANSLATION.iter().zip(translation) {
+        m.st32(*at, t);
+    }
+}
+
+/// An object's place (x, y, z: 2048 to a tile) and the camera's.
+const OBJECT_X: u32 = 0x20;
+const CAMERA_X: u32 = 0x014f_6c80;
+/// The projection: a pointer to its matrix (3 × 3 `i16`, 4096 is one) and its translation.
+const MATRIX: u32 = 0x014f_c67c;
+const TRANSLATION: [u32; 3] = [0x014f_c754, 0x014f_c758, 0x014f_c75c];
+const FIXED_ONE: i32 = 4096;
+
+/// How far the camera goes towards a character `from` it along an axis while its sprite is
+/// drawn: the game finds the sprite's size from two points 9698 units to its left and right, as
+/// `i16` from the camera, and from eleven tiles on one of them overflowed (the sprite stood on
+/// its head and more than twice as large; on 4:3 nobody is seen that far out). Whole multiples
+/// of the matrix's one, which the translation takes back exactly.
+fn camera_shift(from: i32) -> i32 {
+    const REACH: i32 = 9698 + 1;
+    if from.abs() + REACH <= i32::from(i16::MAX) {
+        0
+    } else {
+        from.signum() * 3 * FIXED_ONE
+    }
+}
+
+/// The camera's own x and z while it is moved for a sprite.
+static CAMERA_MOVED: Mutex<Option<[u32; 2]>> = Mutex::new(None);
+
+/// How much a point fades into the distance, by how far it is from the camera: from where the
+/// camera really is.
+const FADE: u32 = 0x0040_15d2;
+
+fn fade(c: &mut Cpu) {
+    let own = *CAMERA_MOVED.lock().expect("camera");
+    let Some(own) = own else {
+        return call_original(c, FADE);
+    };
+    let m = c.mem();
+    let moved = [0, 8].map(|axis| m.ld32(CAMERA_X + axis));
+    m.st32(CAMERA_X, own[0]);
+    m.st32(CAMERA_X + 8, own[1]);
+    call_original(c, FADE);
+    m.st32(CAMERA_X, moved[0]);
+    m.st32(CAMERA_X + 8, moved[1]);
+}
+
+/// The characters (people, creatures): a list of pointers and its length; how far from the
+/// camera each is at most to live and be drawn (0: anywhere).
+const CHARACTERS: u32 = 0x0081_0c80;
+const CHARACTER_COUNT: u32 = 0x0081_69c0;
+const CHARACTER_RADIUS: u32 = 0xd8;
+/// As far as the corners of the square of tiles the level is drawn for (15 tiles around).
+const RADIUS_MOST: u32 = 21 * 2048 + 1024;
+
+/// `f` with the characters' radius (13 tiles as most are made) larger by the wider screen's
+/// share, as the level's (`set_tile_radius`): they came up in the middle of the picture's side.
+/// Their own again afterwards (a saved game asks for it).
+fn characters_wider(c: &mut Cpu, f: impl FnOnce(&mut Cpu)) {
+    let ox = wide_margin();
+    if ox == 0 {
+        return f(c);
+    }
+    let m = c.mem();
+    let list = m.ld32(CHARACTERS);
+    let mut wider = Vec::new();
+    for i in 0..m.ld32(CHARACTER_COUNT).min(4096) {
+        let who = m.ld32(list + 4 * i);
+        if who == 0 {
+            continue;
+        }
+        let r = m.ld32(who + CHARACTER_RADIUS);
+        let wide =
+            (u64::from(r) * u64::from(640 + 2 * ox) / 640).min(u64::from(RADIUS_MOST)) as u32;
+        if r > 0 && wide > r {
+            m.st32(who + CHARACTER_RADIUS, wide);
+            wider.push((who, r, wide));
+        }
+    }
+    f(c);
+    for (who, r, wide) in wider {
+        // Not one the game changed meanwhile.
+        if m.ld32(who + CHARACTER_RADIUS) == wide {
+            m.st32(who + CHARACTER_RADIUS, r);
+        }
+    }
 }
 
 fn asks_640_3(c: &mut Cpu) {
@@ -2514,6 +2639,8 @@ macro_rules! world_fns {
             wide_screen(c, |c| {
                 if SIZED_BY_W.contains(&WORLD[$i]) {
                     narrow(c, WORLD[$i]);
+                } else if WORLD[$i] == EFFECTS {
+                    characters_wider(c, |c| call_original(c, EFFECTS));
                 } else {
                     call_original(c, WORLD[$i]);
                 }
@@ -3516,6 +3643,8 @@ pub fn register() {
     hook(ASKS_640[0], asks_640_0);
     hook(ASKS_640[1], asks_640_1);
     hook(ASKS_640[2], asks_640_2);
+    hook(SHADOW, shadow);
+    hook(FADE, fade);
     hook(ASKS_640[3], asks_640_3);
     hook(READ_INPUT, read_input);
     hook(PLAY_VIDEO, play_video);

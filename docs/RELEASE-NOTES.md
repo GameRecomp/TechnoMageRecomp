@@ -13,6 +13,9 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
   part only, black beside.
 - **Widescreen, a teleport**: for a few frames after it the middle was black and the edges still showed the
   place left; now they are black as well.
+- **Widescreen, people at the far side** (seen in ultrawide): people and creatures came up only some way inside the
+  picture's side, and the farthest ones stood on their heads and twice as large for a moment; they are there from
+  the edge of what is drawn on, the right way up.
 - **Widescreen, a level's fog colour**: where the ground fades into a colour at the edge of what is drawn (the
   top of Dreamertown's outer town by day, green), that colour now spans the whole width; it lay over the middle
   4:3 part only, black beside.

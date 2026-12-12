@@ -705,6 +705,21 @@ which draws only while a teleport runs (about 70 frames): textured quads (0x3e) 
 projected with the 640 pixels. It is a world function now (`WORLD`); found by listing the world buckets'
 primitives that no world function made, in that scene the only ones.
 
+People far out (2026-12-12; Dreamertown's outer town in 21:9 and 32:9): a woman doing a handstand beside a house
+came up well inside the picture, at first on her head (upright, that is) and more than twice as large. Two causes.
+The characters (people and creatures: pointers at `0x810c80`, their number at `0x8169c0`) are gone through each
+frame by `0x457e10` (`0x401ff0`): one farther from the camera (`+0xd4`, the larger of the two axes' distances and
+about three eighths of the smaller) than its radius (`+0xd8`, 13 tiles as most are made, 0 for any) neither lives
+nor is drawn, while the level's square of tiles, which also bounds them (`0x97d174`, `0x97d0a0`, `0x97bd60`,
+`0x97be80`), is widened to 15. Widescreen enlarges the radius by the screen's share during that function, at most
+to the square's corners, and puts the game's own back (the saved game asks for it); creatures wake that much
+farther away too. And a character is a flat sprite (`0x45a820`) whose size (`+0x102`) comes from two points 9698
+units to its left and right, projected as `i16` from the camera: from 23,070 units on (a little over 11 tiles) one
+overflows and the size turns negative. The round shadow (`0x45c500`) has the same two points. For a character that
+far out the camera is moved 12,288 units towards it while they are drawn, and the projection's translation
+(`0x14fc754`, …) makes up for it exactly (the matrix's one is 4096); only the fade by distance (`0x511d20`) is
+given the camera's own place. 4:3 shows nobody that far out and is unchanged.
+
 A merchant's trade screen (2026-12-10, issue #8): talking to Torlore in the canyon's camp (world 5 stage 1;
 walk at him with Ctrl after his first talk) opens his window with the wares, and selling opens the rucksack on
 the right. The pause state is then 0x2840: the character menu's bit 0x40 with 0x2000. Split as the character
