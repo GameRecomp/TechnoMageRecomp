@@ -506,6 +506,10 @@ format needs a host service **(open)**.
   and the pad bits, up to `0xff`; by default left `8` → action, middle `0x10` → jump, right `4` → mouse walk),
   holding its bits at `0xf0adfc`. The HLE sent the left and the right button's messages only; it sends the
   middle's too.
+- **The beetle race** (world 4, stage 10; `0x59a514` not 0; 2026-12-12, issue #10): the camera's bits steer like left
+  and right (`0x4107d2`: `0x8001` and `0x2002`), the camera is behind the beetle always. With the pointer shown it follows
+  the mouse instead (`0x41073b`) and asks neither; the directions put the pointer away, the camera's bits did not. Now
+  they do, in the race (`patches::race_camera`).
 - **When they count** (2026-12-12): each frame (`0x4500a6`) the mouse's bits join the keyboard's and the pad's only
   while bits 0 and 1 of `0x55b7b8` are set, the pointer shown: after more than five movements (counter `0x59cc58`),
   until a direction of the keyboard or the pad clears bit 1. So a button pressed before the mouse had moved did

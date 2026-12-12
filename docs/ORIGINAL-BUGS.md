@@ -18,6 +18,7 @@ read there, not seen in the game.
 | [4](#4-the-towers-torch-door-stays-shut-after-saving-and-loading) | Tower, Dreamertown | Found here: the door of the torch puzzle stays shut after saving and loading twice | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [19](#19-weapons-hit-nobody-after-a-charged-blow) | Everywhere, with mysticism 21 | Close combat weapons hit nobody any more, in the last fight above all | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [20](#20-the-mouses-buttons-do-nothing-before-the-mouse-has-moved) | Everywhere | Reported here: the mouse's buttons do nothing until the mouse has moved | **Yes**, reproduced | **fixed** (v1.0.6) |
+| [22](#22-the-cameras-buttons-do-nothing-in-the-beetle-race) | Forest, the beetle race | Reported here: the camera's buttons do nothing | **Yes**, reproduced, once the mouse has moved | **fixed** (v1.0.6) |
 | [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, reproduced, without effect | not fixed |
 | [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **True of 1.00 and 1.02**: their copy protection ([21](#21-the-hidden-copy-protection-of-100-and-102)) | not in 1.04 |
 | [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested; in 1.00 and 1.02 the protection (21) | not in 1.04 |
@@ -163,6 +164,15 @@ hides it again at each step by the keyboard or the gamepad. **A bug, reproduced.
 
 **Fixed here** (v1.0.6): a press brings the pointer back, and a button held keeps it. Details in
 [RESEARCH.md](RESEARCH.md), "When they count"; the fix is `window_proc` in `games/technomage/src/patches.rs`.
+
+### 22. The camera's buttons do nothing in the beetle race
+
+*Reported to this project ([issue #10](https://github.com/GameRecomp/TechnoMageRecomp/issues/10)): L2 and R2 turn the
+camera everywhere but in the race.* There they steer the beetle, as left and right do, and the camera stays behind it; Lisa
+gives that as a tip before the race. But while the game shows its pointer, the beetle follows the mouse and these buttons
+are not asked: after a few movements of the mouse they did nothing until a direction was pressed. **A bug, reproduced**,
+with a gamepad and with Z and X. **Fixed here** (v1.0.6): in the race they put the pointer away, as the directions do.
+Steering with the mouse is as it was. The fix is `race_camera` in `games/technomage/src/patches.rs`.
 
 ## Not bugs
 

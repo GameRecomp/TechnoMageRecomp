@@ -205,6 +205,12 @@ const POINTER_ON: u32 = 2;
 /// The pad's bits the mouse's buttons hold, now and as the game last read them (u16).
 const MOUSE_HELD: u32 = 0x00f0_adfc;
 const MOUSE_HELD_BEFORE: u32 = 0x00f0_adf4;
+/// Not 0 in the beetle race.
+const RACING: u32 = 0x0059_a514;
+/// What is pressed on the keyboard, the gamepad and the mouse, as the pad's bits; camera left and
+/// right among them.
+const PAD_BITS: u32 = 0x00ee_93a4;
+const CAMERA_BITS: u32 = 3;
 /// Plays a video (Bink, into the primary surface, centred in 640 × 480); the handle of the one
 /// playing (its width and height first).
 const PLAY_VIDEO: u32 = 0x0053_c8d0;
@@ -2669,7 +2675,16 @@ fn asks_640_3(c: &mut Cpu) {
     narrow(c, ASKS_640[3]);
 }
 
-/// The input read with the hero's place on the screen in the game's pixels, as the pointer is.
+/// A deviation from the original game: in the beetle race the camera's buttons steer as left and
+/// right do (Lisa says so before it), but not while the pointer is shown, where the beetle follows
+/// the mouse only: after the mouse had moved, a gamepad's L2 and R2 (and Z and X) did nothing
+/// (issue #10). They put the pointer away now, as the directions always have.
+fn race_camera(m: Mem) {
+    if m.ld32(RACING) != 0 && m.ld32(PAD_BITS) & CAMERA_BITS != 0 {
+        m.st32(MOUSE, m.ld32(MOUSE) & !POINTER_ON);
+    }
+}
+
 /// The pointer is there, as after some movements of the mouse.
 fn wake_pointer(m: Mem) {
     let mouse = m.ld32(MOUSE);
@@ -2695,6 +2710,7 @@ fn read_input(c: &mut Cpu) {
     if m.ld16(MOUSE_HELD) | m.ld16(MOUSE_HELD_BEFORE) != 0 {
         wake_pointer(m);
     }
+    race_camera(m);
     CHEAT.store(
         (m.ld32(CHEAT_MODE) as u8).min(2),
         std::sync::atomic::Ordering::Relaxed,
