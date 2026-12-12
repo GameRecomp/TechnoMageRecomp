@@ -45,6 +45,20 @@ const OPTIONS_ENTRY: u32 = 0x0046_0a30;
 
 /// The pause menu: resume, options, input devices, video, back to the main menu.
 const PAUSE_TABLE: u32 = 0x0056_3ee8;
+/// The main menu: new game, load, back to Windows; its callbacks, and the entry chosen in the
+/// open menu (none: it is closed).
+const MAIN_TABLE: u32 = 0x0058_0680;
+const MAIN_LEN: u32 = 3;
+const MAIN_VALUE: u32 = 0x0052_4530;
+const MAIN_CHOSEN: u32 = 0x0052_45b0;
+const MENU_AT: u32 = 0x0059_e28c;
+/// When the main menu starts a demo (counted down each frame), and what it starts from.
+const DEMO_DUE: u32 = 0x007f_d564;
+const DEMO_AFTER: u32 = 0x7260;
+/// Where the manual goes in it: before the last one.
+const MANUAL_INDEX: u32 = 2;
+/// How far up the main menu goes with an entry more (of 480 lines).
+const MAIN_UP: u32 = 16;
 /// Where our entries go in it: after "Configure input devices".
 const OUR_INDEX: u32 = 3;
 const MENU_ENTRY: u32 = 16;
@@ -232,6 +246,7 @@ const KEY_PLATFORM: &str = "RC_PLATFORM";
 const KEY_GAME: &str = "RC_GAME";
 const KEY_LANGUAGE: &str = "RC_LANGUAGE";
 const KEY_SKIP_INTRO: &str = "RC_SKIP_INTRO";
+const KEY_MANUAL: &str = "RC_MANUAL";
 /// The languages' names, the language switch's values (by the game's index).
 const KEY_LANGUAGE_NAMES: [&str; 7] = [
     "RC_LANG_GER",
@@ -553,6 +568,18 @@ const TEXTS: &[(&str, [&str; 7])] = &[
             "Preskocit uvodni videa",
         ],
     ),
+    (
+        KEY_MANUAL,
+        [
+            "Handbuch",
+            "Manual",
+            "Manuel",
+            "Manuale",
+            "Manual",
+            "Handleiding",
+            "Prirucka",
+        ],
+    ),
     // Each language by its own name, in every language.
     (KEY_LANGUAGE_NAMES[0], [LANGUAGES[0]; 7]),
     (KEY_LANGUAGE_NAMES[1], [LANGUAGES[1]; 7]),
@@ -679,6 +706,8 @@ fn ansi(s: &str) -> Vec<u8> {
 struct Blocks {
     /// The pause menu with our entries.
     menu: u32,
+    /// The main menu with ours.
+    main: u32,
     /// Our keys, then a text buffer per key, then a buffer per value of a page's lines.
     strings: u32,
 }
@@ -716,6 +745,7 @@ fn blocks(m: Mem) -> Blocks {
     let mut s = STATE.lock().expect("patch state");
     *s.blocks.get_or_insert_with(|| {
         let menu = rc_runtime::vm::heap_alloc(m, MENU_ENTRY * (MENU_MAX + 1), true);
+        let main = rc_runtime::vm::heap_alloc(m, MENU_ENTRY * (MAIN_LEN + 2), true);
         let strings = rc_runtime::vm::heap_alloc(m, STR_BYTES, true);
         let mut at = strings + STR_KEYS;
         for (k, _) in TEXTS {
@@ -723,7 +753,11 @@ fn blocks(m: Mem) -> Blocks {
             m.st8(at + k.len() as u32, 0);
             at += k.len() as u32 + 1;
         }
-        Blocks { menu, strings }
+        Blocks {
+            menu,
+            main,
+            strings,
+        }
     })
 }
 
@@ -876,7 +910,60 @@ fn menu_open(c: &mut Cpu) {
         );
         return;
     }
+    if arg(c, 0) == MAIN_TABLE && crate::manual::file(language(m) as u32).is_some() {
+        let b = blocks(m);
+        for i in 0..=MAIN_LEN {
+            let from = MAIN_TABLE + MENU_ENTRY * i;
+            let to = b.main + MENU_ENTRY * (i + u32::from(i >= MANUAL_INDEX));
+            for w in 0..4 {
+                m.st32(to + 4 * w, m.ld32(from + 4 * w));
+            }
+        }
+        // Like the last entry: an action that closes the menu.
+        let ours = b.main + MENU_ENTRY * MANUAL_INDEX;
+        for w in 1..4 {
+            m.st32(
+                ours + 4 * w,
+                m.ld32(MAIN_TABLE + MENU_ENTRY * MANUAL_INDEX + 4 * w),
+            );
+        }
+        m.st32(ours, key_addr(b, KEY_MANUAL));
+        m.st32(c.r[ESP] + 4, b.main);
+        let top = c.r[ESP] + 4 + 4 * 3;
+        m.st32(top, m.ld32(top) - MAIN_UP * m.ld32(SCREEN_H) / 480);
+    }
     call_original(c, MENU_OPEN);
+}
+
+/// A main menu callback with an entry's index first: the manual, or the original's with its
+/// index.
+fn main_callback(c: &mut Cpu, f: u32, ours: fn(&mut Cpu)) {
+    let m = c.mem();
+    let open = STATE.lock().expect("patch state").blocks.map(|b| b.main);
+    if open == Some(m.ld32(MENU_TABLE)) {
+        let i = arg(c, 0);
+        if i == MANUAL_INDEX {
+            ours(c);
+            return;
+        }
+        m.st32(c.r[ESP] + 4, i - u32::from(i > MANUAL_INDEX));
+    }
+    call_original(c, f);
+}
+
+fn main_value(c: &mut Cpu) {
+    main_callback(c, MAIN_VALUE, |c| ret_cdecl(c, 0));
+}
+
+fn main_chosen(c: &mut Cpu) {
+    main_callback(c, MAIN_CHOSEN, |c| {
+        let m = c.mem();
+        crate::manual::show(c, language(m) as u32, FACE);
+        // The menu closed itself for it: there again, at this entry, its demo not due soon.
+        m.st32(MENU_AT, m.ld32(MENU_TABLE) + MENU_ENTRY * MANUAL_INDEX);
+        m.st32(DEMO_DUE, DEMO_AFTER);
+        ret_cdecl(c, 0);
+    });
 }
 
 /// A pause-menu callback with an entry index first: ours, or the original's with its index.
@@ -3830,6 +3917,8 @@ pub fn register() {
     hook(MENU_OPEN, menu_open);
     hook(PAUSE_VALUE, pause_value);
     hook(PAUSE_CHOSEN, pause_chosen);
+    hook(MAIN_VALUE, main_value);
+    hook(MAIN_CHOSEN, main_chosen);
     hook(OPTIONS_SETUP, options_setup);
     hook(OPTIONS_FRAME, options_frame);
     hook(OPTIONS_ENTRY, options_entry);

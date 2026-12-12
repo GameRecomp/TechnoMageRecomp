@@ -9,6 +9,7 @@ members = [
   "runtime/abi",
   "hle",
   "platform",
+  "viewer",
   "games/technomage",
   "games/technomage-web",
   "games/technomage-save",
@@ -45,6 +46,7 @@ rc-runtime = { path = "runtime" }
 rc-abi = { path = "runtime/abi" }
 rc-hle = { path = "hle" }
 rc-platform = { path = "platform" }
+rc-viewer = { path = "viewer" }
 
 # The recompiler crates forbid unsafe code; the runtime and the platform layer, which need it
 # (guest memory, executable memory, the window), set their own lints.

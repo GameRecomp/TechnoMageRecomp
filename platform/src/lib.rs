@@ -49,7 +49,7 @@ pub fn system_language() -> Option<String> {
 }
 
 /// Input from the host, in the terms the HLE layer needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Input {
     /// A key: DirectInput scan code and Windows virtual key.
     Key { scan: u8, vk: u32, down: bool },
@@ -66,6 +66,16 @@ pub enum Input {
     /// The gamepads, as one PlayStation pad: the buttons held ([`pad`]'s bits) and the
     /// direction (the left stick or the directional buttons, each -32768 to 32767, y down).
     Pad { buttons: u16, x: i16, y: i16 },
+    /// The wheel or a touchpad again, as finely as the system has it (the game has [`Input::Wheel`]'s
+    /// steps): a wheel's notch is 1, right and down positive; `zoom` for the gesture that zooms.
+    Scroll { dx: f32, dy: f32, zoom: bool },
+    /// A finger of the touch screen, only while input is captured ([`capture`]).
+    Finger {
+        id: u64,
+        phase: touch::Phase,
+        x: f32,
+        y: f32,
+    },
 }
 
 /// The touch screen's on-screen buttons (a game patch's, drawn by it): where they are (the
@@ -225,6 +235,18 @@ pub mod touch {
     /// right half's free part the action (held while it lies). Returns whether the layout took
     /// the finger; the others are the mouse's (the menus).
     pub fn finger(id: u64, phase: Phase, x: f32, y: f32, width: f32) -> bool {
+        if crate::capturing() {
+            crate::input(crate::Input::Finger { id, phase, x, y });
+            // Lifted: let go of what it held in the layout when the capture began.
+            if phase == Phase::End {
+                layout_finger(id, phase, x, y, width);
+            }
+            return true;
+        }
+        layout_finger(id, phase, x, y, width)
+    }
+
+    fn layout_finger(id: u64, phase: Phase, x: f32, y: f32, width: f32) -> bool {
         let mut l = LAYOUT.lock().expect("touch layout");
         let held_bits = |l: &Layout| l.on_buttons.iter().fold(0, |m, (_, b)| m | 1 << b);
         match phase {
@@ -488,11 +510,52 @@ pub fn set_input_sink(f: fn(Input)) {
     let _ = INPUT_SINK.set(f);
 }
 
-/// Hand input to the HLE layer.
+/// Hand input to the HLE layer, or to whoever captures it.
 pub fn input(i: Input) {
+    if capturing() {
+        // What is let go reaches the game all the same: it may hold it from before.
+        let let_go = matches!(
+            i,
+            Input::Key { down: false, .. }
+                | Input::MouseButton { down: false, .. }
+                | Input::TouchButtons { .. }
+        );
+        CAPTURED.lock().expect("captured input").push(i);
+        if !let_go {
+            return;
+        }
+    }
     if let Some(f) = INPUT_SINK.get() {
         f(i);
     }
+}
+
+static CAPTURING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CAPTURED: Mutex<Vec<Input>> = Mutex::new(Vec::new());
+
+/// Take the input for something shown over the game (a document): from now on it waits in
+/// [`captured`] instead of reaching the game, the fingers as they are ([`Input::Finger`]). The
+/// gamepad's buttons held then are let go for the game.
+pub fn capture(on: bool) {
+    if on && !capturing() {
+        input(Input::Pad {
+            buttons: 0,
+            x: 0,
+            y: 0,
+        });
+    }
+    CAPTURED.lock().expect("captured input").clear();
+    CAPTURING.store(on, std::sync::atomic::Ordering::Release);
+}
+
+/// Whether input is captured now.
+pub fn capturing() -> bool {
+    CAPTURING.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// The input captured since the last call.
+pub fn captured() -> Vec<Input> {
+    std::mem::take(&mut *CAPTURED.lock().expect("captured input"))
 }
 
 /// The audio mixer's connection: the HLE layer registers a function that fills interleaved

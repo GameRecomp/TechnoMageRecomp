@@ -11,7 +11,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::audio::{AddAudioSource, AudioPlayer, Decodable};
 use bevy::input::gamepad::{GamepadRumbleIntensity, GamepadRumbleRequest};
 use bevy::input::keyboard::KeyboardInput;
-use bevy::input::mouse::{MouseButtonInput, MouseMotion, MouseWheel};
+use bevy::input::mouse::{MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -625,6 +625,16 @@ fn mouse(
     for w in wheel.read() {
         input(Input::Wheel {
             dz: (w.y * 120.0) as i32,
+        });
+        // A touchpad scrolls by points: about a hundred are a wheel's notch.
+        let notch = match w.unit {
+            MouseScrollUnit::Line => 1.0,
+            MouseScrollUnit::Pixel => 0.01,
+        };
+        input(Input::Scroll {
+            dx: -w.x * notch,
+            dy: -w.y * notch,
+            zoom: false,
         });
     }
     for b in buttons.read() {

@@ -119,6 +119,8 @@ fn on_input(i: rc_platform::Input) {
         }
         Input::Pad { buttons, x, y } => dinput::pad(buttons, x, y),
         Input::TouchButtons { held } => dinput::touch_buttons(held),
+        // For a document over the game; the game has the wheel's steps and the mouse.
+        Input::Scroll { .. } | Input::Finger { .. } => {}
         Input::Cursor { x, y } => {
             // Widescreen: the game's screen is the middle of the frame; on a margin the pointer
             // is left or right of it (the message's coordinates are signed). A game patch that
@@ -162,8 +164,6 @@ pub(crate) fn lifted_export(base: u32, name: &str) -> Option<u32> {
     rc_runtime::process::module_export(base, name)
 }
 
-/// After each frame the game shows (`Flip`): the virtual clock moves on a frame, a scripted run
-/// ends after `RC_FRAMES` frames, and the other guest threads get their turn.
 /// Time spent in the software rasterizer, in nanoseconds (`RC_TRACE=fps`).
 pub(crate) static RASTER_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -207,7 +207,9 @@ fn measure_fps() {
     }
 }
 
-pub(crate) fn frame_done(c: &mut Cpu) {
+/// After each frame shown, the game's (`Flip`) or one over it: the virtual clock moves on a frame,
+/// a scripted run ends after `RC_FRAMES` frames, and the other guest threads get their turn.
+pub fn frame_done(c: &mut Cpu) {
     if rc_runtime::clock::is_virtual() {
         rc_runtime::clock::advance_ms(16);
     }
@@ -233,7 +235,7 @@ pub(crate) fn frame_done(c: &mut Cpu) {
 /// `RC_INPUT="150:esc 400:enter 450:click@320,240 500:pad-cross"`: at the given frames, a key
 /// is pressed for one frame (DirectInput and window messages; `a-b:key` held between, `a-b:key+`
 /// with the window's repeats; `a-b:lbutton`, `rbutton`, `mbutton` a mouse button held between, as
-/// the platform's mouse reports it), the left button clicked at a
+/// the platform's mouse reports it, `lbutton` a click over at once), the left button clicked at a
 /// position, or a button of the gamepad (`pad-square` … `pad-start`, `pad-l1` …, a direction
 /// `pad-left` …) held for four frames, or the touch screen's on-screen button at `tap@x,y`;
 /// `fullscreen` switches the window to full screen and back (F11); `point@x,y` moves the pointer
@@ -278,6 +280,10 @@ fn scripted_input(frame: u64) {
             true
         }
     });
+    if rc_platform::capturing() {
+        scripted_over(&script, frame);
+        return;
+    }
     for item in script.split_whitespace() {
         let Some((f, what)) = item.split_once(':') else {
             continue;
@@ -332,24 +338,16 @@ fn scripted_input(frame: u64) {
         if f.parse::<u64>().ok() != Some(frame) {
             continue;
         }
+        if what == "lbutton" {
+            // A click that is over at once, between two frames.
+            for down in [true, false] {
+                on_input(rc_platform::Input::MouseButton { button: 0, down });
+            }
+            continue;
+        }
         if let Some(b) = what.strip_prefix("pad-") {
-            use rc_platform::pad;
-            let (bits, x, y) = match b {
-                "square" => (pad::SQUARE, 0, 0),
-                "triangle" => (pad::TRIANGLE, 0, 0),
-                "cross" => (pad::CROSS, 0, 0),
-                "circle" => (pad::CIRCLE, 0, 0),
-                "l1" => (pad::L1, 0, 0),
-                "l2" => (pad::L2, 0, 0),
-                "r1" => (pad::R1, 0, 0),
-                "r2" => (pad::R2, 0, 0),
-                "select" => (pad::SELECT, 0, 0),
-                "start" => (pad::START, 0, 0),
-                "left" => (0, -32768, 0),
-                "right" => (0, 32767, 0),
-                "up" => (0, 0, -32768),
-                "down" => (0, 0, 32767),
-                _ => continue,
+            let Some((bits, x, y)) = scripted_pad(b) else {
+                continue;
             };
             dinput::pad(bits, x, y);
             *PAD_RELEASE.lock().expect("input") = Some(frame + 4);
@@ -447,6 +445,116 @@ fn scripted_input(frame: u64) {
     }
 }
 
+/// [`scripted_input`] while something is shown over the game (`rc_platform::capture`): the same
+/// script as the platform would report it (keys, `a-b:key`, `a-b:lbutton`, `click@`, `point@`, the
+/// fingers, the gamepad, held four frames or `a-b:pad-…`), and `scroll@dy` the wheel's notches.
+fn scripted_over(script: &str, frame: u64) {
+    use rc_platform::{input, Input};
+    static LATER: std::sync::Mutex<Vec<(u64, Input)>> = std::sync::Mutex::new(Vec::new());
+    let mut later = LATER.lock().expect("input");
+    later.retain(|&(f, i)| {
+        if f <= frame {
+            input(i);
+        }
+        f > frame
+    });
+    let two = |v: &str| -> (f32, f32) {
+        let (x, y) = v.split_once(',').unwrap_or((v, "0"));
+        (x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0))
+    };
+    for item in script.split_whitespace() {
+        let Some((f, what)) = item.split_once(':') else {
+            continue;
+        };
+        let (a, b) = f.split_once('-').unwrap_or((f, ""));
+        let (a, b) = (a.parse::<u64>().ok(), b.parse::<u64>().ok());
+        if a != Some(frame) {
+            continue;
+        }
+        if let Some((scan, vk)) = scripted_key(what) {
+            let key = |down| Input::Key { scan, vk, down };
+            input(key(true));
+            later.push((b.unwrap_or(frame + 2), key(false)));
+        } else if let Some(button) = ["lbutton", "rbutton", "mbutton"]
+            .iter()
+            .position(|b| *b == what)
+        {
+            let button = button as u8;
+            input(Input::MouseButton { button, down: true });
+            let up = Input::MouseButton {
+                button,
+                down: false,
+            };
+            later.push((b.unwrap_or(frame + 2), up));
+        } else if let Some(pad) = what.strip_prefix("pad-") {
+            if let Some((buttons, x, y)) = scripted_pad(pad) {
+                input(Input::Pad { buttons, x, y });
+                let none = Input::Pad {
+                    buttons: 0,
+                    x: 0,
+                    y: 0,
+                };
+                later.push((b.unwrap_or(frame + 4), none));
+            }
+        } else if let Some((kind, args)) = what.split_once('@') {
+            let v: Vec<f32> = args.split(',').map(|a| a.parse().unwrap_or(0.0)).collect();
+            let phase = match kind {
+                "finger" => Some(rc_platform::touch::Phase::Start),
+                "fmove" => Some(rc_platform::touch::Phase::Move),
+                "fup" => Some(rc_platform::touch::Phase::End),
+                _ => None,
+            };
+            if let (Some(phase), [id, x, y]) = (phase, &v[..]) {
+                rc_platform::touch::set_in_use(true);
+                rc_platform::touch::finger(*id as u64, phase, *x, *y, 0.0);
+                continue;
+            }
+            let (x, y) = two(args);
+            match kind {
+                "scroll" => input(Input::Scroll {
+                    dx: 0.0,
+                    dy: x,
+                    zoom: false,
+                }),
+                "point" | "move" | "click" => {
+                    input(Input::Cursor {
+                        x: x as i32,
+                        y: y as i32,
+                    });
+                    if kind == "click" {
+                        let button = |down| Input::MouseButton { button: 0, down };
+                        input(button(true));
+                        later.push((frame + 2, button(false)));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// A scripted gamepad button or direction.
+fn scripted_pad(what: &str) -> Option<(u16, i16, i16)> {
+    use rc_platform::pad;
+    Some(match what {
+        "square" => (pad::SQUARE, 0, 0),
+        "triangle" => (pad::TRIANGLE, 0, 0),
+        "cross" => (pad::CROSS, 0, 0),
+        "circle" => (pad::CIRCLE, 0, 0),
+        "l1" => (pad::L1, 0, 0),
+        "l2" => (pad::L2, 0, 0),
+        "r1" => (pad::R1, 0, 0),
+        "r2" => (pad::R2, 0, 0),
+        "select" => (pad::SELECT, 0, 0),
+        "start" => (pad::START, 0, 0),
+        "left" => (0, -32768, 0),
+        "right" => (0, 32767, 0),
+        "up" => (0, 0, -32768),
+        "down" => (0, 0, 32767),
+        _ => return None,
+    })
+}
+
 /// A scripted key's DirectInput scan code and virtual key.
 fn scripted_key(what: &str) -> Option<(u8, u32)> {
     Some(match what {
@@ -460,6 +568,12 @@ fn scripted_key(what: &str) -> Option<(u8, u32)> {
         "down" => (0xd0, 0x28),
         "left" => (0xcb, 0x25),
         "right" => (0xcd, 0x27),
+        "pageup" => (0xc9, 0x21),
+        "pagedown" => (0xd1, 0x22),
+        "home" => (0xc7, 0x24),
+        "end" => (0xcf, 0x23),
+        "plus" => (0x4e, 0x6b),
+        "minus" => (0x4a, 0x6d),
         "m" => (0x32, 0x4d),
         "i" => (0x17, 0x49),
         "tab" => (0x0f, 0x09),
@@ -479,6 +593,17 @@ fn scripted_key(what: &str) -> Option<(u8, u32)> {
 }
 
 /// Where a guest thread may give way to another (`Sleep`, waits, the message loop).
+/// While something over the game has nothing new to show: the page's input comes in (in a browser)
+/// and the other guest threads get their turn, for a few milliseconds.
+pub fn idle(c: &mut Cpu) {
+    if cfg!(target_family = "wasm") {
+        rc_runtime::host::frame_yield();
+    } else {
+        rc_runtime::host::sleep_ms(4);
+    }
+    yield_point(c);
+}
+
 pub(crate) fn yield_point(c: &mut Cpu) {
     let _ = c;
     profile::time(profile::Section::Yield, rc_runtime::threads::yield_now);

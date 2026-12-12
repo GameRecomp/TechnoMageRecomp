@@ -221,6 +221,8 @@ hooks = [
   0x4025f9, # the options panel set up
   0x450a60, # the pause menu's value texts (by entry index)
   0x450b80, # a pause menu entry chosen (by entry index)
+  0x524530, # the main menu's value texts, and an entry of it chosen: the manual
+  0x5245b0,
   0x460a30, # an options panel entry drawn
   0x530e60, # the frame's ordering table drawn: the pointer's primitives on their own;
             #   widescreen: on the whole width

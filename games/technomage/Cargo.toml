@@ -31,6 +31,7 @@ rc-runtime.workspace = true
 rc-abi.workspace = true
 rc-hle.workspace = true
 rc-platform.workspace = true
+rc-viewer.workspace = true
 sha2.workspace = true
 technomage-shard-00 = { path = "lifted/shard00" }
 technomage-shard-01 = { path = "lifted/shard01" }
