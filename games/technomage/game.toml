@@ -289,6 +289,7 @@ hooks = [
   0x4015d2, # widescreen: a point faded by its distance from the camera (moved for a sprite)
   0x401708, # widescreen: a dialogue's window placed in thousandths of SCREEN_W
   0x402504, # widescreen: input, the pointer against the hero's place on the screen
+  0x426cc0, # the window's messages: a mouse button counts before the mouse has moved
   0x53c8d0, # widescreen: a video played (only its picture shown)
   0x454cd0, # whether a video is to end: a short click counts too
   0x401140, # the input page each frame: its tabs (keyboard and mouse, gamepad, touch)

@@ -483,6 +483,11 @@ format needs a host service **(open)**.
   and the pad bits, up to `0xff`; by default left `8` → action, middle `0x10` → jump, right `4` → mouse walk),
   holding its bits at `0xf0adfc`. The HLE sent the left and the right button's messages only; it sends the
   middle's too.
+- **When they count** (2026-12-12): each frame (`0x4500a6`) the mouse's bits join the keyboard's and the pad's only
+  while bits 0 and 1 of `0x55b7b8` are set, the pointer shown: after more than five movements (counter `0x59cc58`),
+  until a direction of the keyboard or the pad clears bit 1. So a button pressed before the mouse had moved did
+  nothing: held in a dialogue it did not hurry the text as Ctrl does. Now a press sets bit 1
+  (`patches::window_proc`), and a button held keeps it (`patches::read_input`).
 - **The joystick**: the game opens the first DirectInput joystick at its start (`0x538480` from `0x426a5e`): data
   format `c_dfDIJoystick2`, capabilities (with force feedback it makes an effect), `DIPROP_RANGE` of the X and Y
   axes, then `Acquire`, `Poll` and `GetDeviceState` each frame. The axes are the directions (beyond a third of the

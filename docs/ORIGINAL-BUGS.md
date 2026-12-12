@@ -17,6 +17,7 @@ read there, not seen in the game.
 | [3](#3-people-far-out-stand-on-their-heads) | Everywhere, widescreen only | People far out upside down and too large | **Yes**, not visible in the original's 4:3 | **fixed** (v1.0.6) |
 | [4](#4-the-towers-torch-door-stays-shut-after-saving-and-loading) | Tower, Dreamertown | Found here: the door of the torch puzzle stays shut after saving and loading twice | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [19](#19-weapons-hit-nobody-after-a-charged-blow) | Everywhere, with mysticism 21 | Close combat weapons hit nobody any more, in the last fight above all | **Yes**, reproduced | **fixed** (v1.0.6) |
+| [20](#20-the-mouses-buttons-do-nothing-before-the-mouse-has-moved) | Everywhere | Reported here: the mouse's buttons do nothing until the mouse has moved | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, reproduced, without effect | not fixed |
 | [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **No** | – |
 | [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested | – |
@@ -147,6 +148,20 @@ either".
 before, also with the button held while the map is open. In the code: the charging `0x410360` to `0x41060d`, a blow's
 start `0x411097`, the charge that stays `0x7fd668`, asked for each blow at `0x528442`; the fix is `blow_let_go` in
 `games/technomage/src/patches.rs`.
+
+### 20. The mouse's buttons do nothing before the mouse has moved
+
+*Reported to this project: the left button held in a dialogue does not hurry the text while the pointer is not to be
+seen.* The buttons count only while the game shows its pointer, and it shows it after some movements of the mouse and
+hides it again at each step by the keyboard or the gamepad. **A bug, reproduced.** The same dialogue, 60 frames on:
+
+| | Original | Here |
+| --- | --- | --- |
+| Left button held, the mouse moved before | fast | fast |
+| Left button held, the mouse not moved, or a direction key used since | **as slow as without** | fast |
+
+**Fixed here** (v1.0.6): a press brings the pointer back, and a button held keeps it. Details in
+[RESEARCH.md](RESEARCH.md), "When they count"; the fix is `window_proc` in `games/technomage/src/patches.rs`.
 
 ## Not bugs
 

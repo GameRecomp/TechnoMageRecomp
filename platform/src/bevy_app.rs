@@ -616,6 +616,13 @@ fn mouse(
     windows: Query<&Window>,
     screen: Res<Screen>,
 ) {
+    // Where it is before its buttons: the first click may come with the first movement.
+    if let Ok(win) = windows.single() {
+        for c in moved.read() {
+            let (x, y) = to_game(win, &screen, c.position);
+            input(Input::Cursor { x, y });
+        }
+    }
     for m in motion.read() {
         input(Input::MouseMotion {
             dx: m.delta.x.round() as i32,
@@ -651,13 +658,6 @@ fn mouse(
             button: n,
             down: b.state == ButtonState::Pressed,
         });
-    }
-    let Ok(win) = windows.single() else {
-        return;
-    };
-    for c in moved.read() {
-        let (x, y) = to_game(win, &screen, c.position);
-        input(Input::Cursor { x, y });
     }
 }
 

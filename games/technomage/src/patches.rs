@@ -194,6 +194,14 @@ const SIZED_BY_W: [u32; 2] = [0x0040_1357, 0x0040_21da];
 /// (`HERO`'s +0x38, +0x3a), which the widened projection put a margin further right.
 const READ_INPUT: u32 = 0x0040_2504;
 const HERO: u32 = 0x0059_142c;
+/// The game's window procedure.
+const WINDOW_PROC: u32 = 0x0042_6cc0;
+/// The mouse: bit 0 it is used at all, bit 1 the pointer is shown and its buttons count.
+const MOUSE: u32 = 0x0055_b7b8;
+const POINTER_ON: u32 = 2;
+/// The pad's bits the mouse's buttons hold, now and as the game last read them (u16).
+const MOUSE_HELD: u32 = 0x00f0_adfc;
+const MOUSE_HELD_BEFORE: u32 = 0x00f0_adf4;
 /// Plays a video (Bink, into the primary surface, centred in 640 × 480); the handle of the one
 /// playing (its width and height first).
 const PLAY_VIDEO: u32 = 0x0053_c8d0;
@@ -2626,8 +2634,31 @@ fn asks_640_3(c: &mut Cpu) {
 }
 
 /// The input read with the hero's place on the screen in the game's pixels, as the pointer is.
+/// The pointer is there, as after some movements of the mouse.
+fn wake_pointer(m: Mem) {
+    let mouse = m.ld32(MOUSE);
+    if mouse & 1 != 0 {
+        m.st32(MOUSE, mouse | POINTER_ON);
+    }
+}
+
+/// A mouse button counts at once: the game ignored them all until the mouse had moved a few times,
+/// and again after each step by the keyboard or the gamepad, so a button held in a dialogue did not
+/// hurry its text.
+fn window_proc(c: &mut Cpu) {
+    use rc_hle::user32::{WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN};
+    if [WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN].contains(&c.arg(1)) {
+        wake_pointer(c.mem());
+    }
+    call_original(c, WINDOW_PROC);
+}
+
 fn read_input(c: &mut Cpu) {
     let m = c.mem();
+    // A button held goes on counting while a key walks the hero, and its release is seen.
+    if m.ld16(MOUSE_HELD) | m.ld16(MOUSE_HELD_BEFORE) != 0 {
+        wake_pointer(m);
+    }
     CHEAT.store(
         (m.ld32(CHEAT_MODE) as u8).min(2),
         std::sync::atomic::Ordering::Relaxed,
@@ -3967,6 +3998,7 @@ pub fn register() {
     hook(FADE, fade);
     hook(ASKS_640[3], asks_640_3);
     hook(READ_INPUT, read_input);
+    hook(WINDOW_PROC, window_proc);
     hook(PLAY_VIDEO, play_video);
     hook(VIDEO_SKIP, video_skip);
     hook(DRAW_TEXT, draw_text);
