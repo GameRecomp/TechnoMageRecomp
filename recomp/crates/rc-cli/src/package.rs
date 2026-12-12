@@ -589,6 +589,11 @@ mod tests {
             .and_then(|r| r.split('"').next())
             .unwrap();
         assert_eq!(newest, env!("CARGO_PKG_VERSION"));
+        // The file the build scripts read, one line (an empty one stops tools/build-android).
+        assert_eq!(
+            include_str!("../../../../VERSION"),
+            concat!(env!("CARGO_PKG_VERSION"), "\n")
+        );
         let desktop = String::from_utf8(desktop).unwrap();
         assert!(desktop.contains(&format!("Icon={id}\n")));
         assert!(desktop.contains(&format!("StartupWMClass={id}\n")));
