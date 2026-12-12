@@ -637,7 +637,9 @@ words (drills, turtles).
   sampled before: after the first present, the edge strips of a target drawn larger (copies from the column and
   row after them) stayed as drawn, while lavapipe (Vulkan) fills them. The reduce pass hid it before, as it went
   over the whole target each frame. Whether it happens on real OpenGL drivers is **(open)**; the window takes
-  OpenGL only without a primary backend.
+  OpenGL only without a primary backend. Since 2026-12-12 the target changes its texture at each frame that draws
+  over all of it (`Renderer::settle`), and the strips are filled there too: in native resolution and widescreen
+  without antialiasing the first row and column changed on llvmpipe, to what Vulkan draws before and after.
 - Where a frame's time goes (2026-11-26, first room, the virtual machine above, gdb stack samples): at `Flip` the
   collected draws render on the GPU over the back buffer and come back, so each frame converts the 16-bit back
   buffer to RGBA8, uploads it, reads the result back (synchronously), packs it to 16 bits again and converts it once

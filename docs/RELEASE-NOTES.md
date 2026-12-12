@@ -28,10 +28,10 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
   game ended, after a teleport to Steamertown, say). The CPU runs at 1785 instead of 1020 MHz while the game runs,
   for a higher frame rate (more battery and heat; `RC_CPU_BOOST=0` in `env.txt` turns it off).
 
-- **Nintendo Switch, about twice the frame rate** in native resolution with widescreen (28 to 32 instead of 15
+- **Nintendo Switch, more than twice the frame rate** in native resolution with widescreen (about 34 instead of 15
   frames a second on a console): the window is drawn only when the game has a new frame (it was drawn all the time,
-  and the game waited for it), and the graphics card computes for each pixel only what the game uses (on every
-  system, the picture the same to the pixel).
+  and the game waited for it), the graphics card computes for each pixel only what the game uses, and the finished
+  picture is copied twice less (the latter two on every system but the browser, the picture the same).
 - **Less work for the processor in each frame**, the picture the same to the pixel: drawing no longer makes new
   lists for every triangle and new buffers for every frame (about a sixth to a fifth of the processor's time on a
   desktop computer).
