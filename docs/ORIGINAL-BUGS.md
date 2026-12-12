@@ -31,8 +31,8 @@ read there, not seen in the game.
 | [15](#15-six-more-reports) | several | Six more reports | **None found** in our version | – |
 | [16](#16-fixed-by-the-official-patches) | several | What patches 1.02 and 1.04 fixed | **Yes** | **fixed** (the project runs 1.04) |
 | [21](#21-the-hidden-copy-protection-of-100-and-102) | seven worlds | One puzzle or fight a world cannot be won | **No: a hidden copy protection**, from the code of 1.00 and 1.02 | not in 1.04, which the project runs |
-| [17](#17-the-magic-trials-timers-multiply) | Ruins, the trial of magic | Found here: every loading adds a timer, until no other can start | **Yes**, reproduced | not fixed |
-| [18](#18-more-from-the-makers-forum) | several | More reports from the maker's own forum and from players' sites, 2004 to 2007 | **None found**, some open | – |
+| [17](#17-the-magic-trials-timers-multiply) | Ruins, the trial of magic | Found here: every loading adds a timer, until no other can start | **Yes**, reproduced, without effect | not fixed |
+| [18](#18-more-from-the-makers-forum) | several | More reports from the maker's own forum and from players' sites, 2004 to 2007 | **One true**: the Canyon mine's fans come back after they were blown up; some open | not fixed |
 
 ## Bugs
 
@@ -313,9 +313,17 @@ one. The Ruins have room for five timers. **A bug, reproduced:**
 | three times | 4 | 1 |
 | four times or more | 5 | **none** |
 
-With no place left, nothing else that needs a timer starts in that level until it is entered anew. The torches
-themselves are still looked at. What the player notices of it has not been examined. In the code: the check
-`0x4ae150`, entering `0x4ac1d0`, the timers each frame from `0x4a9a67`. Not fixed.
+**The player notices nothing of it**, so it is left as it is (examined 2026-12-12):
+
+- Nothing else in this level could miss a place. The only other timer takes the hero's weapons, defence and tools away
+  a moment after the trial is entered; it starts only when the level is entered through its door, and then all five
+  places have just been cleared. The timers of the other trials do not occur here.
+- The puzzle is solved all the same. With one timer and with all five the six right torches were lit in a scripted
+  run: the same marks in the world's state, every object in the same place.
+- Once it is solved, all of them end, loading starts no new one, and another level begins with five free places.
+
+In the code: the check `0x4ae150`, entering `0x4ac1d0` (this level from `0x4ad2a4`), the other timer's `0x4ae400`, the
+timers each frame from `0x4a9a67`.
 
 ### 18. More from the maker's forum
 
@@ -327,7 +335,7 @@ program as here. Which version a report is from is mostly not said:
 | Everywhere | Close combat weapons get stuck in the charged blow | A bug, see [19](#19-weapons-hit-nobody-after-a-charged-blow) |
 | Hive, level 7 | The bridge at the second pillar does not come out; an older saved game helps | **Not reproduced**: the level's two bridges come out when asked to and stay out, also saved half way out, loaded, or left and come back to. What asks them at the pillar was not tried |
 | Forest | Fiona is not beaten in spite of the potion, and some days later she is. The player had played without the potion before | **Not a bug, from the code**: the potion is looked for anew at every talk with her, a game lost before is not remembered |
-| Canyon, the mine (the Russian FAQ says "Volcano") | Loading a saved game brings back the fans that were blown up and puts the levers of the two machines back | **Tested: true for the fans**, and not only for loading: leaving the level is enough, the game keeps no record of them. Each time a bomb is needed again. The levers and the machines stay as they were, saved, loaded or left. Only the second machine's levers go back, if both are pulled before the first machine is where it belongs |
+| Canyon, the mine (the Russian FAQ says "Volcano") | Loading a saved game brings back the fans that were blown up and puts the levers of the two machines back | **Tested: true for the fans**, and not only for loading: leaving the level is enough, the game keeps no record of them. Each time they must be blown up again; nobody gets stuck, for the bomb is a tool and is never used up (from the code: nothing takes it away but the Ruins' trials). A nuisance, and perhaps meant so: left as it is (the maintainer's call). The levers and the machines stay as they were, saved, loaded or left. Only the second machine's levers go back, if both are pulled before the first machine is where it belongs |
 | Ruins, the switch race | "I have the feeling that the clock runs even faster" after loading a game saved during the race | **Not a bug in practice**: loading keeps the time that was left. A new attempt is cut short (3 seconds instead of 12) if the one before is still running out, but nobody is back at the first switch that soon |
 | Forest, the races | With a saved game of another version of the game the wrong fairy stands at the beetles' race, and old quests are in the log; in another one the switch race's first chamber could not be reached | Not examined; 1.04 says that it converts older saved games |
 | several | Known by their titles only: potions that activate themselves; a game that cannot be saved; the game hanging in the Forest; dynamite that does not go off in Steamertown's mine; "Does the patch help against levers that no longer work, too?" | **Open** |
