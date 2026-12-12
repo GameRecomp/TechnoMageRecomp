@@ -15,8 +15,8 @@ read there, not seen in the game.
 | [1](#1-the-towers-keys-do-not-appear) | Tower, near the laboratory | The copper and silver key do not appear after the ghosts are dead | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [2](#2-sparkles-over-the-character-menus-bars) | Character menu | The sparkles for new items lie over the stat bars, not on their boxes | **Yes** | **fixed** (v1.0.0) |
 | [3](#3-people-far-out-stand-on-their-heads) | Everywhere, widescreen only | People far out upside down and too large | **Yes**, not visible in the original's 4:3 | **fixed** (v1.0.6) |
-| [4](#4-timers-counted-down-twice-after-a-saved-game) | Dreamertown, Tower | Found here: a timer counted down twice by saving | **Yes**, from the code | not fixed |
-| [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, from the code | not fixed |
+| [4](#4-the-towers-torch-door-stays-shut-after-saving-and-loading) | Tower, Dreamertown | Found here: the door of the torch puzzle stays shut after saving and loading twice | **Yes**, reproduced | **fixed** (v1.0.6) |
+| [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, reproduced, without effect | not fixed |
 | [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **No** | – |
 | [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested | – |
 | [8](#8-fiona-does-not-hand-over-the-wand) | Forest | Won, but no wand: a typing error in a text file | Not in our releases | – |
@@ -73,19 +73,38 @@ A character's size on the screen overflows a 16-bit number from a little over el
 down and grows. **A bug, but not visible in the original**, whose 4:3 picture does not reach that far. **Fixed
 here** (v1.0.6), because widescreen does. Details in RESEARCH.md, "People far out".
 
-### 4. Timers counted down twice after a saved game
+### 4. The Tower's torch door stays shut after saving and loading
 
-Each world has eight timers and a count of those in use. Dreamertown and the Tower leave short-lived timers out of a
-saved game and lower the count for them; after loading, the game finds the emptied places and lowers the count
-again. It can drop below zero, reads as "all in use" then, and no timer starts until the next level is entered.
-**A bug, from the code**, not seen in the game. In the Tower it needs a saved game made during the few moments of
-level 2's switch check (`0x4ddcc0`, `0x4dd630`).
+In the Tower's level 2 a door opens once the right torches on the walls are lit (the marks on the floor tell which).
+After saving and loading twice in that level it does not open any more.
+
+**A bug, reproduced.** The Tower and Dreamertown each have eight timers and a count of those in use. Short-lived
+timers are left out of a saved game: the game writes a zero over them, which is not its mark for a free one, and
+lowers the count. After loading it takes the zero for a timer that has run out, starts the function of the timer
+before it, and lowers the count again. Level 2 looks at its torches with such a timer, once a second, so every saved
+game made there is affected: after the first loading two of these timers run and one is counted, and the next saved
+game has a count below zero, which reads as "all in use". From then on no timer starts, and nobody looks at the
+torches.
+
+| Level 2, the right torches lit | Original | Here |
+| --- | --- | --- |
+| Saved and loaded once | door opens | door opens |
+| Saved and loaded twice | **door stays shut** | door opens |
+
+In the original, leaving the level and coming back helps. In Dreamertown the same happens to a game saved within
+nine seconds of one fight (its music's timer); only the bell's strokes are missing then, until the next level.
+
+**Fixed here** (v1.0.6): when a saved game is loaded, timers left out of it are free and the count is that of the
+timers there are. That also mends saved games whose count is wrong already. In the code: saving `0x4ddcc0` and
+`0x47a190`, the timers each frame `0x4dd630`, the torches `0x4dee00`; the fix is `mend_timers` in
+`games/technomage/src/patches.rs`.
 
 ### 5. The dragon sets all of the Tower's flags
 
-Where one flag should be cleared during the dragon's quake, the code sets all the others (an "or" where an "and" was
-meant, `0x4dace9` and `0x4dccb9`), among them "fight running" from bug 1 (which the fix there copes with). **A bug,
-from the code.** The dragon normally comes after the laboratory, so it should rarely matter.
+When the quake after the fight with the dragon ends, one flag should be cleared; the code sets all the others
+instead (an "or" where an "and" was meant, `0x4dace9` and `0x4dccb9`), among them "fight running" from bug 1. **A
+bug, reproduced, but without effect**: the talk that follows leads straight to the Volcano, and the Tower's flags
+are never asked again. Left as it is.
 
 ## Not bugs
 

@@ -3632,7 +3632,7 @@ const TOWER_EVENT: u32 = 0x0040_16c7;
 const STAGE: u32 = 0x0056_3c70;
 const TOWER_STATE: u32 = 0x0057_9248;
 /// In the state: eight timers of 12 bytes from its start (first the timer's id), the flags.
-const TOWER_TIMERS: u32 = 8;
+const TIMERS: u32 = 8;
 const TOWER_FLAGS: u32 = 0x60;
 const BATTLE_RUNNING: u32 = 4;
 /// The fight for the laboratory's two keys: its level, its area and its timer's id.
@@ -3652,12 +3652,62 @@ fn tower_event(c: &mut Cpu) {
     if m.ld32(STAGE) == BATTLE_STAGE && m.cstr(arg(c, 0), 16) == BATTLE_AREA {
         let flags = m.ld32(state + TOWER_FLAGS);
         if flags & BATTLE_RUNNING != 0
-            && (0..TOWER_TIMERS).all(|i| m.ld32(state + 12 * i) != BATTLE_TIMER)
+            && (0..TIMERS).all(|i| m.ld32(state + 12 * i) != BATTLE_TIMER)
         {
             m.st32(state + TOWER_FLAGS, flags & !BATTLE_RUNNING);
         }
     }
     call_original(c, TOWER_EVENT);
+}
+
+// --- Timers after loading (docs/ORIGINAL-BUGS.md, 4) -------------------------------------------
+
+/// A level of Dreamertown and of the Tower entered, also by loading a saved game.
+const DREAMER_ENTER: u32 = 0x0040_19fb;
+const TOWER_ENTER: u32 = 0x0040_1587;
+/// The game's flags: a saved game is being loaded.
+const GAME_FLAGS: u32 = 0x0056_3c84;
+const LOADING: u32 = 0x1_0000;
+/// The pointer to Dreamertown's state; where the two states count their timers in use.
+const DREAMER_STATE: u32 = 0x0056_7fd8;
+const DREAMER_TIMERS_USED: u32 = 0x90;
+const TOWER_TIMERS_USED: u32 = 0x7b;
+/// What a free timer's three words hold.
+const TIMER_FREE: u32 = 0xdead_beef;
+
+/// A deviation from the original game: saving leaves out a world's short timers by writing 0
+/// over them (not the mark of a free one) and lowers the count of those in use; after loading
+/// the game takes the 0 for a timer that has run out, starts whatever belongs to the timer before
+/// it and lowers the count again. Once below zero the count reads as full, and the world starts
+/// no timer until a level is entered another way (the Tower's level 2 no longer looked at its
+/// torches, so their door stayed shut). Here what saving left out is free and the count is that
+/// of the timers there are, before the level starts its own; that also mends a saved game whose
+/// count is wrong already.
+fn mend_timers(m: Mem, state: u32, used: u32) {
+    if m.ld32(GAME_FLAGS) & LOADING == 0 {
+        return; // the game clears them itself
+    }
+    let mut n = 0;
+    for t in (0..TIMERS).map(|i| state + 12 * i) {
+        match m.ld32(t) {
+            0 => (0..3).for_each(|w| m.st32(t + 4 * w, TIMER_FREE)),
+            TIMER_FREE => {}
+            _ => n += 1,
+        }
+    }
+    m.st8(state + used, n);
+}
+
+fn dreamer_enter(c: &mut Cpu) {
+    let m = c.mem();
+    mend_timers(m, m.ld32(DREAMER_STATE), DREAMER_TIMERS_USED);
+    call_original(c, DREAMER_ENTER);
+}
+
+fn tower_enter(c: &mut Cpu) {
+    let m = c.mem();
+    mend_timers(m, m.ld32(TOWER_STATE), TOWER_TIMERS_USED);
+    call_original(c, TOWER_ENTER);
 }
 
 /// Install the hooks (the addresses `game.toml` routes through the dispatcher).
@@ -3686,6 +3736,8 @@ pub fn register() {
     hook(PLAY_VIDEO, play_video);
     hook(DRAW_TEXT, draw_text);
     hook(TOWER_EVENT, tower_event);
+    hook(DREAMER_ENTER, dreamer_enter);
+    hook(TOWER_ENTER, tower_enter);
     hook(crate::controls::CONFIG_PAGE, crate::controls::config_page);
     hook(
         crate::controls::SET_PAD_TABLE,

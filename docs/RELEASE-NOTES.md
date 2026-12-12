@@ -2,15 +2,19 @@
 
 ## v1.0.6
 
-Fixes for the Tower's keys that did not appear, for people who came up inside the picture in widescreen and for black
-dashes in the saved games' book. Convert your game again with the new converter (the converter page's player does so
-by itself); saved games and settings stay where they are.
+Fixes for two of the original's bugs in the Tower (keys that did not appear, a door that stayed shut), for people
+who came up inside the picture in widescreen and for black dashes in the saved games' book. Convert your game again
+with the new converter (the converter page's player does so by itself); saved games and settings stay where they
+are.
 
 ### Fixed
 
 - **The Tower's copper and silver key** (a bug of the original game, #8): whoever left the level during the fight with
   the ghosts and came back never got them. The fight starts again now, also in a saved game where this has happened:
-  walk into the area once more. The original's other bugs: [ORIGINAL-BUGS.md](ORIGINAL-BUGS.md).
+  walk into the area once more.
+- **The Tower's door with the torches** (a bug of the original game): after saving and loading twice in its level it
+  did not open any more, whatever torches were lit. Saved games where this has happened work again as well. The
+  original's other bugs: [ORIGINAL-BUGS.md](ORIGINAL-BUGS.md).
 - **Widescreen, people at the far side** (seen in ultrawide): people and creatures came up only some way inside the
   picture's side, and the farthest ones stood on their heads and twice as large for a moment; they are there from
   the edge of what is drawn on, the right way up.
