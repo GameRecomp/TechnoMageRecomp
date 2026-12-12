@@ -418,7 +418,11 @@ mod tests {
                 ch: char::from(b'A' + i as u8),
             })
             .collect();
-        let set = Arc::new(GlyphSet { cells, face: FACE });
+        let set = Arc::new(GlyphSet {
+            cells,
+            face: FACE,
+            style: Default::default(),
+        });
         let src: Vec<Px> = (0..w * h)
             .map(|i| {
                 let (x, y) = (i % w, i / w);

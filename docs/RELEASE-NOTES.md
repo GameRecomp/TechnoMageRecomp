@@ -41,6 +41,8 @@ are.
   pictures, and the quest log lost its accented letters after German. Every screen is now as in a game started in that
   language, however often it is changed.
 - **Widescreen, the first item found**: the glow over it lies on the rucksack again, not beside it in the landscape.
+- **Smooth fonts in the quest log and the saved games' book**: dark letters on the quest log's paper, heavy ones with a
+  black outline in the book, as in the original; they were pale and thin.
 - **Weapons that hit nobody any more** (a bug of the original game, known from the last fight): with a mysticism of
   21 the hero could go on charging a blow by himself, and from then on no plain blow of a sword, hammer or axe hit
   anybody, also after loading. It took no more than a quick click after a charged blow.

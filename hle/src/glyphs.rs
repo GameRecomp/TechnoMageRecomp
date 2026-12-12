@@ -28,6 +28,21 @@ pub struct Cell {
 pub struct GlyphSet {
     pub cells: Vec<Cell>,
     pub face: &'static [u8],
+    pub style: Style,
+}
+
+/// What a font's letters look like on its page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Style {
+    /// Light letters, their edges smoothed against black.
+    #[default]
+    Light,
+    /// Dark letters for a light ground: dark inside, their edges lighter. (As light ones they took
+    /// the edges' colour, pale and thin on their paper.)
+    Dark,
+    /// Heavy light letters in a black outline a texel of the page wide, at every size (a thinner
+    /// one, and none below four times the size, is the other light letters').
+    Outlined,
 }
 
 #[derive(Default)]
@@ -188,7 +203,8 @@ pub fn refine_cells(
         clear_rings(set, src, (width, height), factor, base);
     }
     for cell in set.cells.get(cells).unwrap_or_default() {
-        draw_cell(&font, cell, clear, src, (width, height), factor, base);
+        let how = (clear, set.style);
+        draw_cell(&font, cell, how, src, (width, height), factor, base);
     }
 }
 
@@ -246,6 +262,8 @@ struct Look {
     background: Px,
     fill: Px,
     rim: bool,
+    /// The edges' colour (`Style::Dark`: the lightest ink).
+    edge: Px,
 }
 
 fn luma(p: Px) -> u32 {
@@ -264,7 +282,7 @@ fn mean(ps: &[Px]) -> Px {
 }
 
 /// How the glyph in `rect` of `src` looks, or `None` for an empty one (a space).
-fn look(src: &[Px], width: usize, rect: [usize; 4], clear: bool) -> Option<Look> {
+fn look(src: &[Px], width: usize, rect: [usize; 4], clear: bool, style: Style) -> Option<Look> {
     let [x0, y0, w, h] = rect;
     let texels: Vec<Px> = (0..h)
         .flat_map(|y| (0..w).map(move |x| (x, y)))
@@ -293,6 +311,21 @@ fn look(src: &[Px], width: usize, rect: [usize; 4], clear: bool) -> Option<Look>
     if top == 0 {
         return None;
     }
+    if style == Style::Dark {
+        // The fill: the darkest ink.
+        let low = ink.iter().map(|&p| luma(p)).min()?;
+        let near = |of: u32| -> Vec<Px> {
+            let close = (top - low) / 8;
+            let near = |p: &Px| luma(*p).abs_diff(of) <= close;
+            ink.iter().copied().filter(near).collect()
+        };
+        return Some(Look {
+            background,
+            fill: mean(&near(low)),
+            rim: false,
+            edge: mean(&near(top)),
+        });
+    }
     // The fill: the brightest ink; a rim when much of the ink is far darker.
     let bright: Vec<Px> = ink
         .iter()
@@ -303,16 +336,23 @@ fn look(src: &[Px], width: usize, rect: [usize; 4], clear: bool) -> Option<Look>
     Some(Look {
         background,
         fill: mean(&bright),
-        rim: dark * 5 >= ink.len(),
+        rim: style == Style::Outlined || dark * 5 >= ink.len(),
+        edge: [0, 0, 0, 255],
     })
 }
 
 /// Coverage of `ch` from `font` fitted to `w × h` texels: its outline's bounds as tall as the
 /// box (the game's glyphs are cut to their ink), as wide as the outline's own proportions give
 /// and centred (squeezed only where that is wider than the box: stretched, a narrow letter as
-/// `i` became a block with half-covered columns down both its sides), rasterized with smoothed
-/// edges.
-fn coverage(font: &ab_glyph::FontRef<'_>, ch: char, w: usize, h: usize) -> Option<Vec<f32>> {
+/// `i` became a block with half-covered columns down both its sides; `widest` times its own width
+/// at most, for letters heavier than the outline font's), rasterized with smoothed edges.
+fn coverage(
+    font: &ab_glyph::FontRef<'_>,
+    ch: char,
+    w: usize,
+    h: usize,
+    widest: f32,
+) -> Option<Vec<f32>> {
     use ab_glyph::{point, Font, OutlineCurve, Point};
     let id = font.glyph_id(ch);
     if id.0 == 0 || w == 0 || h == 0 {
@@ -324,7 +364,7 @@ fn coverage(font: &ab_glyph::FontRef<'_>, ch: char, w: usize, h: usize) -> Optio
     let (left, right) = (b.min.x.min(b.max.x), b.min.x.max(b.max.x));
     let (bottom, top) = (b.min.y.min(b.max.y), b.min.y.max(b.max.y));
     let sy = h as f32 / (top - bottom).max(1.0);
-    let sx = (w as f32 / (right - left).max(1.0)).min(sy);
+    let sx = (w as f32 / (right - left).max(1.0)).min(sy * widest);
     // Within the box: the rasterizer fills wrongly from a point outside it (a squeezed glyph's
     // offset may come out a hair below zero, and `W` came out inverted).
     let ox = ((w as f32 - (right - left) * sx) / 2.0).max(0.0);
@@ -351,7 +391,7 @@ fn coverage(font: &ab_glyph::FontRef<'_>, ch: char, w: usize, h: usize) -> Optio
 fn draw_cell(
     font: &ab_glyph::FontRef<'_>,
     cell: &Cell,
-    clear: bool,
+    (clear, style): (bool, Style),
     src: &[Px],
     (width, height): (usize, usize),
     factor: usize,
@@ -361,20 +401,26 @@ fn draw_cell(
     if w == 0 || h == 0 || x + w > width || y + h > height || cell.ch == ' ' {
         return;
     }
-    let Some(look) = look(src, width, [x, y, w, h], clear) else {
+    let Some(look) = look(src, width, [x, y, w, h], clear, style) else {
         return;
     };
     // `factor` texels a source texel, a rim a quarter of a source texel wide (the renderer
     // keeps a 2D quad's pixels within the texels of the game's, `Draw::enlarged`, so the glyph
     // may fill its rectangle). Below four texels a source texel the rim would be a whole texel,
     // a third or half of the game's pixel, black and stepped around each letter: there the
-    // glyph is only smoothed against black, as the game's own are.
+    // glyph is only smoothed against black, as the game's own are. An outlined font's rim is the
+    // whole texel it is in the game.
     let k = factor.max(1);
     let (bw, bh) = (k * w, k * h);
-    let ring = if look.rim { k / 4 } else { 0 };
+    let ring = match style {
+        Style::Outlined => k,
+        _ if look.rim => k / 4,
+        _ => 0,
+    };
+    let widest = if style == Style::Outlined { 1.4 } else { 1.0 };
     let edge = ring;
     let (iw, ih) = (bw.saturating_sub(2 * ring), bh.saturating_sub(2 * ring));
-    let Some(cov) = coverage(font, cell.ch, iw, ih) else {
+    let Some(cov) = coverage(font, cell.ch, iw, ih, widest) else {
         return;
     };
     let at = |px: isize, py: isize| -> f32 {
@@ -395,7 +441,19 @@ fn draw_cell(
                 .filter(|(dx, dy)| dx * dx + dy * dy <= r * r)
                 .map(|(dx, dy)| at(px + dx, py + dy))
                 .fold(0.0f32, f32::max);
-            let texel = if grown < 0.5 {
+            let texel = if style == Style::Dark {
+                // From the edges' colour to the fill's, as the game's own: no step where the
+                // paper begins.
+                if c < 0.2 {
+                    look.background
+                } else {
+                    let mix = |e: u8, f: u8| {
+                        (f32::from(e) + (f32::from(f) - f32::from(e)) * c).round() as u8
+                    };
+                    let (e, f) = (look.edge, look.fill);
+                    [mix(e[0], f[0]), mix(e[1], f[1]), mix(e[2], f[2]), 255]
+                }
+            } else if grown < 0.5 {
                 look.background
             } else if look.rim {
                 // Smoothed against black, as the game's own glyphs are.
@@ -436,6 +494,7 @@ mod tests {
             GlyphSet {
                 cells: cells.clone(),
                 face: FACE,
+                style: Style::Light,
             },
         );
         note(100, cells[0].rect, 1);
@@ -486,6 +545,7 @@ mod tests {
                 ch: 'T',
             }],
             face: FACE,
+            style: Style::Light,
         };
         let (w, h, k) = (8usize, 12usize, 2usize);
         let brown = [120, 90, 60, 255];
@@ -516,7 +576,7 @@ mod tests {
                     ('W', [(0, h - 1), (w - 1, h - 1)]),
                     ('i', [(0, h / 2), (w - 1, h / 2)]),
                 ] {
-                    let c = coverage(&font, ch, w, h).expect("covered");
+                    let c = coverage(&font, ch, w, h, 1.0).expect("covered");
                     let ink = c.iter().filter(|&&v| v >= 0.5).count();
                     assert!(ink < w * h * 3 / 4, "{ch} {w}x{h}: {ink} of {}", w * h);
                     for (x, y) in empty {

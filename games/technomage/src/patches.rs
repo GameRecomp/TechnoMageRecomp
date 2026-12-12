@@ -1892,12 +1892,15 @@ fn register_font(m: Mem, font: u32) {
         })
         .collect();
     let name = m.cstr(font, 16);
-    let face = if name.as_slice() == b"STATUS" {
-        FACE_BOLD
-    } else {
-        FACE
+    use rc_hle::glyphs::Style;
+    let (face, style) = match name.as_slice() {
+        b"STATUS" => (FACE_BOLD, Style::Light),
+        // The load and save menu's, and the quest log's on its paper.
+        b"LSM" => (FACE_BOLD, Style::Outlined),
+        b"QUESTLOG" => (FACE, Style::Dark),
+        _ => (FACE, Style::Light),
     };
-    rc_hle::glyphs::register(font, rc_hle::glyphs::GlyphSet { cells, face });
+    rc_hle::glyphs::register(font, rc_hle::glyphs::GlyphSet { cells, face, style });
 }
 
 // --- Settings ------------------------------------------------------------------------------------
