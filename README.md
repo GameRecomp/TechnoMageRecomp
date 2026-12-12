@@ -42,7 +42,7 @@ the browser. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and
 
 1. Download the converter for your system from the releases.
 2. Run `recomp download --dest media technomage de` (or `en`, `fr`, `it`, `es`): it fetches the release from
-   archive.org and checks it.
+   archive.org and checks it. Before it downloads it shows the notice on the game's copyright, to accept with `yes`.
 3. Run `recomp convert media/2004-03.BIN --system linux` (English: `media/TECHNOMAGE.mdf`, French:
    `media/TECHNOMAGE.ISO`, Italian: `media/tecnomage.img`, Spanish: `media/TechnoMage_PC_CD_2000_ES.tar.001`): it
    writes the game ready to run: on Linux one `TechnoMage-linux.AppImage` holding everything (start it; without

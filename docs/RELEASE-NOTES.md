@@ -15,6 +15,11 @@ where they are.
   page and took a line of it away. Fine seams in the book and lines under letters at some resolutions (1080p, 4K)
   are gone as well.
 
+### Changed
+
+- **Downloading on the command line** (`recomp download`, `--download`): the converter shows the same notice as the
+  page (the game is abandonware, but still under copyright) and downloads only once `yes` is typed.
+
 ## v1.0.5 (2026-12-12)
 
 Every language in one game, now with Dutch, the language in the game's options and the system's at the start; the
