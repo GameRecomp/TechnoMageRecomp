@@ -84,9 +84,9 @@ signs it when it installs it. Saved games are in the app's Documents (the Files 
 
 ## Improvements over the original
 
-The game logic is the original's; around it, the program adds a few things. They are changes to how the game is
-run and shown, made by the project's patches ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)), not edits to the game's
-files:
+The game logic is the original's, a few of its bugs aside; around it, the program adds a few things. They are
+changes to how the game is run and shown, made by the project's patches
+([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)), not edits to the game's files:
 
 - **Pause menu:** "Configure graphics" holds the options below; "Show information" shows the program's
   version, build time and commit, the platform, the game's version and its language, and the render resolution. Both speak the game's

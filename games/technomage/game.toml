@@ -229,6 +229,7 @@ hooks = [
   0x401140, # the input page each frame: its tabs (keyboard and mouse, gamepad, touch)
   0x538790, # the joystick's button table set: the PlayStation version's set-up in front
   0x4010d7, # text drawn: smooth fonts learn its font's glyphs
+  0x4016c7, # an event of the Tower's: the fight for the laboratory's keys starts again
 ]
 
 [[binary]]

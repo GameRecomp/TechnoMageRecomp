@@ -12,7 +12,7 @@ read there, not seen in the game.
 
 | # | Where | Report | A bug? | Fixed here? |
 | --- | --- | --- | --- | --- |
-| [1](#1-the-towers-keys-do-not-appear) | Tower, near the laboratory | The copper and silver key do not appear after the ghosts are dead | **Yes**, reproduced | not fixed |
+| [1](#1-the-towers-keys-do-not-appear) | Tower, near the laboratory | The copper and silver key do not appear after the ghosts are dead | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [2](#2-sparkles-over-the-character-menus-bars) | Character menu | The sparkles for new items lie over the stat bars, not on their boxes | **Yes** | **fixed** (v1.0.0) |
 | [3](#3-people-far-out-stand-on-their-heads) | Everywhere, widescreen only | People far out upside down and too large | **Yes**, not visible in the original's 4:3 | **fixed** (v1.0.6) |
 | [4](#4-timers-counted-down-twice-after-a-saved-game) | Dreamertown, Tower | Found here: a timer counted down twice by saving | **Yes**, from the code | not fixed |
@@ -48,12 +48,17 @@ never appear, however many ghosts die. The fight closes no door, so this can hap
 | Fought in one go | both appear |
 | Left during the fight, came back | neither, also not later |
 
-The note is kept in the saved game, so saving and loading does not help either; a saved game from before the fight
-does. **To avoid it: stay in the level until both keys are there.**
+The note is kept in the saved game, so in the original saving and loading does not help either, only a saved game
+from before the fight.
+
+**Fixed here** (v1.0.6): walking into the area with a fight noted but no timer running starts the timer again. That
+also helps a saved game where it has happened already: walk into the area once more. Ghosts killed and keys shown or
+taken before stay so. Tested: the fight in one go, left and come back to with no key and with the first one taken, and
+a state that was stuck.
 
 Whether this is what happened to the reporter is not known; it is the one way found so far. In the code: event
 `W_BATTLEENTER` (`0x4df260`), the timer's function `0x4def90`, the note bit 2 of `+0x60` in the Tower's state, the
-timers cleared on entry in `0x4dde20`.
+timers cleared on entry in `0x4dde20`; the fix is `tower_event` in `games/technomage/src/patches.rs`.
 
 ### 2. Sparkles over the character menu's bars
 
@@ -79,8 +84,8 @@ level 2's switch check (`0x4ddcc0`, `0x4dd630`).
 ### 5. The dragon sets all of the Tower's flags
 
 Where one flag should be cleared during the dragon's quake, the code sets all the others (an "or" where an "and" was
-meant, `0x4dace9` and `0x4dccb9`), among them "fight running" from bug 1. **A bug, from the code.** The dragon
-normally comes after the laboratory, so it should rarely matter.
+meant, `0x4dace9` and `0x4dccb9`), among them "fight running" from bug 1 (which the fix there copes with). **A bug,
+from the code.** The dragon normally comes after the laboratory, so it should rarely matter.
 
 ## Not bugs
 
@@ -164,7 +169,7 @@ As the patches' own pages list it, all of it contained in version 1.04:
 - **1.04:** items vanishing from the rucksack, wrong dialogues and doors that did not open; faults in the levels'
   data. Saved games of older versions are converted.
 
-The key 1.02 speaks of is not named. Bug 1 is still in 1.04.
+The key 1.02 speaks of is not named. Bug 1 is still in the original's 1.04.
 
 ## Sources
 

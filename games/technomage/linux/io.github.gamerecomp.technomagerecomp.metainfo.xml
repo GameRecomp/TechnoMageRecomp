@@ -195,6 +195,11 @@
         <p xml:lang="it">Correzioni per i personaggi ai bordi dell'immagine nello schermo panoramico e per il libro dei salvataggi.</p>
         <p xml:lang="es">Correcciones para los personajes al borde de la imagen en pantalla panorámica y para el libro de partidas guardadas.</p>
         <ul>
+          <li>The Tower: the copper and silver key also appear after leaving during the fight</li>
+          <li xml:lang="de">Turm: Kupfer- und Silberschlüssel erscheinen auch, wenn man den Kampf zwischendurch verlassen hat</li>
+          <li xml:lang="fr">La Tour : les clés de cuivre et d'argent apparaissent aussi si l'on a quitté le combat entre-temps</li>
+          <li xml:lang="it">La Torre: le chiavi di rame e d'argento compaiono anche se si è lasciato il combattimento</li>
+          <li xml:lang="es">La Torre: las llaves de cobre y de plata aparecen también si se abandonó el combate</li>
           <li>Widescreen: people and creatures no longer come up inside the picture</li>
           <li xml:lang="de">Breitbild: Personen und Wesen tauchen nicht mehr mitten im Bild auf</li>
           <li xml:lang="fr">Écran large : les personnages et les créatures n'apparaissent plus au milieu de l'image</li>

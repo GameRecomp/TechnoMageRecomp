@@ -3624,6 +3624,42 @@ fn smooth_pointer(image: rc_platform::cursor::Image) -> rc_platform::cursor::Ima
     smooth
 }
 
+// --- The Tower's keys (docs/ORIGINAL-BUGS.md, 1) ---------------------------------------------
+
+/// The Tower's events: `event(name)` when the hero walks into a named area (cdecl).
+const TOWER_EVENT: u32 = 0x0040_16c7;
+/// The level (stage) of the world, and the pointer to the Tower's state.
+const STAGE: u32 = 0x0056_3c70;
+const TOWER_STATE: u32 = 0x0057_9248;
+/// In the state: eight timers of 12 bytes from its start (first the timer's id), the flags.
+const TOWER_TIMERS: u32 = 8;
+const TOWER_FLAGS: u32 = 0x60;
+const BATTLE_RUNNING: u32 = 4;
+/// The fight for the laboratory's two keys: its level, its area and its timer's id.
+const BATTLE_STAGE: u32 = 6;
+const BATTLE_AREA: &[u8] = b"W_BATTLEENTER";
+const BATTLE_TIMER: u32 = 0x101;
+
+/// A deviation from the original game: the fight whose timer shows the two keys once the ghosts
+/// are dead is noted as running in the world's state, but entering a level clears the timers
+/// only. Whoever left during the fight and came back could not start it again and never got the
+/// keys. A fight noted as running without its timer is forgotten here, so that this event starts
+/// it again (also in a saved game where that has happened already). The ghosts killed and the
+/// keys shown or taken before stay so; the level keeps them.
+fn tower_event(c: &mut Cpu) {
+    let m = c.mem();
+    let state = m.ld32(TOWER_STATE);
+    if m.ld32(STAGE) == BATTLE_STAGE && m.cstr(arg(c, 0), 16) == BATTLE_AREA {
+        let flags = m.ld32(state + TOWER_FLAGS);
+        if flags & BATTLE_RUNNING != 0
+            && (0..TOWER_TIMERS).all(|i| m.ld32(state + 12 * i) != BATTLE_TIMER)
+        {
+            m.st32(state + TOWER_FLAGS, flags & !BATTLE_RUNNING);
+        }
+    }
+    call_original(c, TOWER_EVENT);
+}
+
 /// Install the hooks (the addresses `game.toml` routes through the dispatcher).
 pub fn register() {
     load_settings();
@@ -3649,6 +3685,7 @@ pub fn register() {
     hook(READ_INPUT, read_input);
     hook(PLAY_VIDEO, play_video);
     hook(DRAW_TEXT, draw_text);
+    hook(TOWER_EVENT, tower_event);
     hook(crate::controls::CONFIG_PAGE, crate::controls::config_page);
     hook(
         crate::controls::SET_PAD_TABLE,
