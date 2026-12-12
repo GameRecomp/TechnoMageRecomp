@@ -1,0 +1,179 @@
+# Bugs of the original game
+
+What players reported about *TechnoMage* over the years, what the two official patches fixed, and what turned up in
+this project: each looked at in the code and, where possible, in the running game (2026-12-12). This project runs
+version **1.04**, the last patch. Faults of this port are not listed here; they are in the
+[release notes](RELEASE-NOTES.md).
+
+"Reproduced" and "tested" mean a scripted run of this port, which executes the original's code. "From the code" means
+read there, not seen in the game.
+
+## Overview
+
+| # | Where | Report | A bug? | Fixed here? |
+| --- | --- | --- | --- | --- |
+| [1](#1-the-towers-keys-do-not-appear) | Tower, near the laboratory | The copper and silver key do not appear after the ghosts are dead | **Yes**, reproduced | not fixed |
+| [2](#2-sparkles-over-the-character-menus-bars) | Character menu | The sparkles for new items lie over the stat bars, not on their boxes | **Yes** | **fixed** (v1.0.0) |
+| [3](#3-people-far-out-stand-on-their-heads) | Everywhere, widescreen only | People far out upside down and too large | **Yes**, not visible in the original's 4:3 | **fixed** (v1.0.6) |
+| [4](#4-timers-counted-down-twice-after-a-saved-game) | Dreamertown, Tower | Found here: a timer counted down twice by saving | **Yes**, from the code | not fixed |
+| [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, from the code | not fixed |
+| [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **No** | – |
+| [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested | – |
+| [8](#8-fiona-does-not-hand-over-the-wand) | Forest | Won, but no wand: a typing error in a text file | Not in our releases | – |
+| [9](#9-the-hives-spider-cannot-be-killed) | Hive | The big spider cannot be killed | **No**, tested | – |
+| [10](#10-the-ruins-stone-monster-cannot-be-killed) | Ruins | The stone monster cannot be killed | **No**, from the code | – |
+| [11](#11-the-last-enemy-is-reborn-again-and-again) | Ruins, the end | The last enemy is reborn again and again | **No**, from the code | – |
+| [12](#12-the-hives-last-bridge-retracts) | Hive | The last bridge retracts | **No**, tested | – |
+| [13](#13-the-volcanos-pipe-cannot-be-repaired) | Volcano | The pipe cannot be repaired | **No** cause found | – |
+| [14](#14-the-power-plants-wheel-and-the-dragons-horn) | Steamertown, Canyon | The wheel and the horn are not accepted | Not reproduced | – |
+| [15](#15-reports-still-open) | several | Six more reports | **Open** | – |
+| [16](#16-fixed-by-the-official-patches) | several | What patches 1.02 and 1.04 fixed | **Yes** | **fixed** (the project runs 1.04) |
+
+## Bugs
+
+### 1. The Tower's keys do not appear
+
+*Reported in issue #8, by a player who remembers it from the PlayStation version too.* In the Tower (level 6) two
+doors need a copper and a silver key, which appear on the blue pedestals once the ghosts there are dead. Sometimes
+they do not, and only an older saved game helps.
+
+**A bug, reproduced.** Walking into the area starts the fight: the game notes "fight running" in the world's state
+and starts a timer that looks once a second whether the ghosts of each part are gone, and then shows the keys.
+Entering a level clears the timers, but nothing clears the note. So whoever **leaves the level during the fight and
+comes back** has no timer, and a new one is not started because the fight is already noted as running. The keys then
+never appear, however many ghosts die. The fight closes no door, so this can happen.
+
+| | Keys after the ghosts are gone |
+| --- | --- |
+| Fought in one go | both appear |
+| Left during the fight, came back | neither, also not later |
+
+The note is kept in the saved game, so saving and loading does not help either; a saved game from before the fight
+does. **To avoid it: stay in the level until both keys are there.**
+
+Whether this is what happened to the reporter is not known; it is the one way found so far. In the code: event
+`W_BATTLEENTER` (`0x4df260`), the timer's function `0x4def90`, the note bit 2 of `+0x60` in the Tower's state, the
+timers cleared on entry in `0x4dde20`.
+
+### 2. Sparkles over the character menu's bars
+
+When the boxes for weapon, spell, defence and tool get new items, they sparkle at the first opening of the character
+menu. The game draws the sparkles where the boxes are while playing, although the menu has moved them, so they lie
+over the stat bars. **A bug, in the original's 4:3 as well; fixed here** (v1.0.0): the sparkles follow the boxes.
+Details in [RESEARCH.md](RESEARCH.md), "The boxes' sparkles in the character menu".
+
+### 3. People far out stand on their heads
+
+A character's size on the screen overflows a 16-bit number from a little over eleven tiles away, and it turns upside
+down and grows. **A bug, but not visible in the original**, whose 4:3 picture does not reach that far. **Fixed
+here** (v1.0.6), because widescreen does. Details in RESEARCH.md, "People far out".
+
+### 4. Timers counted down twice after a saved game
+
+Each world has eight timers and a count of those in use. Dreamertown and the Tower leave short-lived timers out of a
+saved game and lower the count for them; after loading, the game finds the emptied places and lowers the count
+again. It can drop below zero, reads as "all in use" then, and no timer starts until the next level is entered.
+**A bug, from the code**, not seen in the game. In the Tower it needs a saved game made during the few moments of
+level 2's switch check (`0x4ddcc0`, `0x4dd630`).
+
+### 5. The dragon sets all of the Tower's flags
+
+Where one flag should be cleared during the dragon's quake, the code sets all the others (an "or" where an "and" was
+meant, `0x4dace9` and `0x4dccb9`), among them "fight running" from bug 1. **A bug, from the code.** The dragon
+normally comes after the laboratory, so it should rarely matter.
+
+## Not bugs
+
+### 6. The system date
+
+*Russian FAQ: change the date to 5 March 1999 (or the 3rd, 6th, 9th) when the dice, the pipe or the Tower's gate do
+not work.* **Not so.** The game never asks for the date, and its random numbers always start from the same value.
+That it seemed to help comes from trying again.
+
+### 7. Fiona cannot be beaten at dice
+
+**Not a bug, tested.** The dice are not random: whoever has the good luck potion in the rucksack when talking to
+Fiona wins, everybody else loses. The potion comes from Lonicera, for a full honeycomb.
+
+### 8. Fiona does not hand over the wand
+
+*Russian FAQ: the text file names `$Q_WALL` instead of `$Q_WAND`.* All releases this project uses have `$Q_WAND`.
+It may be true of another release.
+
+### 9. The Hive's spider cannot be killed
+
+*Russian FAQ, DxWnd forum: change `F4 01 02` to `01 01 01` in `THEHIVE.RUL` at 0x620.* **Not a bug, tested.** The
+value is right: a fixed 500 hit points. In a scripted fight with a well equipped hero (kept alive by the script)
+each hit took 50 to 90 of them and the spider died after about eight. The change only leaves it a single hit point.
+With a weak weapon the fight is long, which may be where the report comes from.
+
+### 10. The Ruins' stone monster cannot be killed
+
+*The same sources: `RUINS.RUL` at 0x880.* **Not a bug, from the code**: the same kind of value, a fixed 2700 hit
+points, more than five times the spider's. The fight itself was not tested.
+
+### 11. The last enemy is reborn again and again
+
+*Russian FAQ: "maybe insert the last key?"* **Not a bug, from the code.** The last fight has four waves, with a
+line of Dagomar's between them, and goes on to the end after the fourth. No key is involved.
+
+### 12. The Hive's last bridge retracts
+
+*Russian FAQ: go back, extend it again, take another route.* **Not a bug, tested.** It is the puzzle: each control
+moves up to three bridges at once, and one that is out goes in again. A bridge switched five times in a row went out
+and back each time. The FAQ's advice is the solution. A second report, of a bridge that extended only after loading
+an older saved game, gives no details; no cause was found.
+
+### 13. The Volcano's pipe cannot be repaired
+
+*Russian FAQ: change the date; DxWnd forum: the lump of metal does nothing.* **No cause found.** The only condition
+at the pipe is the **flattened** bucket in the rucksack; the bucket is flattened in the stable. The date plays no
+part (6).
+
+## Not reproduced
+
+### 14. The power plant's wheel and the dragon's horn
+
+*DxWnd forum, German 1.04: Melvin says the steering wheel is missing; the dragon refuses Cohoch-Ran's horn.* Both
+places ask only whether the item is in the rucksack (`0x4ce931`, `0x469236`). Melvin's sentence about the wheel
+comes when it is not. So the item itself must have been missing: patch 1.04 names items vanishing from the rucksack
+as fixed, and a saved game that had already lost one would stay without it. That is a guess; no such saved game was
+at hand.
+
+### 15. Reports still open
+
+Reported without enough details to reproduce them, and no cause found so far:
+
+| Where | Report | What is known |
+| --- | --- | --- |
+| Tower, the tomb | The green force field closes too fast, 7 strikes in the German version and 12 in another | Place in the code not found. The Tower's timers run by real time and, through rounding, rather too slow than too fast |
+| Volcano, merchants' town | Crash after the bomb at the wall | Not tested |
+| Ruins | The golden doors do not open | Not tested |
+| Canyon | The old man (Dagomar) does not appear after the rock is opened with the blue stone | His scene starts when the hero walks into an area and has no other condition |
+| Steamertown | The game freezes in one house | "A patch is needed", says the FAQ; probably one of 1.02's fixes |
+| Forest | The beetle race's speed seems random | 1.02 made the race easier; not looked at further |
+
+### 16. Fixed by the official patches
+
+As the patches' own pages list it, all of it contained in version 1.04:
+
+- **1.02:** gaps between polygons; a second graphics card in the setup; less memory; reading the CD at a level
+  change; the videos from the CD after a full installation; crashes with power saving; parts of the map uncovered
+  wrongly; an important key missing in the Tower; timed events failing or not saved; the crypt's exit door; a crash
+  when talking to Steamertown's guards at night; torches burning 5 instead of 2 minutes; the fairies' race easier.
+- **1.04:** items vanishing from the rucksack, wrong dialogues and doors that did not open; faults in the levels'
+  data. Saved games of older versions are converted.
+
+The key 1.02 speaks of is not named. Bug 1 is still in 1.04.
+
+## Sources
+
+[Patch 1.02](https://web.archive.org/web/20010128001100/http://www.technomage.de:80/german/downloads/patch.html) and
+[patch 1.04](https://web.archive.org/web/20010406082413/http://www.technomage.de:80/german/downloads/patch2.html)
+(the maker's pages), the
+[DxWnd forum](https://sourceforge.net/p/dxwnd/discussion/general/thread/a0278bfe66/), the
+[Russian FAQ](https://web.archive.org/web/20080315191503/http://www.ag.ru/cheats/technomage_return_of_eternity/14000)
+by Leonid Shestakov with BEFAR's additions,
+[My Abandonware](https://www.myabandonware.com/game/technomage-return-of-eternity-nbe),
+[adventurespiele.net](https://www.adventurespiele.net/module-pnForum-viewtopic-topic-40-start-15.htm) and
+[issue #8](https://github.com/GameRecomp/TechnoMageRecomp/issues/8).

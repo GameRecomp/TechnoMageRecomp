@@ -132,7 +132,9 @@ files:
   Metal.
 - **Developer menu** (switched on from "Show information"; off by default): full equipment, the game's own cheat
   mode (mortal, invincible, god) and a start in any of its levels.
-- **One fix to the original:** in the character menu, the sparkles for new items stay with their boxes.
+
+The original game's own bugs, real and supposed, are listed in [docs/ORIGINAL-BUGS.md](docs/ORIGINAL-BUGS.md), each
+with whether it is fixed here.
 
 ## For developers
 
