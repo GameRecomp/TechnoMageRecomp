@@ -205,6 +205,8 @@ const POINTER_ON: u32 = 2;
 /// The pad's bits the mouse's buttons hold, now and as the game last read them (u16).
 const MOUSE_HELD: u32 = 0x00f0_adfc;
 const MOUSE_HELD_BEFORE: u32 = 0x00f0_adf4;
+/// The mouse's bits the game read last: down (the directions) or just pressed, above them let go.
+const MOUSE_BITS: u32 = 0x0059_cb10;
 /// Not 0 in the beetle race.
 const RACING: u32 = 0x0059_a514;
 /// What is pressed on the keyboard, the gamepad and the mouse, as the pad's bits; camera left and
@@ -2698,7 +2700,12 @@ fn wake_pointer(m: Mem) {
 /// hurry its text.
 fn window_proc(c: &mut Cpu) {
     use rc_hle::user32::{WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN};
-    if [WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN].contains(&c.arg(1)) {
+    // A finger's tap too, which chooses in the menus; not while the hero is played with the touch
+    // screen's pad and buttons: the pointer stood there after a tapped dialogue, and he walked to
+    // it (a second finger is the right button).
+    if !(rc_platform::touch::in_use() && crate::controls::touch_plays(c.mem()))
+        && [WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN].contains(&c.arg(1))
+    {
         wake_pointer(c.mem());
     }
     call_original(c, WINDOW_PROC);
@@ -2707,7 +2714,10 @@ fn window_proc(c: &mut Cpu) {
 fn read_input(c: &mut Cpu) {
     let m = c.mem();
     // A button held goes on counting while a key walks the hero, and its release is seen.
-    if m.ld16(MOUSE_HELD) | m.ld16(MOUSE_HELD_BEFORE) != 0 {
+    let touch_plays = rc_platform::touch::in_use() && crate::controls::touch_plays(m);
+    if touch_plays {
+        no_finger_mouse(m);
+    } else if m.ld16(MOUSE_HELD) | m.ld16(MOUSE_HELD_BEFORE) != 0 {
         wake_pointer(m);
     }
     race_camera(m);
@@ -2718,6 +2728,24 @@ fn read_input(c: &mut Cpu) {
     if blow_let_go(m) {
         call_guest(c, SHOW_CHARGE, &[0]);
     }
+    read_input_wide(c);
+    if touch_plays {
+        no_finger_mouse(m);
+    }
+}
+
+/// Played with the touch screen's pad and buttons no finger is the mouse, whatever one held or moved
+/// in the dialogue before: no pointer, no button down.
+fn no_finger_mouse(m: Mem) {
+    m.st32(MOUSE, m.ld32(MOUSE) & !POINTER_ON);
+    m.st16(MOUSE_HELD, 0);
+    m.st16(MOUSE_HELD_BEFORE, 0);
+    m.st32(MOUSE_BITS, 0);
+}
+
+/// The input read with the hero's place on the screen in the game's pixels, as the pointer is.
+fn read_input_wide(c: &mut Cpu) {
+    let m = c.mem();
     let ox = wide_margin() as i16;
     let hero = m.ld32(HERO);
     if ox == 0 || hero == 0 {

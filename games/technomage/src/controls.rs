@@ -485,24 +485,37 @@ const PLAYING_STATE: u32 = 0x800;
 const PAUSE_STATE: u32 = 0x0056_3c84;
 const MENU_FLAGS: u32 = 0x0059_de34;
 
+/// What the game shows now, for the fingers.
+fn touch_mode(m: Mem) -> rc_platform::touch::Mode {
+    use rc_platform::touch::Mode;
+    let (state, flags) = (m.ld32(PAUSE_STATE), m.ld32(MENU_FLAGS));
+    // The pause state's bit 0x10 is a dialogue (0x810 a character's, 0x18 a hint's, 0x870 a hint
+    // in the character menu), 0x40 the character menu.
+    // Played: 0x800, or 0x8 while a hint waits for what it asks (the first door's: walk there,
+    // press the action).
+    if state != 0 && state & !(PLAYING_STATE | HINT_WAITS) == 0 && flags == 0 {
+        Mode::Play
+    } else if state & DIALOG_STATE != 0 {
+        Mode::Dialog
+    } else {
+        Mode::Menu
+    }
+}
+
+/// Whether the hero is played with the on-screen pad and buttons now (not with the fingers as
+/// the mouse, the other layout).
+pub(crate) fn touch_plays(m: Mem) -> bool {
+    rc_platform::touch::pad_layout() && touch_mode(m) == rc_platform::touch::Mode::Play
+}
+
 /// Once per frame, before its ordering table is drawn: while touch is used and the game is
 /// played, the on-screen buttons (their places to the platform, their pictures to the overlay);
 /// none otherwise.
 pub fn touch_bar(c: &mut Cpu) {
     use rc_platform::touch::Mode;
     let m = c.mem();
-    let (state, flags) = (m.ld32(PAUSE_STATE), m.ld32(MENU_FLAGS));
-    // The pause state's bit 0x10 is a dialogue (0x810 a character's, 0x18 a hint's, 0x870 a hint
-    // in the character menu), 0x40 the character menu.
-    // Played: 0x800, or 0x8 while a hint waits for what it asks (the first door's: walk there,
-    // press the action).
-    let mode = if state != 0 && state & !(PLAYING_STATE | HINT_WAITS) == 0 && flags == 0 {
-        Mode::Play
-    } else if state & DIALOG_STATE != 0 {
-        Mode::Dialog
-    } else {
-        Mode::Menu
-    };
+    let state = m.ld32(PAUSE_STATE);
+    let mode = touch_mode(m);
     if !rc_platform::touch::in_use() || crate::patches::video_playing() {
         rc_platform::touch::set_buttons(Vec::new());
         TOUCH_SHOWN.lock().expect("touch buttons").clear();

@@ -450,7 +450,10 @@ function hookInput(canvas) {
   };
   canvas.addEventListener('pointerdown', button(true));
   canvas.addEventListener('pointerup', button(false));
-  canvas.addEventListener('pointercancel', (e) => { if (player) finger(e, 2); });
+  // Taken by the system (a gesture): lifted, also where it was the mouse.
+  canvas.addEventListener('pointercancel', (e) => {
+    if (player && !finger(e, 2)) player.button(0, false);
+  });
   canvas.addEventListener('wheel', (e) => {
     if (!player) return;
     e.preventDefault();

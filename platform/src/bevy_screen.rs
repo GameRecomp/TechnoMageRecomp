@@ -411,6 +411,26 @@ pub(crate) struct Fingers {
     second: Option<u64>,
 }
 
+impl Fingers {
+    /// Finger `id` is no longer down: the mouse's buttons it held go up.
+    fn lost(&mut self, id: u64) {
+        let up = |button| {
+            input(Input::MouseButton {
+                button,
+                down: false,
+            });
+        };
+        if let Some((_, _, down, _)) = self.first.take_if(|f| f.0 == id) {
+            if down {
+                up(0);
+            }
+        }
+        if self.second.take_if(|s| *s == id).is_some() {
+            up(1);
+        }
+    }
+}
+
 pub(crate) fn touch(
     mut touches: MessageReader<TouchInput>,
     mut f: ResMut<Fingers>,
@@ -436,7 +456,12 @@ pub(crate) fn touch(
     for t in touches.read() {
         crate::touch::set_in_use(true);
         let pos = to_game(win, &screen, t.position);
-        let first = f.first.map(|(id, ..)| id);
+        // A finger put down that is down already: its lifting was lost (a gesture of the system's,
+        // another window over the game). Let go first; taken for a second finger, it held the
+        // right button for good.
+        if t.phase == TouchPhase::Started {
+            f.lost(t.id);
+        }
         // While the game is played its layout takes the fingers (`touch::finger`: the buttons,
         // the directional pad on the left, the action on the right); in its menus they are the
         // mouse.
@@ -454,6 +479,7 @@ pub(crate) fn touch(
         ) {
             continue;
         }
+        let first = f.first.map(|(id, ..)| id);
         match t.phase {
             TouchPhase::Started if first.is_none() => {
                 input(Input::Cursor { x: pos.0, y: pos.1 });
@@ -505,6 +531,35 @@ pub(crate) fn touch(
                 });
             }
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lost_finger_lets_go() {
+        let mut f = Fingers {
+            first: Some((0, (10, 10), true, 0)),
+            second: Some(1),
+        };
+        crate::capture(true);
+        f.lost(7);
+        assert!(crate::captured().is_empty());
+        f.lost(0);
+        f.lost(1);
+        f.lost(1);
+        let ups = crate::captured();
+        crate::capture(false);
+        assert!(f.first.is_none() && f.second.is_none());
+        assert_eq!(ups.len(), 2, "each button once");
+        for (up, b) in ups.iter().zip([0, 1]) {
+            assert!(
+                matches!(up, Input::MouseButton { button, down: false } if *button == b),
+                "{up:?}"
+            );
         }
     }
 }

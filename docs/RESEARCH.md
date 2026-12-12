@@ -506,6 +506,12 @@ format needs a host service **(open)**.
   and the pad bits, up to `0xff`; by default left `8` → action, middle `0x10` → jump, right `4` → mouse walk),
   holding its bits at `0xf0adfc`. The HLE sent the left and the right button's messages only; it sends the
   middle's too.
+- **Fingers are no mouse while the hero is played** (2026-12-12; a fault of ours, in no release: on Android Melvin walked
+  off after the first dialogue). A finger the touch layout does not take is the left button, a second one the right, "walk to
+  the pointer". Once a press woke the pointer, a tapped dialogue left it standing in the game; and the bits at `0x59cb10`
+  move the hero in one place without asking for the pointer at all. With the on-screen pad they are cleared around the
+  reading (`no_finger_mouse`). A finger put down twice without being lifted (its lifting lost to a system's gesture) was
+  taken for the second one and held the right button for good; it is let go first (`Fingers::lost`).
 - **The beetle race** (world 4, stage 10; `0x59a514` not 0; 2026-12-12, issue #10): the camera's bits steer like left
   and right (`0x4107d2`: `0x8001` and `0x2002`), the camera is behind the beetle always. With the pointer shown it follows
   the mouse instead (`0x41073b`) and asks neither; the directions put the pointer away, the camera's bits did not. Now
