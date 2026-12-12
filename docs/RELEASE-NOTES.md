@@ -28,6 +28,10 @@ vibration, a level's fog colour in widescreen and the Switch's start. Convert yo
   game ended, after a teleport to Steamertown, say). The CPU runs at 1785 instead of 1020 MHz while the game runs,
   for a higher frame rate (more battery and heat; `RC_CPU_BOOST=0` in `env.txt` turns it off).
 
+- **Less work for the processor in each frame**, the picture the same to the pixel: drawing no longer makes new
+  lists for every triangle and new buffers for every frame (about a sixth to a fifth of the processor's time on a
+  desktop computer).
+
 ### New
 
 - **Skip intro videos**: a line in the game's options; on, the logos at the start and the intro of a new game are

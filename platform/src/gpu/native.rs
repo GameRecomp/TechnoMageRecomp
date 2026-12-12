@@ -329,6 +329,12 @@ pub struct Renderer {
     /// frame's time on the CPU, the more so on the window's device).
     uniform_buffer: Option<(wgpu::Buffer, wgpu::BindGroup)>,
     vertex_buffer: Option<wgpu::Buffer>,
+    /// The buffers a batch's uniforms and vertices are written into on their way to those two,
+    /// used again once the GPU is done with them, and their size (`Queue::write_buffer` makes
+    /// and drops one at each call).
+    belt: Option<(wgpu::util::StagingBelt, u64)>,
+    /// A batch's rims (`super::rims`), the list kept between batches.
+    rims: Vec<Vertex>,
     /// Texture bind groups by the textures and samplers they hold, and the frame each was last
     /// used in (one made per draw before).
     binds: HashMap<BindKey, (wgpu::BindGroup, u64)>,
@@ -488,6 +494,8 @@ impl Renderer {
             texture_bytes: 0,
             uniform_buffer: None,
             vertex_buffer: None,
+            belt: None,
+            rims: Vec::new(),
             binds: HashMap::new(),
             samplers: HashMap::new(),
             white,
@@ -906,8 +914,11 @@ impl Renderer {
             })
             .collect();
         let mut ubytes = vec![0u8; 256 * draws.len().max(1)];
-        let mut vbytes: Vec<u8> = Vec::new();
-        let mut ranges = Vec::new();
+        // The vertices: each draw's own, its rims behind them.
+        let mut rims = std::mem::take(&mut self.rims);
+        rims.clear();
+        let mut vertices = 0u32;
+        let mut ranges = Vec::with_capacity(draws.len());
         for (k, d) in draws.iter().enumerate() {
             let mut u = Uniforms {
                 stage: [[0; 4]; 4],
@@ -955,21 +966,17 @@ impl Renderer {
                 | if d.textures[1].is_some() { 8 } else { 0 };
             ubytes[256 * k..256 * k + std::mem::size_of::<Uniforms>()]
                 .copy_from_slice(bytemuck::bytes_of(&u));
-            let start = (vbytes.len() / std::mem::size_of::<Vertex>()) as u32;
-            vbytes.extend_from_slice(bytemuck::cast_slice(&d.vertices));
+            let start = vertices;
             let end = start + d.vertices.len() as u32;
             // Opaque 3D gets rims that close the gaps between meshes (`super::rims`).
-            let rim = if d.blend.is_none() && d.depth.is_some_and(|(_, write)| write) {
-                super::rims(&d.vertices, 0.5)
-            } else {
-                Vec::new()
-            };
-            vbytes.extend_from_slice(bytemuck::cast_slice(&rim));
-            ranges.push((start..end, end..end + rim.len() as u32));
+            let before = rims.len();
+            if d.blend.is_none() && d.depth.is_some_and(|(_, write)| write) {
+                super::rims(&d.vertices, 0.5, &mut rims);
+            }
+            vertices = end + (rims.len() - before) as u32;
+            ranges.push((start..end, end..vertices));
         }
-        if vbytes.is_empty() {
-            vbytes.resize(std::mem::size_of::<Vertex>(), 0);
-        }
+        let vertex_bytes = vertices as usize * std::mem::size_of::<Vertex>();
         // Into the kept buffers (larger ones when these are too small).
         let grow = |have: Option<u64>, need: usize| -> Option<u64> {
             let need = (need as u64).next_power_of_two().max(4096);
@@ -1001,7 +1008,7 @@ impl Renderer {
         }
         if let Some(size) = grow(
             self.vertex_buffer.as_ref().map(wgpu::Buffer::size),
-            vbytes.len(),
+            vertex_bytes,
         ) {
             self.vertex_buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("vertices"),
@@ -1012,8 +1019,40 @@ impl Renderer {
         }
         let (ubuf, ubind) = self.uniform_buffer.clone().expect("made above");
         let vbuf = self.vertex_buffer.clone().expect("made above");
-        self.queue.write_buffer(&ubuf, 0, &ubytes);
-        self.queue.write_buffer(&vbuf, 0, &vbytes);
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame"),
+            });
+        // Written into a buffer of the belt, copied from there before the draws.
+        let need = (ubytes.len() + vertex_bytes + 256) as u64;
+        if self.belt.as_ref().is_none_or(|b| b.1 < need) {
+            let size = need.next_power_of_two().max(1 << 18);
+            let belt = wgpu::util::StagingBelt::new(self.device.clone(), size);
+            self.belt = Some((belt, size));
+        }
+        let belt = &mut self.belt.as_mut().expect("made above").0;
+        if let Some(size) = wgpu::BufferSize::new(ubytes.len() as u64) {
+            belt.write_buffer(&mut enc, &ubuf, 0, size)
+                .copy_from_slice(&ubytes);
+        }
+        if let Some(size) = wgpu::BufferSize::new(vertex_bytes as u64) {
+            let mut view = belt.write_buffer(&mut enc, &vbuf, 0, size);
+            let mut at = 0;
+            let mut put = |v: &[Vertex]| {
+                let bytes: &[u8] = bytemuck::cast_slice(v);
+                view.slice(at..at + bytes.len()).copy_from_slice(bytes);
+                at += bytes.len();
+            };
+            let mut from = 0;
+            for (d, (_, rim)) in draws.iter().zip(&ranges) {
+                put(&d.vertices);
+                put(&rims[from..from + rim.len()]);
+                from += rim.len();
+            }
+        }
+        belt.finish_and_recall_on_submit(&enc);
+        self.rims = rims;
         // Per draw: its pipeline and texture bind group (made before the pass borrows them).
         let mut per_draw = Vec::new();
         for d in &draws {
@@ -1083,11 +1122,6 @@ impl Renderer {
             }
             per_draw.push((key, bind));
         }
-        let mut enc = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("frame"),
-            });
         // Multisampled: the target's pixels into every sample first, in the first pass.
         let blit = msaa_view.as_ref().map(|_| {
             let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {

@@ -401,10 +401,11 @@ fn covered(rects: &[[f32; 4]], area: [f32; 4]) -> bool {
 /// shows. A rim is the triangle grown by `d` (depth, texture coordinates and colours along its
 /// planes, within the triangle's own ranges), drawn after it with its depth pushed back: it
 /// fills a gap, but loses against any surface drawn there itself, the triangle too.
-pub(crate) fn rims(tris: &[Vertex], d: f32) -> Vec<Vertex> {
+/// Put behind what `out` holds (a list kept between batches).
+pub(crate) fn rims(tris: &[Vertex], d: f32, out: &mut Vec<Vertex>) {
     let cross = |a: [f32; 2], b: [f32; 2]| a[0] * b[1] - a[1] * b[0];
     let sub = |a: [f32; 2], b: [f32; 2]| [a[0] - b[0], a[1] - b[1]];
-    let mut out = Vec::new();
+    out.reserve(tris.len());
     'tri: for t in tris.as_chunks::<3>().0 {
         if t.iter().any(|v| v.exact != 0.0) {
             continue;
@@ -528,7 +529,6 @@ pub(crate) fn rims(tris: &[Vertex], d: f32) -> Vec<Vertex> {
         // it loses, so only its rim shows; a band along each edge was six times the vertices).
         out.extend(grown);
     }
-    out
 }
 
 #[cfg(test)]
