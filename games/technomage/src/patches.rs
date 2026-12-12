@@ -249,6 +249,8 @@ const KEY_GAME: &str = "RC_GAME";
 const KEY_LANGUAGE: &str = "RC_LANGUAGE";
 const KEY_SKIP_INTRO: &str = "RC_SKIP_INTRO";
 const KEY_MANUAL: &str = "RC_MANUAL";
+/// The main menu's last entry, "Back to Windows" in the game's texts: wherever it runs.
+const KEY_QUIT: &str = "OPT_QUIT_GAME";
 /// The languages' names, the language switch's values (by the game's index).
 const KEY_LANGUAGE_NAMES: [&str; 7] = [
     "RC_LANG_GER",
@@ -580,6 +582,18 @@ const TEXTS: &[(&str, [&str; 7])] = &[
             "Manual",
             "Handleiding",
             "Prirucka",
+        ],
+    ),
+    (
+        KEY_QUIT,
+        [
+            "Beenden",
+            "Quit",
+            "Quitter",
+            "Esci",
+            "Salir",
+            "Afsluiten",
+            "Konec",
         ],
     ),
     // Each language by its own name, in every language.
