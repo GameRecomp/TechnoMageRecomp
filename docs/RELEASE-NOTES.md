@@ -2,7 +2,7 @@
 
 ## v1.0.6
 
-Czech, an unofficial translation, in the game, on the converter page and in its player. Fixes for three of the
+The manual in the main menu. Czech, an unofficial translation, in the game, on the converter page and in its player. Fixes for three of the
 original's bugs (keys in the Tower that did not appear, a door there that stayed shut, weapons that hit nobody), for people
 who came up inside the picture in widescreen and for black dashes in the saved games' book. Convert your game again
 with the new converter (the converter page's player does so by itself); saved games and settings stay where they
@@ -10,6 +10,11 @@ are.
 
 ### New
 
+- **The manual** in the main menu: in German the one from the cover CD, in every other language the English one (the
+  PlayStation version's, scanned; the converter takes it from archive.org, 15 MB more). Scroll with the wheel, the
+  arrows, the left stick or a finger, zoom with Ctrl and the wheel, + and -, L2 and R2, two fingers or the buttons on
+  the screen, turn pages with Page Up and Page Down or L1 and R1. Escape, circle or the × closes it. English, French,
+  Italian, Spanish, Dutch and Czech games must be converted again for it.
 - **Czech** (Čeština, **unofficial**): the translation of the texts by Ondřej Regal (Corvus), given away for free in
   2009. Convert with `--download technomage --language cs --system …` or "Čeština" on the converter page; it is part of
   "All languages" too. Speech, pictures and videos stay English, for nobody has made them in Czech. The stray
@@ -25,6 +30,7 @@ are.
 - **The Tower's door with the torches** (a bug of the original game): after saving and loading twice in its level it
   did not open any more, whatever torches were lit. Saved games where this has happened work again as well. The
   original's other bugs: [ORIGINAL-BUGS.md](ORIGINAL-BUGS.md).
+- **Videos end with a click** of the left mouse button every time: a short click was often missed.
 - **Weapons that hit nobody any more** (a bug of the original game, known from the last fight): with a mysticism of
   21 the hero could go on charging a blow by himself, and from then on no plain blow of a sword, hammer or axe hit
   anybody, also after loading. It took no more than a quick click after a charged blow.
@@ -37,6 +43,8 @@ are.
 
 ### Changed
 
+- **"Back to Windows"** in the main menu is **"Quit"** in every language.
+- **The browser's player** is half as large to download.
 - **Downloading on the command line** (`recomp download`, `--download`): the converter shows the same notice as the
   page (the game is abandonware, but still under copyright) and downloads only once `yes` is typed.
 

@@ -98,6 +98,13 @@ the time; `-dirty` marks uncommitted changes). With a window the mouse pointer i
 nearest one made before differed), and
 `RC_SCREENSHOT` also writes the cursor shown then as `<file>.cursor.pam` (RGBA).
 
+**The manual** is the main menu's third entry (`patches::menu_open`, `main_chosen`; `games/technomage/src/manual.rs`
+picks `Handbuch.pdf` or `Manual.pdf`, the chosen language's folder first). `viewer/` (`rc-viewer`) shows it: a document
+over the game as a video is, on the game's thread until it is closed. It knows no game: `view.rs` is what is shown and
+how input moves it (tested without drawing), `pages.rs` the pages as pixels (the crate `hayro`, plain Rust, on a thread
+of its own; in a browser between two frames), `draw.rs` the picture. Meanwhile `rc_platform::capture` takes the input,
+the fingers as they are. Scripted runs reach it with the same `RC_INPUT`, and `scroll@1` (the wheel's notches down).
+
 ## Saved games: `tmsave`
 
 `tmsave` (`games/technomage-save`) reads, checks and changes saved games, every byte of them (the format:

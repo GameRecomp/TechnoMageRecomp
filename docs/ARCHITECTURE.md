@@ -174,6 +174,7 @@ games/technomage-save/ tmsave, the saved game editor
 games/technomage-web/ the browser player's runtime module
 hle/                 Win32/DirectX/Miles reimplementations (crate rc-hle, one module per DLL)
 platform/            the Bevy app, the GPU renderer, the frame sink (crate rc-platform)
+viewer/              a document (PDF) shown over the game: the manual (crate rc-viewer)
 recomp/crates/       the recompiler and the `recomp` CLI
 runtime/             guest memory, CPU, dispatch, loader, SEH, threads, clock, files (crate rc-runtime)
 tools/               audit.sh, git hooks, build-web, build-android, play-node.mjs and web-test/ (the player headless)

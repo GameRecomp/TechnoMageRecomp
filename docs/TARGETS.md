@@ -98,6 +98,22 @@ archive.org serves the members of an archive on their own (the item's "view cont
 Disc.rar/<member>`, also through `/cors/`, with CORS headers), so the image is downloaded directly and **no RAR
 reader is needed**. The `.mdf` is one Mode 1 track of 357 432 raw sectors, read by `rc-media`'s raw CD reader.
 
+### Manuals
+
+| Language | Manual | Where |
+|---|---|---|
+| German | `Handbuch.pdf` (55 pages, made for print) and `Steuerung.pdf` (one sheet) | in the cover CD's install (`cd-de`), used as it is |
+| English | the PlayStation version's (SLES-03241), 48 scanned pages | archive.org, below |
+| others | none archived (searched 2026-12-12) | the English one |
+
+No other CD has a document but `README.rtf`. The English one is the supplement `Manual.pdf` of `cd-en`, `cd-fr`,
+`cd-it` and `cd-es` (`optional`: without it the game is made without its menu entry): `Technomage - Return of Eternity
+(en).pdf` of the item [`army-men-3-d-multi-6-en-es-fr-de-it-nl`](https://archive.org/details/army-men-3-d-multi-6-en-es-fr-de-it-nl)
+(a collection of 4,700 manuals under the name of its first one), 14 943 559 bytes, SHA-256
+`fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19`; kept as `TechnoMage-Manual-EN.pdf`. The same booklet
+is `TechnoMage_SP.pdf` of `all-ps1-rpg-manuals` (two pages on one). A scan of the German PC booklet (the tandem
+edition): `technomage-spielanleitung-pc`, not used.
+
 ## Patches
 
 | Patch | Language | Date | archive.org | Size | SHA-256 | Needed |

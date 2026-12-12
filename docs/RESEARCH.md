@@ -256,6 +256,13 @@ format needs a host service **(open)**.
   the order of a saved game's counts; the rucksack grid is at `0x97f7a0` (27 × i16). Loading adds each item
   through `0x40130c` (cdecl: the entry, the count; it puts the item into its ring or the rucksack and shows the
   hints) and then sets the count; the developer page's "full equipment" does the same.
+- **The main menu** is the table at `0x580680` (new game, load, `OPT_QUIT_GAME` "back to Windows"), its callbacks
+  `0x524530` and `0x5245b0` (the entry's index); opened by `0x401393` with its top at 775 thousandths of the screen. The
+  flags at `0x59de34` are 0 in it. Left alone it starts a demo when the counter `0x7fd564` runs out (from `0x7260`).
+- **The end of a video**: `0x53c8d0` plays one and asks a callback (`0x454cd0`) after each of its frames, fifteen a
+  second: the buttons pressed, the keyboard's and gamepad's from DirectInput (buffered), the mouse's from the window's
+  messages, which only set and clear "down" (`0xf0adfc`): a click over between two frames was never seen. Now the
+  clicks are counted (`patches::video_skip`).
 - **The options panel** is not a menu of that engine but its own panel with 36-byte entries at `0x564c80` (sound,
   music and speech volume, gamma): position, label offset, a type (1: label, number and slider; other types draw
   nothing), flags (+0xe; bit 0: the up and down keys stop at it), value (+0x10) and maximum (+0x12, which the left
@@ -515,7 +522,7 @@ format needs a host service **(open)**.
   `AXIS_LTRIGGER`/`_RTRIGGER` or `_BRAKE`/`_GAS`), finishes them as handled and gives winit the next one. Not
   tried on a device yet.
 - **The PlayStation version** (SLES-03243, Italian, archive.org) offers four controller set-ups in its options; the
-  manual (Spanish, `all-ps1-rpg-manuals`) shows A: triangle spell, circle tool, cross jump, square action, L2 and
+  manual (English, SLES-03241, `all-ps1-rpg-manuals`) shows A: triangle spell, circle tool, cross jump, square action, L2 and
   R2 the camera, L1 the quest log, R1 the map, select the character menu, start the game menu, the analog stick as
   the directional buttons. Its executable's table at `0x80097a70` has the four, by the button's bit: B swaps
   triangle with circle and cross with square, C swaps L2 with R2, D does both.

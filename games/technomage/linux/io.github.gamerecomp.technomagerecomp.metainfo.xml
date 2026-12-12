@@ -283,6 +283,20 @@
           <li xml:lang="es">Las armas cuerpo a cuerpo ya no dejan de acertar tras un golpe cargado</li>
           <li xml:lang="nl">Wapens voor het gevecht van dichtbij blijven raken na een opgeladen slag</li>
           <li xml:lang="cs">Zbraně na blízko po nabitém úderu nepřestávají zasahovat</li>
+          <li>The manual in the main menu, with zoom for mouse, gamepad and fingers</li>
+          <li xml:lang="de">Das Handbuch im Hauptmenü, mit Zoom für Maus, Gamepad und Finger</li>
+          <li xml:lang="fr">Le manuel dans le menu principal, avec zoom à la souris, à la manette et aux doigts</li>
+          <li xml:lang="it">Il manuale nel menu principale, con zoom per mouse, gamepad e dita</li>
+          <li xml:lang="es">El manual en el menú principal, con zoom para ratón, mando y dedos</li>
+          <li xml:lang="nl">De handleiding in het hoofdmenu, met zoom voor muis, gamepad en vingers</li>
+          <li xml:lang="cs">Příručka v hlavním menu, s přiblížením pro myš, gamepad i prsty</li>
+          <li>Videos end with a click of the left mouse button every time</li>
+          <li xml:lang="de">Videos enden mit jedem Klick der linken Maustaste</li>
+          <li xml:lang="fr">Un clic gauche passe les vidéos à chaque fois</li>
+          <li xml:lang="it">Un clic sinistro salta i video ogni volta</li>
+          <li xml:lang="es">Un clic izquierdo salta los vídeos siempre</li>
+          <li xml:lang="nl">Een klik met de linkermuisknop slaat video's altijd over</li>
+          <li xml:lang="cs">Videa lze pokaždé přeskočit kliknutím levého tlačítka myši</li>
           <li>Czech, an unofficial translation of the texts by Ondřej Regal (speech and videos in English)</li>
           <li xml:lang="de">Tschechisch, eine inoffizielle Übersetzung der Texte von Ondřej Regal (Sprachausgabe und Videos englisch)</li>
           <li xml:lang="fr">Le tchèque, une traduction non officielle des textes par Ondřej Regal (voix et vidéos en anglais)</li>
