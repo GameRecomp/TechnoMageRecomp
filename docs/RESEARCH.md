@@ -757,7 +757,10 @@ the hero away in a column of light, with a horizontal streak through it. In wide
 margin to the left. It is made by `0x401b22`, which the main loop calls between the world's functions and
 which draws only while a teleport runs (about 70 frames): textured quads (0x3e) in the world's buckets,
 projected with the 640 pixels. It is a world function now (`WORLD`); found by listing the world buckets'
-primitives that no world function made, in that scene the only ones.
+primitives that no world function made, in that scene the only ones. **It draws something else too** (2026-12-12: taken
+for the world's, it stood a margin left of the rucksack): up to four glowing fields a hint lays over the interface
+(`0x7fd3b0`, set by `0x51ee10` in thousandths of the screen, drawn by `0x51eac0` as plain quads `0x3a` into bucket 4),
+seen when the first item, potion or quest item opens the character menu. They go with the menu (`hint_glow`).
 
 People far out (2026-12-12; Dreamertown's outer town in 21:9 and 32:9): a woman doing a handstand beside a house
 came up well inside the picture, at first on her head (upright, that is) and more than twice as large. Two causes.

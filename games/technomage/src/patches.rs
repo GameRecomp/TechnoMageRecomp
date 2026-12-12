@@ -166,9 +166,12 @@ const WORLD: [u32; 11] = [
     0x0040_1fa0,
     // A teleporter's column of light (the Hive's pads, while the hero is beamed away): textured
     // quads in the world's buckets, projected with the 640 pixels; on the narrower screen it
-    // stood a margin to the left of the hero. It draws nothing else.
-    0x0040_1b22,
+    // stood a margin to the left of the hero. It also draws the hints' glow (`hint_glow`).
+    TIMED_EFFECTS,
 ];
+/// The main loop's effects for a while: a teleporter's column of light in the world, and the
+/// glowing fields a hint lays over the interface (up to four; the rucksack's first item).
+const TIMED_EFFECTS: u32 = 0x0040_1b22;
 /// Sets how many tiles around the camera the level's geometry is drawn for (its argument, 12
 /// in the rooms seen; the square's corner shows on a wider screen as floor cut off in steps).
 const SET_TILE_RADIUS: u32 = 0x0040_25a4;
@@ -2852,6 +2855,14 @@ const EFFECTS: u32 = 0x0040_1ff0;
 /// widened projection put them there (`draw_split`).
 static WORLD_PRIMS: Mutex<Vec<(u32, u32, u32)>> = Mutex::new(Vec::new());
 
+/// Whether an interface bucket's primitive with the command `code` that `TIMED_EFFECTS` made is a
+/// hint's glow: plain quads with a colour at each corner (`0x3a`) at a place on the 640 pixels,
+/// which goes with what it lies on (the character menu's rucksack, its bars). The column of light
+/// is textured and in the world's buckets.
+fn hint_glow(by: u32, code: u8) -> bool {
+    by == TIMED_EFFECTS && code & 0xfc == 0x38
+}
+
 /// A light's lens flare (quads in bucket 2, made by `EFFECTS`): the game puts its pieces on the
 /// line from the light, at its place on the wider screen, through (320, 240), the middle of the
 /// 640 pixels, at fixed fractions `t` of the way (C + t·(L − C)); the line belongs through the
@@ -3071,7 +3082,8 @@ fn draw_split(c: &mut Cpu) {
                 }
             }
         } else if bucket < WORLD_BUCKET {
-            let by = made_by(node);
+            // A hint's glow is the interface's, though a world function makes it.
+            let by = made_by(node).filter(|&f| !hint_glow(f, m.ld8(node + 0xf)));
             if bucket == 2
                 && by == Some(EFFECTS)
                 && m.ld8(node + 0xf) & 0xfc == 0x2c
