@@ -96,8 +96,32 @@ PY
 fi
 if on web; then
     mkdir -p "$site/player"
-    cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/technomage_web.wasm" \
-        "$site/player/technomage.wasm"
+    # Without its debug information (most of the file; the functions' names stay, for reports).
+    python3 - "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/technomage_web.wasm" \
+        "$site/player/technomage.wasm" <<'PY'
+import sys
+b = open(sys.argv[1], "rb").read()
+def number(i):
+    v = shift = 0
+    while True:
+        v |= (b[i] & 127) << shift
+        shift += 7
+        i += 1
+        if b[i - 1] < 128:
+            return v, i
+out, i = bytearray(b[:8]), 8
+while i < len(b):
+    size, body = number(i + 1)
+    end = body + size
+    debug = False
+    if b[i] == 0:
+        n, at = number(body)
+        debug = b[at : at + n].startswith(b".debug_")
+    if not debug:
+        out += b[i:end]
+    i = end
+open(sys.argv[2], "wb").write(out)
+PY
     # What player.js takes from the module (games/technomage-web/build.rs links them in).
     if command -v node > /dev/null; then
         node -e '
