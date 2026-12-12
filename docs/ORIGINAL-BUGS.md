@@ -28,6 +28,8 @@ read there, not seen in the game.
 | [14](#14-the-power-plants-wheel-and-the-dragons-horn) | Steamertown, Canyon | The wheel and the horn are not accepted | **Not in our version**, tested | – |
 | [15](#15-six-more-reports) | several | Six more reports | **None found** in our version | – |
 | [16](#16-fixed-by-the-official-patches) | several | What patches 1.02 and 1.04 fixed | **Yes** | **fixed** (the project runs 1.04) |
+| [17](#17-the-magic-trials-timers-multiply) | Ruins, the trial of magic | Found here: every loading adds a timer, until no other can start | **Yes**, reproduced | not fixed |
+| [18](#18-from-the-makers-forum-not-examined-yet) | several | Reports from the maker's own forum, 2004 and 2005 | **Open** | – |
 
 ## Bugs
 
@@ -55,6 +57,10 @@ from before the fight.
 also helps a saved game where it has happened already: walk into the area once more. Ghosts killed and keys shown or
 taken before stay so. Tested: the fight in one go, left and come back to with no key and with the first one taken, and
 a state that was stuck.
+
+The maker's forum knew the bug well: in January 2005 the copper or the silver key was missing after the ghosts
+(there on the PlayStation), in a later thread the silver one also under 1.04, with an older saved game as the only
+sure help.
 
 Whether this is what happened to the reporter is not known; it is the one way found so far. In the code: event
 `W_BATTLEENTER` (`0x4df260`), the timer's function `0x4def90`, the note bit 2 of `+0x60` in the Tower's state, the
@@ -145,8 +151,9 @@ line of Dagomar's between them, and goes on to the end after the fourth. No key 
 
 *Russian FAQ: go back, extend it again, take another route.* **Not a bug, tested.** It is the puzzle: each control
 moves up to three bridges at once, and one that is out goes in again. A bridge switched five times in a row went out
-and back each time. The FAQ's advice is the solution. A second report, of a bridge that extended only after loading
-an older saved game, gives no details; no cause was found.
+and back each time. The FAQ's advice is the solution. A second report is another place, the Hive's level 7: behind
+the hidden door a bridge should come out when the hero jumps on the second pillar, and did so only after an older
+saved game was loaded. Not examined yet (18).
 
 ### 13. The Volcano's pipe cannot be repaired
 
@@ -168,9 +175,11 @@ then the very ones the forum's user wrote into the saved game by hand. The drago
 lens.
 
 So the program of those who reported it did not see items that were there. The good luck potion at Fiona's (7) is
-the same case: there, too, the saved game had it. Other versions did not show it. Why is not known. The German
-retail version has a copy protection, which the cover CD's version used here has not, and altered programs go
-around; that one of the two is behind it is only a guess.
+the same case: there, too, the saved game had it. **The maker knew this:** its own technical FAQ (January 2001) has
+the question "I cannot fit the steering wheel in Steamertown, in Shachtown the pipe cannot be mended, and so on",
+and answers that the installation should be checked with the diagnosis program of the patch, as it does for a
+damaged one. So it happens with changed or damaged files, not by a fault in the game's logic. Whether the game does
+it on purpose, as a protection against copies, is not known.
 
 ### 15. Six more reports
 
@@ -179,7 +188,7 @@ was only read in the code; none showed the fault.
 
 | Where | Report | Tested here |
 | --- | --- | --- |
-| A tomb, after pulling a lever | The green force field closes too fast, 7 strikes in the German version and 12 in another | Such fields are in Steamertown's crypt, not in the Tower. The first stays open for six seconds, which are the **12** strikes; the others in the game for 5, 10 and 12 seconds. None has 7 |
+| Tower, the way to the glasses | The green field in front of a door closes too fast, 7 strikes in the German version and 12 in another; also "always a few metres ahead of me", in spite of the fast shoes | From the code, not played: after the last of level 5's four beam switches the way is open for 6.5 seconds, about 12 strikes. The code also has 3.5 seconds, which are the **7**, for when a certain variable is set; nothing in our program ever sets it. So it is the long time here. (The similar fields in Steamertown's crypt were tested: 5, 6 and 12 seconds) |
 | Volcano, merchants' town | Crash after the bomb at the wall | The scene plays to its end, and the pipe behind the wall can be mended |
 | Ruins | The golden doors do not open | Which doors is not said. The one that opens by six switches does, if each is reached in time after the one before (5 to 13 seconds); otherwise all go back |
 | Canyon | The old man (Dagomar) does not appear after the rock is opened with the blue stone | He appears and hands over the red lens. He waits at a place up on the rocks, not at the opened one |
@@ -199,6 +208,36 @@ As the patches' own pages list it, all of it contained in version 1.04:
 
 The key 1.02 speaks of is not named. Bug 1 is still in the original's 1.04.
 
+### 17. The magic trial's timers multiply
+
+In the Ruins' trial of magic a timer looks at the twelve torches once a second and starts itself again. It is kept
+in a saved game, but entering the level starts one as well, also when a saved game is loaded. So every loading adds
+one. The Ruins have room for five timers. **A bug, reproduced:**
+
+| Loaded in this room | Torch timers | Places left for others |
+| --- | --- | --- |
+| not yet | 1 | 4 |
+| once | 2 | 3 |
+| three times | 4 | 1 |
+| four times or more | 5 | **none** |
+
+With no place left, nothing else that needs a timer starts in that level until it is entered anew. The torches
+themselves are still looked at. What the player notices of it has not been examined. In the code: the check
+`0x4ae150`, entering `0x4ac1d0`, the timers each frame from `0x4a9a67`. Not fixed.
+
+### 18. From the maker's forum, not examined yet
+
+Sunflowers' own forum is gone; some of it is in the web archive. Some there played the cover CD's version, the same
+program as here. Which version a report is from is mostly not said:
+
+| Where | Report |
+| --- | --- |
+| Everywhere | Close combat weapons get stuck in the charged blow and do nothing more; a charged blow, or saving and loading, helps |
+| Ruins, the trial of magic | The torches are right, but the door does not open; saving and loading helps. "The game likes to hang there" |
+| Hive, level 7 | The bridge at the second pillar does not come out; an older saved game helps |
+| Forest | Fiona is not beaten in spite of the potion, and some days later she is. The player had played without the potion before |
+| several | Known by their titles only: potions that activate themselves; a game that cannot be saved; the game hanging in the Forest; dynamite that does not go off in Steamertown's mine |
+
 ## Sources
 
 [Patch 1.02](https://web.archive.org/web/20010128001100/http://www.technomage.de:80/german/downloads/patch.html) and
@@ -207,6 +246,10 @@ The key 1.02 speaks of is not named. Bug 1 is still in the original's 1.04.
 [DxWnd forum](https://sourceforge.net/p/dxwnd/discussion/general/thread/a0278bfe66/), the
 [Russian FAQ](https://web.archive.org/web/20080315191503/http://www.ag.ru/cheats/technomage_return_of_eternity/14000)
 by Leonid Shestakov with BEFAR's additions,
-[My Abandonware](https://www.myabandonware.com/game/technomage-return-of-eternity-nbe),
+[My Abandonware](https://www.myabandonware.com/game/technomage-return-of-eternity-nbe), the maker's
+[technical FAQ](https://web.archive.org/web/20010124044800/http://www.technomage.de:80/german/faq/index.html) and its
+forum ([the keys](https://web.archive.org/web/20050802110422/http://forum.sunflowers.de:80/archive/index.php/t-3548.html),
+[the weapons](https://web.archive.org/web/20051004043746/http://forum.sunflowers.de:80/archive/index.php/t-3792-p-4.html),
+[the torches](https://web.archive.org/web/20050409002730/http://forum.sunflowers.de:80/showthread.php?t=3976&amp)),
 [adventurespiele.net](https://www.adventurespiele.net/module-pnForum-viewtopic-topic-40-start-15.htm) and
 [issue #8](https://github.com/GameRecomp/TechnoMageRecomp/issues/8).
