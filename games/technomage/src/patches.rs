@@ -2529,6 +2529,9 @@ fn read_input(c: &mut Cpu) {
         (m.ld32(CHEAT_MODE) as u8).min(2),
         std::sync::atomic::Ordering::Relaxed,
     );
+    if blow_let_go(m) {
+        call_guest(c, SHOW_CHARGE, &[0]);
+    }
     let ox = wide_margin() as i16;
     let hero = m.ld32(HERO);
     if ox == 0 || hero == 0 {
@@ -3777,6 +3780,46 @@ fn tower_enter(c: &mut Cpu) {
     let m = c.mem();
     mend_timers(m, m.ld32(TOWER_STATE), TOWER_TIMERS_USED);
     call_original(c, TOWER_ENTER);
+}
+
+// --- The charged blow (docs/ORIGINAL-BUGS.md, 19) -----------------------------------------------
+
+/// The game's flags while the hero is played, with no menu, map or talk open.
+const HERO_PLAYED: u32 = 0x800;
+/// 0 from a blow's start until the game has seen its button let go, then 1.
+const BLOW_LET_GO: u32 = 0x0055_9880;
+/// How long the button is held, and the charge gathered after that.
+const BLOW_HELD: u32 = 0x0059_a464;
+const BLOW_CHARGE: u32 = 0x0059_13cc;
+/// The buttons down at the last look at the devices (`u16`), and the action's.
+const BUTTONS_DOWN: u32 = 0x0080_88c0;
+const ACTION: u16 = 0x80;
+/// Not 0 while a demo plays, whose buttons do not come from the devices.
+const DEMO: u32 = 0x0059_c374;
+/// Shows the charge on the weapon (its argument; 0 ends it).
+const SHOW_CHARGE: u32 = 0x0040_146a;
+
+/// A deviation from the original game: a blow charges until the game sees its button let go,
+/// which it looks for only in the frames the hero is played. Let go while the map or the quest log
+/// is open, or before a blow that was asked for a moment too early begins (after a charged one), it
+/// is never seen: the hero goes on charging by himself, and the next press starts a new blow
+/// without clearing the charge. From then on every plain blow counts as part of a charged one and
+/// hits nobody, in every level and after loading as well, until a blow is charged anew. Here a
+/// blow whose button is up is let go, before anything is charged. True if a charge must be ended,
+/// too (not seen so far).
+fn blow_let_go(m: Mem) -> bool {
+    if m.ld32(BLOW_LET_GO) != 0
+        || m.ld32(GAME_FLAGS) != HERO_PLAYED
+        || m.ld16(BUTTONS_DOWN) & ACTION != 0
+        || m.ld32(DEMO) != 0
+    {
+        return false;
+    }
+    m.st32(BLOW_LET_GO, 1);
+    m.st32(BLOW_HELD, 0);
+    let charge = m.ld32(BLOW_CHARGE);
+    m.st32(BLOW_CHARGE, 0);
+    charge != 0
 }
 
 /// Install the hooks (the addresses `game.toml` routes through the dispatcher).

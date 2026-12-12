@@ -276,6 +276,13 @@
           <li xml:lang="es">Fuentes suavizadas: sin rayas negras en el libro de partidas guardadas</li>
           <li xml:lang="nl">Gladde letters: geen zwarte streepjes meer in het boek met opgeslagen spellen</li>
           <li xml:lang="cs">Vyhlazená písma: v knize uložených her už nejsou černé čárky</li>
+          <li>Close combat weapons no longer stop hitting after a charged blow</li>
+          <li xml:lang="de">Nahkampfwaffen treffen nach einem aufgeladenen Schlag weiterhin</li>
+          <li xml:lang="fr">Les armes de mêlée ne cessent plus de toucher après un coup chargé</li>
+          <li xml:lang="it">Le armi da mischia non smettono più di colpire dopo un colpo caricato</li>
+          <li xml:lang="es">Las armas cuerpo a cuerpo ya no dejan de acertar tras un golpe cargado</li>
+          <li xml:lang="nl">Wapens voor het gevecht van dichtbij blijven raken na een opgeladen slag</li>
+          <li xml:lang="cs">Zbraně na blízko po nabitém úderu nepřestávají zasahovat</li>
           <li>Czech, an unofficial translation of the texts by Ondřej Regal (speech and videos in English)</li>
           <li xml:lang="de">Tschechisch, eine inoffizielle Übersetzung der Texte von Ondřej Regal (Sprachausgabe und Videos englisch)</li>
           <li xml:lang="fr">Le tchèque, une traduction non officielle des textes par Ondřej Regal (voix et vidéos en anglais)</li>

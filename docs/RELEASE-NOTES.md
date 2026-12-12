@@ -2,8 +2,8 @@
 
 ## v1.0.6
 
-Czech, an unofficial translation, in the game, on the converter page and in its player. Fixes for two of the
-original's bugs in the Tower (keys that did not appear, a door that stayed shut), for people
+Czech, an unofficial translation, in the game, on the converter page and in its player. Fixes for three of the
+original's bugs (keys in the Tower that did not appear, a door there that stayed shut, weapons that hit nobody), for people
 who came up inside the picture in widescreen and for black dashes in the saved games' book. Convert your game again
 with the new converter (the converter page's player does so by itself); saved games and settings stay where they
 are.
@@ -25,6 +25,9 @@ are.
 - **The Tower's door with the torches** (a bug of the original game): after saving and loading twice in its level it
   did not open any more, whatever torches were lit. Saved games where this has happened work again as well. The
   original's other bugs: [ORIGINAL-BUGS.md](ORIGINAL-BUGS.md).
+- **Weapons that hit nobody any more** (a bug of the original game, known from the last fight): with a mysticism of
+  21 the hero could go on charging a blow by himself, and from then on no plain blow of a sword, hammer or axe hit
+  anybody, also after loading. It took no more than a quick click after a charged blow.
 - **Widescreen, people at the far side** (seen in ultrawide): people and creatures came up only some way inside the
   picture's side, and the farthest ones stood on their heads and twice as large for a moment; they are there from
   the edge of what is drawn on, the right way up.
