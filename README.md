@@ -105,9 +105,9 @@ changes to how the game is run and shown, made by the project's patches
 - **Manual** (in the main menu): the manual that came with the game, shown over it. In German the one from the
   cover CD; in every other language the English one, which no archived CD has: the PlayStation version's, scanned,
   which the converter takes from archive.org (15 MB; the game works without it). It is scrolled with the wheel, the
-  arrows, the left stick or a finger (the page runs on when let go), moved by dragging, and zoomed with Ctrl and the
-  wheel, +, -, L2 and R2, two fingers, a double tap or the buttons on the screen; Page Up and Page Down, L1 and R1
-  turn the page. Escape, circle or the × closes it.
+  arrows, the left stick, a finger (the page runs on when let go) or the scroll bar at the right, moved by dragging,
+  and zoomed with Ctrl and the wheel, +, -, L2 and R2, two fingers, a double tap or the buttons on the screen; Page Up
+  and Page Down, L1 and R1 turn the page. Escape, circle or the × closes it.
 - **Videos end with a click** of the left mouse button, however short (the game missed some), or with Escape.
 - **Skip intro videos** (in "Options", kept): the logos at the start and the intro of a new game are not played.
 - **Resolution** (in "Configure graphics", kept): original (640×480), 1.5×, 2×, 2.5×, 3× or native, the size of

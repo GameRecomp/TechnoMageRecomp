@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The picture: the pages over a dark ground, the buttons, the page's number.
+//! The picture: the pages over a dark ground, the buttons, the scroll bar, the page's number.
 
 use crate::pages::{Pages, Raster};
 use crate::view::{Button, View, BUTTONS};
@@ -106,6 +106,26 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> f32 {
     dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - r
 }
 
+/// A rectangle (left, top, width, height) with round corners, covering by `a`; with `rim` only a
+/// line of that width along its edge.
+fn fill(
+    f: &mut Frame,
+    (x, y, w, h): (f32, f32, f32, f32),
+    (r, rim): (f32, Option<f32>),
+    c: [f32; 3],
+    a: f32,
+) {
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    for py in y.floor() as i32..=(y + h).ceil() as i32 {
+        for px in x.floor() as i32..=(x + w).ceil() as i32 {
+            let (u, v) = (px as f32 + 0.5 - cx, py as f32 + 0.5 - cy);
+            let d = rounded(u, v, w / 2.0, h / 2.0, r);
+            let d = rim.map_or(d, |rim| (d + rim / 2.0).abs() - rim / 2.0);
+            f.over(px, py, c, (0.5 - d).clamp(0.0, 1.0) * a);
+        }
+    }
+}
+
 /// A stroke's distance (its middle line from `a` to `b`).
 fn stroke(x: f32, y: f32, a: (f32, f32), b: (f32, f32)) -> f32 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -145,6 +165,30 @@ fn button(f: &mut Frame, b: Button, (x, y, side): (f32, f32, f32), held: bool) {
     }
 }
 
+/// The scroll bar, as the buttons it lies between: a dark rail with a gold rim, a gold thumb.
+fn bar(f: &mut Frame, v: &View) {
+    let Some(b) = v.bar() else {
+        return;
+    };
+    let (body, line) = if v.bar_held() {
+        (DARK_HELD, GOLD_BRIGHT)
+    } else {
+        (DARK, GOLD)
+    };
+    let rail = (b.x, b.top, b.width, b.length);
+    let rim = (b.width * 0.15).max(1.0);
+    fill(f, rail, (b.width / 2.0, None), body, 0.78);
+    fill(f, rail, (b.width / 2.0, Some(rim)), line, 1.0);
+    let w = b.width - 4.0 * rim;
+    let thumb = (
+        b.x + 2.0 * rim,
+        b.thumb + 2.0 * rim,
+        w,
+        b.thumb_length - 4.0 * rim,
+    );
+    fill(f, thumb, (w / 2.0, None), line, 1.0);
+}
+
 /// The page's number and how many there are, at the bottom right.
 fn number(f: &mut Frame, v: &View, font: &[u8]) {
     use ab_glyph::{Font, ScaleFont};
@@ -160,19 +204,7 @@ fn number(f: &mut Frame, v: &View, font: &[u8]) {
     let edge = f.width.min(f.height) as f32 * 0.025;
     let (w, h) = (width + 2.0 * pad, high);
     let (x, y) = (f.width as f32 - edge - w, f.height as f32 - edge - h);
-    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
-    for py in y.floor() as i32..=(y + h).ceil() as i32 {
-        for px in x.floor() as i32..=(x + w).ceil() as i32 {
-            let d = rounded(
-                px as f32 + 0.5 - cx,
-                py as f32 + 0.5 - cy,
-                w / 2.0,
-                h / 2.0,
-                h * 0.25,
-            );
-            f.over(px, py, DARK, (0.5 - d).clamp(0.0, 1.0) * 0.78);
-        }
-    }
+    fill(f, (x, y, w, h), (h * 0.25, None), DARK, 0.78);
     let base = y + (h + font.ascent() + font.descent()) / 2.0;
     let mut at = x + pad;
     for c in text.chars() {
@@ -209,6 +241,7 @@ pub fn frame(v: &View, pages: &Pages, (width, height): (u32, u32), font: &[u8]) 
     for b in BUTTONS {
         button(&mut f, b, v.button(b), v.held(b));
     }
+    bar(&mut f, v);
     number(&mut f, v, font);
     f
 }

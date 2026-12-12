@@ -48,6 +48,18 @@ pub enum Button {
 
 pub const BUTTONS: [Button; 3] = [Button::Close, Button::ZoomIn, Button::ZoomOut];
 
+/// The scroll bar (pixels): its rail from `top`, `length` long, and the part of it that stands for
+/// what is on the screen.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Bar {
+    pub x: f32,
+    pub width: f32,
+    pub top: f32,
+    pub length: f32,
+    pub thumb: f32,
+    pub thumb_length: f32,
+}
+
 /// A page's place in the document (points): left, top, width, height.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Place {
@@ -57,7 +69,16 @@ pub struct Place {
     pub h: f32,
 }
 
-/// A finger or the mouse's button, down on the page.
+/// What a finger came down on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum On {
+    Page,
+    Button(Button),
+    /// The scroll bar: this far below its thumb's top.
+    Bar(f32),
+}
+
+/// A finger or the mouse's button, down on the screen.
 struct Finger {
     id: u64,
     at: (f32, f32),
@@ -65,8 +86,7 @@ struct Finger {
     from: (f32, f32),
     since: f64,
     moved: bool,
-    /// The button it came down on.
-    button: Option<Button>,
+    on: On,
 }
 
 /// The mouse as a finger's number.
@@ -189,7 +209,7 @@ impl View {
     /// Whether the zoom is on its way: pages are drawn sharp once it has arrived.
     pub fn zooming(&self) -> bool {
         self.zoom_to.is_some()
-            || self.fingers.iter().filter(|f| f.button.is_none()).count() > 1
+            || self.fingers.iter().filter(|f| f.on == On::Page).count() > 1
             || self.zoom_held() != 0.0
     }
 
@@ -272,14 +292,81 @@ impl View {
 
     /// Whether a finger or the mouse holds a button.
     pub fn held(&self, b: Button) -> bool {
-        self.fingers.iter().any(|f| f.button == Some(b))
+        self.fingers.iter().any(|f| f.on == On::Button(b))
     }
 
-    fn hit(&self, (x, y): (f32, f32)) -> Option<Button> {
-        BUTTONS.into_iter().find(|&b| {
+    /// The scroll bar, between the buttons at the right; none where the document fits on the
+    /// screen, or the screen is too low for one.
+    pub fn bar(&self) -> Option<Bar> {
+        let (x, y, side) = self.button(Button::Close);
+        let edge = y;
+        let top = y + side + edge;
+        let length = self.button(Button::ZoomIn).1 - edge - top;
+        let shown = self.screen.1 / self.scale() / self.doc.1;
+        if shown >= 1.0 || length < 1.5 * side {
+            return None;
+        }
+        let thumb_length = (length * shown).max(side * 0.8);
+        let (first, way) = self.way();
+        let part = ((self.at.1 - first) / way).clamp(0.0, 1.0);
+        let width = side * 0.3;
+        Some(Bar {
+            x: x + (side - width) / 2.0,
+            width,
+            top,
+            length,
+            thumb: top + part * (length - thumb_length),
+            thumb_length,
+        })
+    }
+
+    /// Whether a finger or the mouse holds the scroll bar.
+    pub fn bar_held(&self) -> bool {
+        self.fingers.iter().any(|f| matches!(f.on, On::Bar(_)))
+    }
+
+    /// Where the screen's middle is at the document's top, and how far it goes down from there.
+    fn way(&self) -> (f32, f32) {
+        let half = self.screen.1 / 2.0 / self.scale();
+        (half, (self.doc.1 - 2.0 * half).max(1e-3))
+    }
+
+    /// The scroll bar's thumb to `y`, held `grip` below its top.
+    fn drag_bar(&mut self, y: f32, grip: f32) {
+        let Some(b) = self.bar() else {
+            return;
+        };
+        self.stop();
+        let part = (y - grip - b.top) / (b.length - b.thumb_length);
+        let (first, way) = self.way();
+        self.at.1 = first + part.clamp(0.0, 1.0) * way;
+        self.clamp();
+        self.changed = true;
+    }
+
+    /// What is at a place of the screen. The scroll bar is as wide there as the buttons; the mouse
+    /// takes it anywhere (the thumb comes to it), a finger only by its thumb: one beside it moves
+    /// the page, as everywhere at the screen's edge.
+    fn hit(&self, (x, y): (f32, f32), mouse: bool) -> On {
+        let on = BUTTONS.into_iter().find(|&b| {
             let (bx, by, side) = self.button(b);
             (bx..bx + side).contains(&x) && (by..by + side).contains(&y)
-        })
+        });
+        if let Some(b) = on {
+            return On::Button(b);
+        }
+        let (bx, _, side) = self.button(Button::Close);
+        let Some(b) = self.bar().filter(|_| (bx..bx + side).contains(&x)) else {
+            return On::Page;
+        };
+        let more = if mouse { 0.0 } else { side * 0.25 };
+        if (b.thumb - more..b.thumb + b.thumb_length + more).contains(&y) {
+            On::Bar(y - b.thumb)
+        } else if mouse && (b.top..b.top + b.length).contains(&y) {
+            On::Bar(b.thumb_length / 2.0)
+        } else {
+            On::Page
+        }
     }
 
     /// Keep the document on the screen: its edges at the screen's at most, in the middle where it
@@ -481,12 +568,12 @@ impl View {
         }
     }
 
-    /// The fingers on the page, not on a button: their middle and how far apart two are.
+    /// The fingers on the page, not on a button or the scroll bar: their middle and how far apart two are.
     fn grip(&self) -> Option<((f32, f32), f32)> {
         let on: Vec<(f32, f32)> = self
             .fingers
             .iter()
-            .filter(|f| f.button.is_none())
+            .filter(|f| f.on == On::Page)
             .map(|f| f.at)
             .take(2)
             .collect();
@@ -504,19 +591,23 @@ impl View {
         match phase {
             Phase::Start => {
                 self.fingers.retain(|f| f.id != id);
-                let button = self.hit(at);
+                let on = self.hit(at, id == MOUSE);
                 self.fingers.push(Finger {
                     id,
                     at,
                     from: at,
                     since: self.now,
                     moved: false,
-                    button,
+                    on,
                 });
                 self.track.clear();
-                match button {
-                    Some(b) => self.press(b),
-                    None => {
+                match on {
+                    On::Button(b) => self.press(b),
+                    On::Bar(grip) => {
+                        self.zoom_to = None;
+                        self.drag_bar(at.1, grip);
+                    }
+                    On::Page => {
                         self.stop();
                         self.zoom_to = None;
                     }
@@ -530,8 +621,10 @@ impl View {
                 };
                 f.at = at;
                 f.moved |= (at.0 - f.from.0).hypot(at.1 - f.from.1) > far;
-                if f.button.is_some() {
-                    return;
+                match f.on {
+                    On::Page => {}
+                    On::Button(_) => return,
+                    On::Bar(grip) => return self.drag_bar(at.1, grip),
                 }
                 let (Some((a, apart)), Some((b, now_apart))) = (before, self.grip()) else {
                     return;
@@ -548,9 +641,10 @@ impl View {
                     return;
                 };
                 let f = self.fingers.remove(i);
-                if let Some(b) = f.button {
+                if f.on != On::Page {
                     self.changed = true;
-                    self.closed |= b == Button::Close && self.hit(at) == Some(b);
+                    let close = On::Button(Button::Close);
+                    self.closed |= f.on == close && self.hit(at, id == MOUSE) == close;
                     return;
                 }
                 if id == MOUSE || self.grip().is_some() {
@@ -865,6 +959,57 @@ mod tests {
         let at = middle(&v, Button::Close);
         click(&mut v, at);
         assert!(v.closed());
+    }
+
+    #[test]
+    fn the_scroll_bar() {
+        let mut v = View::new(&TEN, 1280, 720);
+        let b = v.bar().expect("a bar");
+        assert!((b.thumb - b.top).abs() < 0.01, "at the top: {b:?}");
+        let (_, y, side) = v.button(Button::Close);
+        assert!(b.top > y + side && b.top + b.length < v.button(Button::ZoomIn).1);
+        let x = b.x + b.width / 2.0;
+        let mouse = |v: &mut View, y: f32| {
+            v.input(Input::Cursor {
+                x: x as i32,
+                y: y as i32,
+            });
+        };
+        let press = |v: &mut View, down| v.input(Input::MouseButton { button: 0, down });
+        // Taken by its thumb it stays where it is, then goes with the mouse, also beyond its end.
+        mouse(&mut v, b.thumb + 5.0);
+        press(&mut v, true);
+        assert!(v.bar_held() && (v.bar().unwrap().thumb - b.thumb).abs() < 1.0);
+        mouse(&mut v, b.thumb + 105.0);
+        assert!((v.bar().unwrap().thumb - b.thumb - 100.0).abs() < 1.5);
+        mouse(&mut v, 719.0);
+        let end = v.bar().unwrap();
+        assert!((end.thumb + end.thumb_length - end.top - end.length).abs() < 0.01);
+        assert_eq!(v.number(), 9);
+        press(&mut v, false);
+        assert!(!v.bar_held());
+        // A click on the rail goes there.
+        mouse(&mut v, b.top + b.length / 2.0);
+        press(&mut v, true);
+        press(&mut v, false);
+        assert!((4..=5).contains(&v.number()), "{}", v.number());
+        // A finger on the rail moves the page, on the thumb the bar; let go, nothing runs on.
+        let at = v.bar().unwrap();
+        finger(&mut v, 1, Phase::Start, x, at.top + 2.0);
+        assert!(!v.bar_held());
+        finger(&mut v, 1, Phase::End, x, at.top + 2.0);
+        let y = at.thumb + at.thumb_length / 2.0;
+        finger(&mut v, 1, Phase::Start, x, y);
+        assert!(v.bar_held());
+        v.tick(10.0);
+        finger(&mut v, 1, Phase::Move, x, y - 50.0);
+        assert!((at.thumb - v.bar().unwrap().thumb - 50.0).abs() < 0.5);
+        finger(&mut v, 1, Phase::End, x, y - 50.0);
+        v.take_changed();
+        run(&mut v, 500);
+        assert!(!v.take_changed() && v.zoom == 1.0);
+        // One page needs none.
+        assert_eq!(View::new(&TEN[..1], 1280, 720).bar(), None);
     }
 
     #[test]

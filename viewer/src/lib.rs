@@ -5,11 +5,11 @@
 //!
 //! | | move | zoom | page | close |
 //! |---|---|---|---|---|
-//! | mouse | wheel, dragging | Ctrl and wheel, + and - on the screen | | × on the screen |
+//! | mouse | wheel, dragging, the scroll bar | Ctrl and wheel, + and - on the screen | | × on the screen |
 //! | touchpad | two fingers | pinch (in a browser) | | |
 //! | keyboard | arrows | +, -, 0 | Page Up, Page Down, Home, End | Escape |
 //! | gamepad | stick, directional buttons | L2, R2 | L1, R1 | circle, start |
-//! | fingers | one (it runs on) | two, a double tap, + and - | | × |
+//! | fingers | one (it runs on), the scroll bar's thumb | two, a double tap, + and - | | × |
 //!
 //! The page's number is at the bottom right. Pages are drawn by `hayro`, in plain Rust.
 
