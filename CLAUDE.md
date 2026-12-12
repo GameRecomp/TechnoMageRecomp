@@ -12,7 +12,7 @@ projects there is **no C anywhere** (not even for lifted code) and **no SDL**. S
 **v1.0.1 released** (2026-11-30; v1.0.0 on 2026-11-29). M0–M9 done (docs/PLAN.md). The game is
 playable from the intro to the end (the maintainer played it through, with saving and loading), natively (Bevy
 window, Direct3D on wgpu) and in the browser (`technomage-web` + `web/player.js`, JSPI, WebGL2), in German,
-English, French, Italian and Spanish. The converter (CLI and page) builds packages from the archive.org media for
+English, French, Italian, Spanish and Dutch. The converter (CLI and page) builds packages from the archive.org media for
 Windows and Linux (x86-64, ARM64), macOS, Android, iOS (sideloaded) and the browser. Every system checked by hand by
 the maintainer. Since 2026-12-11 also the Nintendo Switch (homebrew `.nro`: Bevy and wgpu on Mesa's GLES, all of it
 in `platform/src/horizon/`, built by `tools/build-switch` in devkitPro's image; tested in Ryubing with

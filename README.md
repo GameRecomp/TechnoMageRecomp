@@ -32,8 +32,8 @@ Each is pinned by its checksum ([docs/TARGETS.md](docs/TARGETS.md)).
 
 ## State
 
-**Version 1.0: the whole game is playable**, from the intro to the end, in German, English, French, Italian and
-Spanish, with saving and loading, sound, speech and the cut scenes; Direct3D on the GPU (WebGL2 in the browser).
+**Version 1.0: the whole game is playable**, from the intro to the end, in German, English, French, Italian,
+Spanish and Dutch, with saving and loading, sound, speech and the cut scenes; Direct3D on the GPU (WebGL2 in the browser).
 Checked by hand on Windows, Linux and macOS (x86-64 and ARM64 where offered), on Android and iOS devices and in
 the browser. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and
 [docs/PLAN.md](docs/PLAN.md).

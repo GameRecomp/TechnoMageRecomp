@@ -13,12 +13,14 @@
   <name xml:lang="fr">TechnoMage – En quête de l'éternité</name>
   <name xml:lang="it">TechnoMage – Ritorno dell'eternità</name>
   <name xml:lang="es">TechnoMage – El retorno de la Eternidad</name>
+  <name xml:lang="nl">TechnoMage – De Terugkeer der Eeuwigheid</name>
 
   <summary>Action role-playing game from 2000, recompiled from your own copy</summary>
   <summary xml:lang="de">Action-Rollenspiel von 2000, neu übersetzt aus deiner eigenen Kopie</summary>
   <summary xml:lang="fr">Jeu d'action et de rôle de 2000, recompilé à partir de votre propre copie</summary>
   <summary xml:lang="it">Gioco di ruolo d'azione del 2000, ricompilato dalla tua copia</summary>
   <summary xml:lang="es">Juego de rol de acción de 2000, recompilado a partir de tu propia copia</summary>
+  <summary xml:lang="nl">Actie-rollenspel uit 2000, opnieuw gecompileerd uit je eigen exemplaar</summary>
 
   <developer id="io.github.gamerecomp">
     <name>GameRecomp</name>
@@ -50,32 +52,45 @@
       Melvin, hijo de ambos, recorres ocho mundos, de Dreamertown a las Ruinas, luchando con espada y magia,
       resolviendo acertijos y hablando con la gente que encuentras.
     </p>
+    <p xml:lang="nl">
+      De Steamers bouwen machines, de Dreamers bedrijven magie, en de twee volken leven gescheiden. Als Melvin,
+      zoon van beide, trek je door acht werelden, van Dreamertown tot de ruïnes: je vecht met zwaard en magie,
+      lost raadsels op en praat met de mensen die je tegenkomt.
+    </p>
     <p>
       This is the original game by Sunflowers, recompiled to native code: no emulator, no Wine. The game's files
       come from your own copy; the converter downloads it from archive.org or takes the CD you have. It plays
-      from the intro to the end, in German, English, French, Italian and Spanish, with:
+      from the intro to the end, in German, English, French, Italian, Spanish and Dutch, with:
     </p>
     <p xml:lang="de">
       Dies ist das Originalspiel von Sunflowers, neu übersetzt in nativen Code: kein Emulator, kein Wine. Die
       Dateien des Spiels stammen aus deiner eigenen Kopie; der Konverter lädt sie von archive.org oder nimmt die
-      CD, die du hast. Es ist vom Intro bis zum Ende spielbar, auf Deutsch, Englisch, Französisch, Italienisch
-      und Spanisch, mit:
+      CD, die du hast. Es ist vom Intro bis zum Ende spielbar, auf Deutsch, Englisch, Französisch, Italienisch,
+      Spanisch und Niederländisch, mit:
     </p>
     <p xml:lang="fr">
       Il s'agit du jeu original de Sunflowers, recompilé en code natif : ni émulateur, ni Wine. Les fichiers du
       jeu viennent de votre propre copie ; le convertisseur la télécharge depuis archive.org ou utilise le CD
-      que vous avez. Le jeu se joue de l'introduction à la fin, en allemand, anglais, français, italien et
-      espagnol, avec :
+      que vous avez. Le jeu se joue de l'introduction à la fin, en allemand, anglais, français, italien,
+      espagnol et néerlandais, avec :
     </p>
     <p xml:lang="it">
       È il gioco originale di Sunflowers, ricompilato in codice nativo: niente emulatore, niente Wine. I file del
       gioco provengono dalla tua copia; il convertitore la scarica da archive.org o usa il CD che hai. Si gioca
-      dall'introduzione alla fine, in tedesco, inglese, francese, italiano e spagnolo, con:
+      dall'introduzione alla fine, in tedesco, inglese, francese, italiano, spagnolo e
+      olandese, con:
     </p>
     <p xml:lang="es">
       Es el juego original de Sunflowers, recompilado a código nativo: sin emulador y sin Wine. Los archivos del
       juego proceden de tu propia copia; el conversor la descarga de archive.org o usa el CD que tengas. Se
-      juega de la introducción al final, en alemán, inglés, francés, italiano y español, con:
+      juega de la introducción al final, en alemán, inglés, francés, italiano, español y
+      neerlandés, con:
+    </p>
+    <p xml:lang="nl">
+      Dit is het oorspronkelijke spel van Sunflowers, opnieuw gecompileerd naar native code: geen emulator, geen
+      Wine. De bestanden van het spel komen uit je eigen exemplaar; de converter downloadt het van archive.org
+      of neemt de cd die je hebt. Het is speelbaar van de intro tot het einde, in het Duits, Engels, Frans,
+      Italiaans, Spaans en Nederlands, met:
     </p>
     <ul>
       <li>Higher resolutions up to your screen's, and widescreen up to 32:9 without stretching</li>
@@ -83,21 +98,25 @@
       <li xml:lang="fr">des résolutions plus élevées, jusqu'à celle de votre écran, et l'écran large jusqu'en 32:9 sans étirement</li>
       <li xml:lang="it">risoluzioni più alte fino a quella del tuo schermo e widescreen fino a 32:9 senza deformazioni</li>
       <li xml:lang="es">resoluciones más altas hasta la de tu pantalla, y pantalla panorámica hasta 32:9 sin estirar</li>
+      <li xml:lang="nl">hogere resoluties tot die van je scherm, en breedbeeld tot 32:9 zonder uitrekken</li>
       <li>Smooth textures and sharp fonts at any size</li>
       <li xml:lang="de">glatten Texturen und scharfen Schriften in jeder Größe</li>
       <li xml:lang="fr">des textures lissées et des polices nettes à toute taille</li>
       <li xml:lang="it">texture levigate e caratteri nitidi a qualsiasi dimensione</li>
       <li xml:lang="es">texturas suavizadas y fuentes nítidas a cualquier tamaño</li>
+      <li xml:lang="nl">gladde texturen en scherpe letters op elke grootte</li>
       <li>Gamepads, as the PlayStation version's pad, with vibration</li>
       <li xml:lang="de">Gamepads, wie das Pad der PlayStation-Fassung, mit Vibration</li>
       <li xml:lang="fr">les manettes, comme celle de la version PlayStation, avec vibration</li>
       <li xml:lang="it">gamepad, come il controller della versione PlayStation, con vibrazione</li>
       <li xml:lang="es">mandos, como el de la versión de PlayStation, con vibración</li>
+      <li xml:lang="nl">gamepads, zoals de controller van de PlayStation-versie, met trilfunctie</li>
       <li>Antialiasing, a frame rate limit and a hardware mouse pointer</li>
       <li xml:lang="de">Kantenglättung, einer Begrenzung der Bildrate und einem Hardware-Mauszeiger</li>
       <li xml:lang="fr">l'anticrénelage, une limite d'images par seconde et un pointeur de souris matériel</li>
       <li xml:lang="it">antialiasing, un limite ai fotogrammi al secondo e un puntatore del mouse hardware</li>
       <li xml:lang="es">antialiasing, un límite de fotogramas por segundo y un puntero de ratón por hardware</li>
+      <li xml:lang="nl">anti-aliasing, een limiet voor het aantal beelden per seconde en een hardwaremuisaanwijzer</li>
     </ul>
     <p>The game is the property of its rights holders. This program contains no game code; it runs the code of
       your copy.</p>
@@ -109,6 +128,8 @@
       codice del gioco; esegue il codice della tua copia.</p>
     <p xml:lang="es">El juego es propiedad de sus titulares de derechos. Este programa no contiene código del
       juego; ejecuta el código de tu copia.</p>
+    <p xml:lang="nl">Het spel is eigendom van zijn rechthebbenden. Dit programma bevat geen code van het
+      spel; het voert de code van jouw exemplaar uit.</p>
   </description>
 
   <launchable type="desktop-id">io.github.gamerecomp.technomagerecomp.desktop</launchable>
@@ -150,6 +171,10 @@
     <keyword xml:lang="es">aventura</keyword>
     <keyword xml:lang="es">fantasía</keyword>
     <keyword xml:lang="es">steampunk</keyword>
+    <keyword xml:lang="nl">actie-rollenspel</keyword>
+    <keyword xml:lang="nl">avontuur</keyword>
+    <keyword xml:lang="nl">fantasy</keyword>
+    <keyword xml:lang="nl">steampunk</keyword>
   </keywords>
 
   <!-- The game's languages (its texts, speech and videos): the package holds the one converted. -->
@@ -189,32 +214,37 @@
     <release version="1.0.6" date="2026-12-12" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.6</url>
       <description>
-        <p>Fixes for people at the far side in widescreen and for the saved games' book.</p>
-        <p xml:lang="de">Korrekturen für Personen am Bildrand im Breitbild und für das Buch der Spielstände.</p>
-        <p xml:lang="fr">Des corrections pour les personnages au bord de l'image en écran large et pour le livre des sauvegardes.</p>
-        <p xml:lang="it">Correzioni per i personaggi ai bordi dell'immagine nello schermo panoramico e per il libro dei salvataggi.</p>
-        <p xml:lang="es">Correcciones para los personajes al borde de la imagen en pantalla panorámica y para el libro de partidas guardadas.</p>
+        <p>Fixes for two of the original's bugs in the Tower, for people at the far side in widescreen and for the saved games' book.</p>
+        <p xml:lang="de">Korrekturen für zwei Fehler des Originals im Turm, für Personen am Bildrand im Breitbild und für das Buch der Spielstände.</p>
+        <p xml:lang="fr">Des corrections pour deux bugs de l'original dans la Tour, pour les personnages au bord de l'image en écran large et pour le livre des sauvegardes.</p>
+        <p xml:lang="it">Correzioni per due bug dell'originale nella Torre, per i personaggi ai bordi dell'immagine nello schermo panoramico e per il libro dei salvataggi.</p>
+        <p xml:lang="es">Correcciones para dos errores del original en la Torre, para los personajes al borde de la imagen en pantalla panorámica y para el libro de partidas guardadas.</p>
+        <p xml:lang="nl">Oplossingen voor twee fouten van het origineel in de toren, voor personen aan de rand van het beeld in breedbeeld en voor het boek met opgeslagen spellen.</p>
         <ul>
           <li>The Tower: the copper and silver key also appear after leaving during the fight</li>
           <li xml:lang="de">Turm: Kupfer- und Silberschlüssel erscheinen auch, wenn man den Kampf zwischendurch verlassen hat</li>
           <li xml:lang="fr">La Tour : les clés de cuivre et d'argent apparaissent aussi si l'on a quitté le combat entre-temps</li>
           <li xml:lang="it">La Torre: le chiavi di rame e d'argento compaiono anche se si è lasciato il combattimento</li>
           <li xml:lang="es">La Torre: las llaves de cobre y de plata aparecen también si se abandonó el combate</li>
+          <li xml:lang="nl">De toren: de koperen en de zilveren sleutel verschijnen ook als je het gevecht tussendoor hebt verlaten</li>
           <li>The Tower: the door with the torches opens also after saving and loading several times</li>
           <li xml:lang="de">Turm: Die Tür mit den Fackeln öffnet sich auch nach mehrmaligem Speichern und Laden</li>
           <li xml:lang="fr">La Tour : la porte aux torches s'ouvre aussi après plusieurs sauvegardes et chargements</li>
           <li xml:lang="it">La Torre: la porta delle torce si apre anche dopo più salvataggi e caricamenti</li>
           <li xml:lang="es">La Torre: la puerta de las antorchas se abre también tras guardar y cargar varias veces</li>
+          <li xml:lang="nl">De toren: de deur met de fakkels gaat ook open na meermaals opslaan en laden</li>
           <li>Widescreen: people and creatures no longer come up inside the picture</li>
           <li xml:lang="de">Breitbild: Personen und Wesen tauchen nicht mehr mitten im Bild auf</li>
           <li xml:lang="fr">Écran large : les personnages et les créatures n'apparaissent plus au milieu de l'image</li>
           <li xml:lang="it">Schermo panoramico: personaggi e creature non compaiono più all'interno dell'immagine</li>
           <li xml:lang="es">Pantalla panorámica: los personajes y las criaturas ya no aparecen dentro de la imagen</li>
+          <li xml:lang="nl">Breedbeeld: personen en wezens duiken niet meer midden in het beeld op</li>
           <li>Smooth fonts: no black dashes in the saved games' book</li>
           <li xml:lang="de">Geglättete Schriften: keine schwarzen Striche im Buch der Spielstände</li>
           <li xml:lang="fr">Polices lissées : plus de tirets noirs dans le livre des sauvegardes</li>
           <li xml:lang="it">Caratteri levigati: niente più trattini neri nel libro dei salvataggi</li>
           <li xml:lang="es">Fuentes suavizadas: sin rayas negras en el libro de partidas guardadas</li>
+          <li xml:lang="nl">Gladde letters: geen zwarte streepjes meer in het boek met opgeslagen spellen</li>
         </ul>
       </description>
     </release>
@@ -226,27 +256,32 @@
         <p xml:lang="fr">Toutes les langues en un seul jeu, désormais avec le néerlandais, et la langue dans les options du jeu ; des corrections pour la souris et les vibrations.</p>
         <p xml:lang="it">Tutte le lingue in un solo gioco, ora con l'olandese, e la lingua nelle opzioni del gioco; correzioni per il mouse e la vibrazione.</p>
         <p xml:lang="es">Todos los idiomas en un solo juego, ahora con neerlandés, y el idioma en las opciones del juego; correcciones para el ratón y la vibración.</p>
+        <p xml:lang="nl">Alle talen in één spel, nu ook Nederlands, en de taal in de opties van het spel; oplossingen voor de muis en de trilfunctie.</p>
         <ul>
           <li>Every language in one game, Dutch among them; the system's language at the start, changed in the game's options</li>
           <li xml:lang="de">Alle Sprachen in einem Spiel, Niederländisch dabei; zu Beginn die Sprache des Systems, in den Optionen des Spiels änderbar</li>
           <li xml:lang="fr">Toutes les langues en un seul jeu, dont le néerlandais ; la langue du système au départ, modifiable dans les options du jeu</li>
           <li xml:lang="it">Tutte le lingue in un solo gioco, olandese compreso; all'inizio la lingua del sistema, modificabile nelle opzioni del gioco</li>
           <li xml:lang="es">Todos los idiomas en un solo juego, neerlandés incluido; al principio el idioma del sistema, cambiable en las opciones del juego</li>
+          <li xml:lang="nl">Alle talen in één spel, ook Nederlands; in het begin de taal van het systeem, te wijzigen in de opties van het spel</li>
           <li>The middle mouse button jumps</li>
           <li xml:lang="de">Die mittlere Maustaste springt</li>
           <li xml:lang="fr">Le bouton central de la souris fait sauter</li>
           <li xml:lang="it">Il tasto centrale del mouse fa saltare</li>
           <li xml:lang="es">El botón central del ratón salta</li>
+          <li xml:lang="nl">Met de middelste muisknop spring je</li>
           <li>A gamepad vibrates when the hero is hit, not at every jump</li>
           <li xml:lang="de">Ein Gamepad vibriert bei Treffern gegen den Helden, nicht bei jedem Sprung</li>
           <li xml:lang="fr">Une manette vibre quand le héros est touché, pas à chaque saut</li>
           <li xml:lang="it">Un gamepad vibra quando l'eroe viene colpito, non a ogni salto</li>
           <li xml:lang="es">Un mando vibra cuando el héroe recibe un golpe, no en cada salto</li>
+          <li xml:lang="nl">Een gamepad trilt als de held geraakt wordt, niet bij elke sprong</li>
           <li>Widescreen: a level's fog colour spans the whole width</li>
           <li xml:lang="de">Breitbild: Die Nebelfarbe eines Levels reicht über die ganze Breite</li>
           <li xml:lang="fr">Écran large : la couleur du brouillard d'un niveau couvre toute la largeur</li>
           <li xml:lang="it">Schermo panoramico: il colore della nebbia di un livello copre tutta la larghezza</li>
           <li xml:lang="es">Pantalla panorámica: el color de la niebla de un nivel cubre todo el ancho</li>
+          <li xml:lang="nl">Breedbeeld: de mistkleur van een level loopt over de hele breedte</li>
         </ul>
       </description>
     </release>
@@ -258,17 +293,20 @@
         <p xml:lang="fr">Une correction pour la lumière d'un téléporteur et les marchandises d'un marchand mal placées en écran large.</p>
         <p xml:lang="it">Una correzione per la luce di un teletrasporto e le merci di un mercante fuori posto nello schermo panoramico.</p>
         <p xml:lang="es">Una corrección para la luz de un teletransportador y las mercancías de un comerciante fuera de lugar en pantalla panorámica.</p>
+        <p xml:lang="nl">Een oplossing voor het licht van een teleporter en de waren van een handelaar, die in breedbeeld verschoven waren.</p>
         <ul>
           <li>Widescreen: a teleporter's column of light stands around the hero</li>
           <li xml:lang="de">Breitbild: Die Lichtsäule eines Teleporters steht um den Helden</li>
           <li xml:lang="fr">Écran large : la colonne de lumière d'un téléporteur entoure le héros</li>
           <li xml:lang="it">Schermo panoramico: la colonna di luce di un teletrasporto circonda l'eroe</li>
           <li xml:lang="es">Pantalla panorámica: la columna de luz de un teletransportador rodea al héroe</li>
+          <li xml:lang="nl">Breedbeeld: de lichtzuil van een teleporter staat om de held heen</li>
           <li>Widescreen: a merchant's wares and prices are in his window</li>
           <li xml:lang="de">Breitbild: Die Waren und Preise eines Händlers stehen in seinem Fenster</li>
           <li xml:lang="fr">Écran large : les marchandises et les prix d'un marchand sont dans sa fenêtre</li>
           <li xml:lang="it">Schermo panoramico: le merci e i prezzi di un mercante sono nella sua finestra</li>
           <li xml:lang="es">Pantalla panorámica: las mercancías y los precios de un comerciante están en su ventana</li>
+          <li xml:lang="nl">Breedbeeld: de waren en prijzen van een handelaar staan in zijn venster</li>
         </ul>
       </description>
     </release>
@@ -280,22 +318,26 @@
         <p xml:lang="fr">Une correction pour les plantages lors d'un changement de monde et après un cristal, et pour les effets mal placés en écran large.</p>
         <p xml:lang="it">Una correzione per gli arresti anomali al cambio di mondo e dopo un cristallo, e per gli effetti fuori posto in widescreen.</p>
         <p xml:lang="es">Una corrección para los cierres inesperados al cambiar de mundo y después de un cristal, y para los efectos fuera de lugar en pantalla panorámica.</p>
+        <p xml:lang="nl">Een oplossing voor het vastlopen bij het wisselen van wereld en na een kristal, en voor verschoven effecten in breedbeeld.</p>
         <ul>
           <li>The game no longer stops at a change of worlds or in the cutscene after a crystal</li>
           <li xml:lang="de">Das Spiel bricht beim Weltenwechsel und in der Zwischensequenz nach einem Kristall nicht mehr ab</li>
           <li xml:lang="fr">Le jeu ne s'arrête plus lors d'un changement de monde ni dans la cinématique après un cristal</li>
           <li xml:lang="it">Il gioco non si interrompe più al cambio di mondo né nella scena dopo un cristallo</li>
           <li xml:lang="es">El juego ya no se detiene al cambiar de mundo ni en la escena tras un cristal</li>
+          <li xml:lang="nl">Het spel stopt niet meer bij het wisselen van wereld of in de tussenscène na een kristal</li>
           <li>Widescreen: the light at the Magic Flower meets at the hero's hand again</li>
           <li xml:lang="de">Breitbild: Das Licht an der Mondblume trifft sich wieder an der Hand des Helden</li>
           <li xml:lang="fr">Écran large : la lumière de la Fleur magique se rejoint de nouveau à la main du héros</li>
           <li xml:lang="it">Widescreen: la luce del Fiore magico si riunisce di nuovo nella mano dell'eroe</li>
           <li xml:lang="es">Pantalla panorámica: la luz de la Flor mágica vuelve a unirse en la mano del héroe</li>
+          <li xml:lang="nl">Breedbeeld: het licht bij de maanbloem komt weer samen in de hand van de held</li>
           <li>Widescreen: sparkles, numbers over the world and dialogue windows as in 4:3</li>
           <li xml:lang="de">Breitbild: Funken, Zahlen über der Welt und Dialogfenster wie in 4:3</li>
           <li xml:lang="fr">Écran large : étincelles, nombres au-dessus du monde et fenêtres de dialogue comme en 4:3</li>
           <li xml:lang="it">Widescreen: scintille, numeri sopra il mondo e finestre di dialogo come in 4:3</li>
           <li xml:lang="es">Pantalla panorámica: chispas, números sobre el mundo y ventanas de diálogo como en 4:3</li>
+          <li xml:lang="nl">Breedbeeld: vonken, getallen boven de wereld en dialoogvensters zoals in 4:3</li>
         </ul>
       </description>
     </release>
@@ -307,17 +349,20 @@
         <p xml:lang="fr">Une correction pour Steamertown, où le jeu ne pouvait pas continuer.</p>
         <p xml:lang="it">Una correzione per Steamertown, dove il gioco non poteva proseguire.</p>
         <p xml:lang="es">Una corrección para Steamertown, donde el juego no podía continuar.</p>
+        <p xml:lang="nl">Een oplossing voor Steamertown, waar het spel niet verderging.</p>
         <ul>
           <li>Steamertown: the game no longer stops when a door, a switch or a person is used</li>
           <li xml:lang="de">Steamertown: Das Spiel bricht nicht mehr ab, wenn man Türen, Schalter oder Personen benutzt</li>
           <li xml:lang="fr">Steamertown : le jeu ne s'arrête plus quand on utilise une porte, un interrupteur ou un personnage</li>
           <li xml:lang="it">Steamertown: il gioco non si interrompe più quando si usa una porta, un interruttore o un personaggio</li>
           <li xml:lang="es">Steamertown: el juego ya no se detiene al usar una puerta, un interruptor o un personaje</li>
+          <li xml:lang="nl">Steamertown: het spel stopt niet meer als je een deur, een schakelaar of een persoon gebruikt</li>
           <li>Sound effects are no longer heard twice</li>
           <li xml:lang="de">Soundeffekte sind nicht mehr doppelt zu hören</li>
           <li xml:lang="fr">Les effets sonores ne s'entendent plus en double</li>
           <li xml:lang="it">Gli effetti sonori non si sentono più due volte</li>
           <li xml:lang="es">Los efectos de sonido ya no se oyen dos veces</li>
+          <li xml:lang="nl">Geluidseffecten zijn niet meer dubbel te horen</li>
         </ul>
       </description>
     </release>
@@ -329,22 +374,26 @@
         <p xml:lang="fr">Une correction pour Windows et des vidéos plus fluides.</p>
         <p xml:lang="it">Una correzione per Windows e video più fluidi.</p>
         <p xml:lang="es">Una corrección para Windows y vídeos más fluidos.</p>
+        <p xml:lang="nl">Een oplossing voor Windows, en vloeiendere video's.</p>
         <ul>
           <li>Windows: the game no longer stops as it starts; it draws with Vulkan</li>
           <li xml:lang="de">Windows: Das Spiel bricht beim Start nicht mehr ab; es zeichnet mit Vulkan</li>
           <li xml:lang="fr">Windows : le jeu ne s'arrête plus au démarrage ; il dessine avec Vulkan</li>
           <li xml:lang="it">Windows: il gioco non si interrompe più all'avvio; disegna con Vulkan</li>
           <li xml:lang="es">Windows: el juego ya no se detiene al iniciarse; dibuja con Vulkan</li>
+          <li xml:lang="nl">Windows: het spel stopt niet meer bij het starten; het tekent met Vulkan</li>
           <li>Windows: no console window, and the program has its icon</li>
           <li xml:lang="de">Windows: kein Konsolenfenster, und das Programm hat sein Symbol</li>
           <li xml:lang="fr">Windows : plus de fenêtre de console, et le programme a son icône</li>
           <li xml:lang="it">Windows: nessuna finestra di console, e il programma ha la sua icona</li>
           <li xml:lang="es">Windows: sin ventana de consola, y el programa tiene su icono</li>
+          <li xml:lang="nl">Windows: geen consolevenster, en het programma heeft zijn pictogram</li>
           <li>Videos no longer hold up the game</li>
           <li xml:lang="de">Videos halten das Spiel nicht mehr auf</li>
           <li xml:lang="fr">Les vidéos ne ralentissent plus le jeu</li>
           <li xml:lang="it">I video non rallentano più il gioco</li>
           <li xml:lang="es">Los vídeos ya no frenan el juego</li>
+          <li xml:lang="nl">Video's houden het spel niet meer op</li>
         </ul>
       </description>
     </release>
@@ -356,6 +405,7 @@
         <p xml:lang="fr">La première version : le jeu entier, de l'introduction à la fin, en cinq langues.</p>
         <p xml:lang="it">La prima versione: il gioco completo, dall'introduzione alla fine, in cinque lingue.</p>
         <p xml:lang="es">La primera versión: el juego completo, de la introducción al final, en cinco idiomas.</p>
+        <p xml:lang="nl">De eerste versie: het hele spel, van de intro tot het einde, in vijf talen.</p>
       </description>
     </release>
   </releases>

@@ -143,10 +143,10 @@ files are mostly compressed already, and a browser needs no compressor): `AppRun
 needs FUSE to start; without it `--appimage-extract-and-run`. A template made without `--runtime` gives a zip
 as before.
 
-**Every language in one package**: `convert` given the media of all five languages (`recomp download … technomage
+**Every language in one package**: `convert` given the media of all six languages (`recomp download … technomage
 all` fetches them; `convert --download technomage --language all` does both) writes one package
 (`rc_convert::install::Multi`, the manifest's `[multilang]`): the English install whole (with the cover CD's
-executable and sound banks), and of the other four only the files `game.toml` lists for each, below
+executable and sound banks), and of the other five only the files `game.toml` lists for each, below
 `data/game/lang/<language>/` (their CD folders in its `cd/`), and `recomp-languages.txt` naming the languages, English
 first. Only the English medium takes its supplements; the others' other files are not read. The runtime's file
 system (`rc_runtime::vfs::set_language`) looks in the chosen language's folder before the install's. The game
@@ -159,7 +159,7 @@ the start, and the pointers the game keeps to texts it looked up once are moved 
 language in one package"), kept in `TechnoMageRecomp.cfg` (`language=de`) only once chosen. The converter page's "All languages" does the same
 (`rc-web`'s `convert_all`, `plan_web_all`, `convert_web_all`); `tools/web-test/flow.html?lang=all` runs it in the
 browser. To try one without a shell template: a template from any file (`recomp template --game technomage
---system linux --shell FILE -o t.zip`), `convert --template t.zip --out all.zip` with the five media, and the game
+--system linux --shell FILE -o t.zip`), `convert --template t.zip --out all.zip` with the six media, and the game
 from it with `target/release/technomage --game-dir <unpacked>/TechnoMage/data/game`.
 
 **Dutch** comes from the PlayStation disc (variant `ps1-nl`, its base `cd-en`): `recomp download … technomage nl`
@@ -177,14 +177,14 @@ The game's desktop integration is in `games/technomage/linux/`, named by its app
 `io.github.gamerecomp.technomagerecomp` (reverse DNS, as AppStream wants it; Android's package has the same,
 and the window gives it to the desktop as Wayland's app id and X11's `WM_CLASS`, `technomage::APP_ID`):
 
-- `<id>.metainfo.xml`: the AppStream metadata, in English, German, French, Italian and Spanish (`xml:lang`):
+- `<id>.metainfo.xml`: the AppStream metadata, in English, German, French, Italian, Spanish and Dutch (`xml:lang`):
   name (each CD's own title), summary, description, keywords, the releases with their notes; the licences
   (metadata CC0-1.0, the project MIT), the developer, the links (homepage, issues, repository, help, FAQ,
   contributing), the launchable desktop entry, the categories, the game's languages, the controls
   (keyboard and pointer recommended, gamepad and touch supported), the smallest display, offline only, the
   memory, the OARS content rating (fantasy violence, moderate) and the branding colours. It has no screenshots
   (they would show the game's art, which the repository never holds) and no update contact (an e-mail address).
-- `<id>.desktop`: the desktop entry, with the same names, a generic name, comment and keywords in the five
+- `<id>.desktop`: the desktop entry, with the same names, a generic name, comment and keywords in the six
   languages, `StartupWMClass` (the window's id), `SingleMainWindow` and `PrefersNonDefaultGPU` (the discrete GPU
   of a laptop with two).
 
@@ -200,7 +200,7 @@ and the window gives it to the desktop as Wayland's app id and X11's `WM_CLASS`,
 AppImageLauncher, appimaged and software centres take the name, icon and description from there. A game
 without `linux/` gets a plain desktop entry named after it, as before.
 
-**A new version**: add its `<release>` (version, date, notes in the five languages, its GitHub release page) at
+**A new version**: add its `<release>` (version, date, notes in the six languages, its GitHub release page) at
 the top of `<releases>`; a test (`rc-cli`, `the_linux_files_name_this_version`) fails while the newest release
 is not the workspace's version. Check both files after a change:
 
