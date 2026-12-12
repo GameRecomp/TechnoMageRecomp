@@ -24,9 +24,9 @@ read there, not seen in the game.
 | [10](#10-the-ruins-stone-monster-cannot-be-killed) | Ruins | The stone monster cannot be killed | **No**, from the code | – |
 | [11](#11-the-last-enemy-is-reborn-again-and-again) | Ruins, the end | The last enemy is reborn again and again | **No**, from the code | – |
 | [12](#12-the-hives-last-bridge-retracts) | Hive | The last bridge retracts | **No**, tested | – |
-| [13](#13-the-volcanos-pipe-cannot-be-repaired) | Volcano | The pipe cannot be repaired | **No** cause found | – |
-| [14](#14-the-power-plants-wheel-and-the-dragons-horn) | Steamertown, Canyon | The wheel and the horn are not accepted | Not reproduced | – |
-| [15](#15-reports-still-open) | several | Six more reports | **Open** | – |
+| [13](#13-the-volcanos-pipe-cannot-be-repaired) | Volcano | The pipe cannot be repaired | **No**, tested | – |
+| [14](#14-the-power-plants-wheel-and-the-dragons-horn) | Steamertown, Canyon | The wheel and the horn are not accepted | **Not in our version**, tested | – |
+| [15](#15-six-more-reports) | several | Six more reports | **None found** in our version | – |
 | [16](#16-fixed-by-the-official-patches) | several | What patches 1.02 and 1.04 fixed | **Yes** | **fixed** (the project runs 1.04) |
 
 ## Bugs
@@ -150,32 +150,41 @@ an older saved game, gives no details; no cause was found.
 
 ### 13. The Volcano's pipe cannot be repaired
 
-*Russian FAQ: change the date; DxWnd forum: the lump of metal does nothing.* **No cause found.** The only condition
-at the pipe is the **flattened** bucket in the rucksack; the bucket is flattened in the stable. The date plays no
-part (6).
+*Russian FAQ: change the date; DxWnd forum: the lump of metal does nothing.* **Not a bug, tested.** The pipe needs
+the **flattened** bucket in the rucksack, nothing else; the bucket is flattened in the stable. With it the pipe is
+mended and the worker says his thanks, without it Melvin remarks on the broken pipe. The date plays no part (6).
 
-## Not reproduced
+## Not found in our version
 
 ### 14. The power plant's wheel and the dragon's horn
 
-*DxWnd forum, German 1.04: Melvin says the steering wheel is missing; the dragon refuses Cohoch-Ran's horn.* Both
-places ask only whether the item is in the rucksack (`0x4ce931`, `0x469236`). Melvin's sentence about the wheel
-comes when it is not. So the item itself must have been missing: patch 1.04 names items vanishing from the rucksack
-as fixed, and a saved game that had already lost one would stay without it. That is a guess; no such saved game was
-at hand.
+*DxWnd forum, German 1.04: Melvin says the steering wheel is missing; the dragon refuses Cohoch-Ran's horn.* The
+forum gives the bytes of both saved games, and in both the item was there: in the rucksack, with a count of one, and
+the quest at the right stage.
 
-### 15. Reports still open
+**Not in our version, tested** with those states, the hero standing before the pump and the dragon and using the
+action key. The wheel is fitted (without it Melvin says that it is missing, as he should), and the quest's flags are
+then the very ones the forum's user wrote into the saved game by hand. The dragon takes the horn and gives the blue
+lens.
 
-Reported without enough details to reproduce them, and no cause found so far:
+So the program of those who reported it did not see items that were there. The good luck potion at Fiona's (7) is
+the same case: there, too, the saved game had it. Other versions did not show it. Why is not known. The German
+retail version has a copy protection, which the cover CD's version used here has not, and altered programs go
+around; that one of the two is behind it is only a guess.
 
-| Where | Report | What is known |
+### 15. Six more reports
+
+Reported without many details. Scripts went to each place or started its scene, the race aside, which
+was only read in the code; none showed the fault.
+
+| Where | Report | Tested here |
 | --- | --- | --- |
-| Tower, the tomb | The green force field closes too fast, 7 strikes in the German version and 12 in another | Place in the code not found. The Tower's timers run by real time and, through rounding, rather too slow than too fast |
-| Volcano, merchants' town | Crash after the bomb at the wall | Not tested |
-| Ruins | The golden doors do not open | Not tested |
-| Canyon | The old man (Dagomar) does not appear after the rock is opened with the blue stone | His scene starts when the hero walks into an area and has no other condition |
-| Steamertown | The game freezes in one house | "A patch is needed", says the FAQ; probably one of 1.02's fixes |
-| Forest | The beetle race's speed seems random | 1.02 made the race easier; not looked at further |
+| A tomb, after pulling a lever | The green force field closes too fast, 7 strikes in the German version and 12 in another | Such fields are in Steamertown's crypt, not in the Tower. The first stays open for six seconds, which are the **12** strikes; the others in the game for 5, 10 and 12 seconds. None has 7 |
+| Volcano, merchants' town | Crash after the bomb at the wall | The scene plays to its end, and the pipe behind the wall can be mended |
+| Ruins | The golden doors do not open | Which doors is not said. The one that opens by six switches does, if each is reached in time after the one before (5 to 13 seconds); otherwise all go back |
+| Canyon | The old man (Dagomar) does not appear after the rock is opened with the blue stone | He appears and hands over the red lens. He waits at a place up on the rocks, not at the opened one |
+| Steamertown | The game freezes in one house | All streets and houses, by day and by night, the action key pressed before the figures there (up to 24 a level): no freeze. Probably one of 1.02's fixes |
+| Forest | The beetle race's speed seems random | It partly is, from the code: the opponents get a random change of speed on their way |
 
 ### 16. Fixed by the official patches
 
