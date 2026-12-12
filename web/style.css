@@ -176,6 +176,10 @@ body.player { background: #000; color: #e8ecee; color-scheme: dark; overflow: hi
   border: 1px solid rgba(0, 0, 0, 0.25);
   border-radius: 2px;
 }
+.language .unofficial {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
 details.own {
   margin-top: 1rem;
 }

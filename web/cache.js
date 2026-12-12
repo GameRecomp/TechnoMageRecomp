@@ -215,7 +215,7 @@ async function downloadToMemory(item, note, signal) {
 }
 
 function mib(n) {
-  return `${(n / (1 << 20)).toFixed(0)} MiB`;
+  return n < 1 << 20 ? `${Math.ceil(n / 1024)} KiB` : `${(n / (1 << 20)).toFixed(0)} MiB`;
 }
 
 function clock(ms) {

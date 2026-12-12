@@ -160,7 +160,7 @@ function updateNote() {
 }
 
 function mib(n) {
-  return `${(n / (1 << 20)).toFixed(0)} MiB`;
+  return n < 1 << 20 ? `${Math.ceil(n / 1024)} KiB` : `${(n / (1 << 20)).toFixed(0)} MiB`;
 }
 
 function clock(ms) {
@@ -178,9 +178,14 @@ let extras = [];
 let allMedia = null;
 let startIn = '';
 
+/* Whether `f` is a medium's file, by its size (the pack this site serves, or the file it is made of). */
+function isFile(f, item) {
+  return f.size === item.size || f.size === item.archived?.size;
+}
+
 /* The language whose medium has this size. */
 function languageOf(f) {
-  return game.languages.find((l) => l.size === f.size) || null;
+  return game.languages.find((l) => isFile(f, l)) || null;
 }
 
 /* What a language needs beside its medium: the medium's further parts, then the supplements. */
@@ -214,7 +219,7 @@ function setFiles(list) {
   startIn = '';
   // A language without a release of its own (Dutch) with its base release's files.
   for (const lang of game.languages.filter((l) => l.base)) {
-    if (allMedia || !all.some((f) => f.size === lang.size)) continue;
+    if (allMedia || !all.some((f) => isFile(f, lang))) continue;
     allMedia = mediaFor(withBase(lang), all);
     if (allMedia) startIn = lang.code;
   }
@@ -242,6 +247,11 @@ function setFiles(list) {
       else extras.push(f);
       if (f) chosen.push(f);
     }
+    // Without a release of its own: the base release's files as well.
+    for (const s of lang.base ? [baseOf(lang), ...besides(baseOf(lang))] : []) {
+      const f = all.find((x) => isFile(x, s));
+      if (f) chosen.push(f); else missing.push(s.file);
+    }
     file = joined(first, parts);
   } else {
     file = null;
@@ -256,7 +266,18 @@ function setFile(f) { setFiles(f ? [f] : []); }
 
 /* The languages of a package of every language, in its order. */
 function allLanguages() {
-  return game.all ? game.all.order.map((code) => game.languages.find((l) => l.code === code)) : [];
+  return (game.all ? game.all.order : [])
+    .filter((code) => !offLanguages.has(code))
+    .map((code) => game.languages.find((l) => l.code === code));
+}
+
+/* The languages this site lacks the files of (`language-<code>` off in its platforms.json). */
+const offLanguages = new Set();
+
+/* Where a user gets a file: its download address, not the /cors/ one the page fetches through,
+ * nor this site's copy. */
+function addressOf(item) {
+  return (item.archived || item).url.replace('/cors/', '/download/');
 }
 
 /* What a language needs in a package of every language: its medium's parts, and only for the
@@ -276,7 +297,7 @@ function everyLanguage(all) {
  * apart by their sizes, as { file, extras } per language; null unless all are there. */
 function mediaFor(langs, all) {
   if (!langs.length) return null;
-  const bySize = (item) => all.find((f) => f.size === item.size);
+  const bySize = (item) => all.find((f) => isFile(f, item));
   const media = [];
   for (const [k, lang] of langs.entries()) {
     const first = bySize(lang);
@@ -357,7 +378,7 @@ async function fetchRelease(lang) {
     if (err && err.name === 'AbortError') return;
     note.textContent = '';
     showError(t('cannot_download', {
-      what: lang.title, err: err.message || err, url: current.url.replace('/cors/', '/download/'),
+      what: lang.title, err: err.message || err, url: addressOf(current),
     }));
   } finally {
     downloading = null;
@@ -381,7 +402,7 @@ function riskAccepted() {
 
 /* The language buttons enabled unless a download or conversion runs, or the note is not accepted. */
 function languageButtons(busy) {
-  for (const b of document.querySelectorAll('#languages button')) b.disabled = busy || !riskAccepted();
+  for (const b of document.querySelectorAll('#languages button')) b.disabled = busy || !riskAccepted() || offLanguages.has(b.dataset.language);
 }
 
 /* Download the media of the languages `langs` (the first the base release; each archived file
@@ -424,7 +445,7 @@ async function fetchLanguages(langs, label, code) {
     if (err && err.name === 'AbortError') return;
     note.textContent = '';
     showError(t('cannot_download_all', {
-      what: current.file, err: err.message || err, url: current.url.replace('/cors/', '/download/'),
+      what: current.file, err: err.message || err, url: addressOf(current),
     }));
   } finally {
     downloading = null;
@@ -443,7 +464,10 @@ function showLanguages() {
     const needs = lang.base ? [baseOf(lang), ...besides(baseOf(lang)), lang] : [lang, ...besides(lang)];
     const total = needs.reduce((n, i) => n + i.size, 0);
     b.title = t('language_button', { title: lang.title, label: lang.label, size: mib(total) })
-      + (lang.base ? t('with_base', { base: baseOf(lang).label }) : '');
+      + (lang.base ? t('with_base', { base: baseOf(lang).label }) : '')
+      + (lang.translator ? t('translated_by', { who: lang.translator }) : '');
+    if (offLanguages.has(lang.code)) b.title = t('off_site');
+    b.dataset.language = lang.code;
     const img = document.createElement('img');
     img.src = `flags/${lang.flag || lang.code}.svg`;
     img.alt = '';
@@ -451,6 +475,12 @@ function showLanguages() {
     const label = document.createElement('span');
     label.textContent = lang.label;
     b.append(img, label);
+    if (lang.translator) {
+      const mark = document.createElement('small');
+      mark.className = 'unofficial';
+      mark.textContent = t('unofficial');
+      b.append(mark);
+    }
     b.addEventListener('click', () => fetchRelease(lang));
     box.append(b);
   }
@@ -477,21 +507,21 @@ function showLanguages() {
   languageButtons(running || !!downloading);
   showNeeds();
   // The footer names the releases from the same list.
-  const titles = game.languages.map((l) => `${l.label} (${l.title})`);
+  const titles = game.languages.map((l) => `${l.label} (${l.title}${l.translator ? `, ${t('unofficial')}` : ''})`);
   const supported = titles.length > 1
     ? `${titles.slice(0, -1).join(', ')} ${t('and')} ${titles[titles.length - 1]}`
     : titles.join('');
   $('footer-text').textContent = t('footer', { supported });
 }
 
-/* The files of every language as a table, each linked where archive.org keeps it (its download
- * address, not the /cors/ one the page fetches through). */
+/* The files of every language as a table, each linked where it is archived. */
 function showNeeds() {
-  const link = (item) => {
+  const link = (given) => {
+    const item = given.archived || given;
     // The address only once the note on archive.org is accepted; the name and size always.
     const a = document.createElement(riskAccepted() ? 'a' : 'span');
     if (riskAccepted()) {
-      a.href = item.url.replace('/cors/', '/download/');
+      a.href = addressOf(item);
       a.rel = 'noopener';
     }
     a.textContent = item.file;
@@ -513,7 +543,7 @@ function showNeeds() {
     img.src = `flags/${lang.flag || lang.code}.svg`;
     img.alt = '';
     img.height = 16;
-    name.append(img, ` ${lang.label}`);
+    name.append(img, ` ${lang.label}${lang.translator ? ` (${t('unofficial')})` : ''}`);
     const medium = document.createElement('td');
     for (const item of [lang, ...(lang.parts || [])]) medium.append(link(item));
     const beside = document.createElement('td');
@@ -847,6 +877,9 @@ fetch('platforms.json', { cache: 'no-cache' })
   .then((on) => {
     for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'switch', 'web']) {
       if (on[system] === false) offAlways.set(system, t('off_site'));
+    }
+    for (const lang of game.languages) {
+      if (on[`language-${lang.code}`] === false) offLanguages.add(lang.code);
     }
     // ARM64 builds of Windows and Linux (windows-arm64, linux-arm64).
     for (const s of document.querySelectorAll('select.arch')) {

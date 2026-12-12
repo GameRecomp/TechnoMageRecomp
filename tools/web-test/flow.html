@@ -19,23 +19,28 @@ const { GAMES } = await import('/games.js');
 const game = GAMES.technomage;
 const code = params.get('lang') || 'de';
 const got = new Map();
-const get = async (name) => {
-  if (!got.has(name)) got.set(name, new File([await (await fetch(`/orig/${name}`)).blob()], name));
+const get = async ({ file: name, translator, url }) => {
+  // (A translation's pack comes from the site itself.)
+  const from = translator ? `/${url}` : `/orig/${name}`;
+  if (!got.has(name)) got.set(name, new File([await (await fetch(from)).blob()], name));
   return got.get(name);
 };
 /* A language's medium (its parts joined) and, with `sups`, its supplements. */
 const mediumOf = async (lang, sups) => {
   log(`fetching ${lang.file} and ${sups ? (lang.supplements || []).length : 0} supplements`);
-  const first = await get(lang.file);
+  const first = await get(lang);
   const parts = [];
-  for (const p of lang.parts || []) parts.push(await get(p.file));
+  for (const p of lang.parts || []) parts.push(await get(p));
   const extras = [];
-  for (const s of sups ? lang.supplements || [] : []) extras.push(await get(s.file));
+  for (const s of sups ? lang.supplements || [] : []) extras.push(await get(s));
   return { file: parts.length ? new File([first, ...parts], first.name) : first, extras };
 };
 if (!params.has('noconvert')) {
-  const media = code === 'all'
-    ? await Promise.all(game.all.order.map((c, k) => mediumOf(game.languages.find((l) => l.code === c), k === 0)))
+  // Several languages: all, or one without a release of its own after its base release.
+  const base = game.languages.find((l) => l.code === code)?.base;
+  const codes = code === 'all' ? game.all.order : base ? [base, code] : [];
+  const media = codes.length
+    ? await Promise.all(codes.map((c, k) => mediumOf(game.languages.find((l) => l.code === c), k === 0)))
     : null;
   const { file, extras } = media ? media[0] : await mediumOf(game.languages.find((l) => l.code === code), true);
   const t0 = performance.now();
@@ -49,7 +54,7 @@ if (!params.has('noconvert')) {
       if (m.type === 'error') { log(`convert error: ${m.message}`); reject(new Error(m.message)); }
     };
     w.onerror = (e) => reject(new Error(e.message));
-    w.postMessage({ file, extras, media, mode: 'web', game: 'technomage' });
+    w.postMessage({ file, extras, media, startIn: base ? code : '', mode: 'web', game: 'technomage' });
   });
 }
 const rc = [...params].filter(([k]) => k.startsWith('RC_')).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');

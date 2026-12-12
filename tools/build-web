@@ -12,6 +12,8 @@
 # player/technomage.wasm; WEB_SHELL_DIR, if given, is copied over player/ too.
 # Systems that platforms.json has off get neither; the file goes to the site
 # too, and the page offers them as off.
+# The unofficial Czech translation is downloaded from the web archive and packed for the page
+# (translations/technomage-cs.zip).
 # Needs the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -36,6 +38,39 @@ v=${version//[^A-Za-z0-9._-]/_}
 perl -pi -e "s{(from\s+'\./[\w.-]+\.js)'}{\$1?v=$v'}g; s{(new URL\('\./[\w.-]+\.js)'}{\$1?v=$v'}g; s{(src=\"[\w.-]+\.js)\"}{\$1?v=$v\"}g; s{('player/technomage\.wasm)'}{\$1?v=$v'}g" \
     "$site"/*.html "$site"/*.js
 cp platforms.json "$site/platforms.json"
+# The unofficial Czech translation: the archived zip (the manifest's `fan-cs`), downloaded and
+# checked, and the files the game needs of it as a pack the page can fetch (the web archive sends
+# no CORS headers). TRANSLATION_ZIP names a copy already there. Without it (the web archive does
+# not answer) the language is off on this site, the rest is published all the same.
+czech() {
+    local url sha pack zip dir
+    eval "$(python3 - <<'PY'
+import shlex, tomllib
+game = tomllib.load(open("games/technomage/game.toml", "rb"))
+v = next(v for v in game["variant"] if v["id"] == "fan-cs")
+m, p = v["media"][0], v["pack"]
+print(f"url={shlex.quote(m['url'])} sha={m['sha256']} pack={p['sha256']}")
+PY
+)"
+    dir=$(mktemp -d)
+    zip=${TRANSLATION_ZIP:-$dir/translation.zip}
+    [ -f "$zip" ] || curl -fsSL --retry 5 --retry-all-errors --retry-delay 20 --max-time 300 -o "$zip" "$url" || return 1
+    echo "$sha  $zip" | sha256sum -c --quiet - || return 1
+    mkdir -p "$site/translations"
+    cargo run --release -q -p rc-cli ${CARGO_FLAGS:-} -- translation "$zip" -o "$site/translations/technomage-cs.zip" || return 1
+    echo "$pack  $site/translations/technomage-cs.zip" | sha256sum -c --quiet - || return 1
+    rm -rf "$dir"
+}
+if ! czech; then
+    echo "build-web: no Czech translation: off on this site" >&2
+    rm -rf "$site/translations"
+    python3 - "$site/platforms.json" <<'PY'
+import json, sys
+on = json.load(open(sys.argv[1]))
+on["language-cs"] = False
+json.dump(on, open(sys.argv[1], "w"), indent=2)
+PY
+fi
 on() { python3 -c 'import json, sys; sys.exit(0 if json.load(open("platforms.json")).get(sys.argv[1], True) else 1)' "$1"; }
 if [ -n "$templates" ]; then
     missing=()
