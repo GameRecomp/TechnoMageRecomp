@@ -52,7 +52,7 @@ the template the converter puts its Cranelift code beside; it runs a package's `
 | `RC_GUEST_CHECKED=1` | guest memory checked up to `GUEST_TOP` (2 GiB on a desktop; the Switch has it so, up to 768 MiB): an access beyond it stops with its address and a backtrace naming the lifted function, instead of reading the rest of the 4 GiB reserved on 64-bit hosts |
 | `RC_SYSTEM_LANGUAGE=de-DE` | the system's language as a language tag (a package of every language starts in it until one is chosen); in the browser the player sets it from `navigator.language` |
 | `RC_PAD_STYLE=playstation\|xbox\|nintendo`, `RC_TOUCH=1` | scripted runs: the gamepad's buttons as that maker's; touch as the input in use (the on-screen buttons shown) |
-| `RC_WINDOW_SIZE=WxH` | the window's size at the start (scripted runs: another window's proportions; 1280 × 960 otherwise) |
+| `RC_WINDOW_SIZE=WxH` | the window's size at the start (scripted runs: another window's proportions; otherwise as it was left, `window=` in the settings file, at first 1280 × 960) |
 | `RC_RENDER_OUTPUT=WxH` | without a window: the window size native resolution and widescreen follow (scripted runs) |
 | `RC_AUDIO=alsa` | Linux: the sound through Bevy's audio (ALSA) rather than straight to PulseAudio or PipeWire's server for its clients (`libpulse-simple`, loaded at run time; ALSA when it is missing) |
 | `RC_CLOCK=virtual` | the guest's clock advances by frames (reproducible runs; smooth textures and fonts are enlarged at once, not in the background) |

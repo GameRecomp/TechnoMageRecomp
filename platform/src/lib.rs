@@ -944,6 +944,110 @@ pub mod render {
     }
 }
 
+/// The window as the player left it, for the next start: a game's settings keep it.
+pub mod window {
+    use std::sync::{Mutex, OnceLock};
+
+    /// The window's size (logical pixels; not the screen's it fills maximized or in full screen)
+    /// and whether it is maximized or in full screen. As text `1280x960`, with ` maximized` and
+    /// ` fullscreen` after it.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Kept {
+        pub width: u32,
+        pub height: u32,
+        pub maximized: bool,
+        pub fullscreen: bool,
+    }
+
+    impl Default for Kept {
+        fn default() -> Kept {
+            Kept {
+                width: 1280,
+                height: 960,
+                maximized: false,
+                fullscreen: false,
+            }
+        }
+    }
+
+    impl std::fmt::Display for Kept {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{}x{}", self.width, self.height)?;
+            if self.maximized {
+                f.write_str(" maximized")?;
+            }
+            if self.fullscreen {
+                f.write_str(" fullscreen")?;
+            }
+            Ok(())
+        }
+    }
+
+    impl Kept {
+        /// From its text; a size no window can have is none.
+        pub fn parse(text: &str) -> Option<Kept> {
+            let mut words = text.split_whitespace();
+            let (w, h) = words.next()?.split_once('x')?;
+            let side = |v: &str| v.parse().ok().filter(|v| (160..=16384).contains(v));
+            let mut k = Kept {
+                width: side(w)?,
+                height: side(h)?,
+                ..Kept::default()
+            };
+            for word in words {
+                k.maximized |= word == "maximized";
+                k.fullscreen |= word == "fullscreen";
+            }
+            Some(k)
+        }
+    }
+
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    static CHANGED: OnceLock<fn()> = OnceLock::new();
+
+    /// How the window opens (before it does).
+    pub fn set(k: Kept) {
+        *KEPT.lock().expect("window") = Some(k);
+    }
+
+    /// The window as it was last; none before anybody changed it, and without a window.
+    pub fn kept() -> Option<Kept> {
+        *KEPT.lock().expect("window")
+    }
+
+    /// What keeps the window once the player has changed it ([`kept`]); on the window's thread.
+    pub fn on_change(f: fn()) {
+        let _ = CHANGED.set(f);
+    }
+
+    /// The player has changed the window.
+    pub fn changed(k: Kept) {
+        set(k);
+        if let Some(f) = CHANGED.get() {
+            f();
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::Kept;
+
+        #[test]
+        fn kept_as_text() {
+            for t in [
+                "1280x960",
+                "800x601 maximized",
+                "1920x1080 maximized fullscreen",
+            ] {
+                assert_eq!(Kept::parse(t).expect(t).to_string(), t);
+            }
+            for t in ["", "1280", "0x0", "1280x", "99999x960", "-5x960"] {
+                assert_eq!(Kept::parse(t), None, "{t}");
+            }
+        }
+    }
+}
+
 /// The frame rate shown with `render::show_fps` (the HLE measures it, frames are drawn with it).
 pub mod fps {
     use std::sync::atomic::{AtomicU32, Ordering};

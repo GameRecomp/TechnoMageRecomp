@@ -102,23 +102,25 @@ pub fn run(title: &str, app_id: &str, guest: impl FnOnce() + Send + 'static) -> 
     if pulse {
         plugins = plugins.disable::<bevy::audio::AudioPlugin>();
     }
+    // The window as it was left, but for scripted runs of one size (`RC_WINDOW_SIZE=WxH`).
+    let size = std::env::var("RC_WINDOW_SIZE")
+        .ok()
+        .and_then(|v| crate::window::Kept::parse(&v));
+    let keeps = size.is_none() && KEEPS_WINDOW;
+    let opened = size.unwrap_or_else(|| {
+        crate::window::kept()
+            .filter(|_| KEEPS_WINDOW)
+            .unwrap_or_default()
+    });
     let mut app = App::new();
     let mut plugins = plugins
         .set(WindowPlugin {
             primary_window: Some(Window {
                 title: title.to_string(),
                 name: Some(app_id.to_string()),
-                // `RC_WINDOW_SIZE=WxH` (scripted runs: another window's proportions).
-                resolution: std::env::var("RC_WINDOW_SIZE")
-                    .ok()
-                    .and_then(|v| {
-                        let (w, h) = v.split_once('x')?;
-                        Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
-                    })
-                    .unwrap_or((1280, 960))
-                    .into(),
+                resolution: (opened.width, opened.height).into(),
                 // A phone's or tablet's screen is the window.
-                mode: if cfg!(any(target_os = "android", target_os = "ios")) {
+                mode: if opened.fullscreen || cfg!(any(target_os = "android", target_os = "ios")) {
                     WindowMode::BorderlessFullscreen(MonitorSelection::Current)
                 } else {
                     WindowMode::Windowed
@@ -183,6 +185,9 @@ pub fn run(title: &str, app_id: &str, guest: impl FnOnce() + Send + 'static) -> 
     app.add_systems(Update, (refocused, android_mouse));
     #[cfg(windows)]
     app.add_systems(Update, window_icon);
+    if keeps {
+        app.add_systems(Update, keep_window.before(close));
+    }
     crate::bevy_screen::add_render_systems(&mut app);
     // Without a mouse (Android, iOS) the game draws its pointer itself, where the finger is.
     crate::cursor::set_enabled(!cfg!(any(target_os = "android", target_os = "ios")));
@@ -761,6 +766,72 @@ fn gamepad(
             x: now.1,
             y: now.2,
         });
+    }
+}
+
+/// Whether the window's size and state are the player's to choose, and kept.
+const KEEPS_WINDOW: bool = !cfg!(any(target_os = "android", target_os = "ios"));
+
+/// The window as last seen by [`keep_window`].
+struct Keeping {
+    seen: crate::window::Kept,
+    since: std::time::Instant,
+    /// The size it had in full screen: not its own while it still has it on the way back.
+    full: Option<(u32, u32)>,
+    /// The size (and maximized) it still has to be given: opened in full screen, it has no other
+    /// to go back to; opened maximized, it is maximized once it is there.
+    give: Option<crate::window::Kept>,
+}
+
+/// Keep the window's size and state for the next start (`window::changed`), once they have
+/// been the same for half a second, or when it is closed.
+fn keep_window(
+    mut windows: Query<(Entity, &mut Window)>,
+    mut closed: MessageReader<WindowCloseRequested>,
+    mut state: Local<Option<Keeping>>,
+    _main_thread: bevy::ecs::system::NonSendMarker,
+) {
+    const SETTLED: std::time::Duration = std::time::Duration::from_millis(500);
+    let Ok((entity, mut w)) = windows.single_mut() else {
+        return;
+    };
+    let kept = crate::window::kept().unwrap_or_default();
+    let s = state.get_or_insert_with(|| Keeping {
+        seen: kept,
+        since: std::time::Instant::now(),
+        full: None,
+        give: (kept.fullscreen || kept.maximized).then_some(kept),
+    });
+    let size = (w.width().round() as u32, w.height().round() as u32);
+    if size.0 == 0 || size.1 == 0 {
+        // Minimized, on Windows.
+        return;
+    }
+    let mut now = kept;
+    now.fullscreen = w.mode != WindowMode::Windowed;
+    if now.fullscreen {
+        s.full = Some(size);
+    } else if let Some(k) = s.give.take() {
+        w.resolution.set(k.width as f32, k.height as f32);
+        if k.maximized {
+            w.set_maximized(true);
+        }
+        s.since = std::time::Instant::now();
+        s.seen = now;
+        return;
+    } else {
+        now.maximized = bevy::winit::WINIT_WINDOWS
+            .with_borrow(|ww| ww.get_window(entity).is_some_and(|w| w.is_maximized()));
+        if !now.maximized && s.full != Some(size) {
+            (now.width, now.height) = size;
+        }
+    }
+    if now != s.seen {
+        s.seen = now;
+        s.since = std::time::Instant::now();
+    }
+    if now != kept && (s.since.elapsed() >= SETTLED || closed.read().next().is_some()) {
+        crate::window::changed(now);
     }
 }
 

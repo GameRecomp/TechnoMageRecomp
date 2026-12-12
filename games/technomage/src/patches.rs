@@ -1903,14 +1903,39 @@ pub(crate) const SETTINGS: &str = "TechnoMageRecomp.cfg";
 
 /// The settings' line for the window's graphics: `auto` (the system's primary ones: Vulkan,
 /// Direct3D 12, Metal; the default) or `opengl`. Only in the file (the window opens with it, before
-/// the game runs: `crate::renderer_setting`).
+/// the game runs: `crate::window_settings`).
 pub(crate) const RENDERER: &str = "renderer";
+
+/// The settings' line for the window as it was left (`rc_platform::window::Kept`): read before
+/// the window opens (`crate::window_settings`), written when the player changes it.
+pub(crate) const WINDOW: &str = "window";
 
 fn settings_path() -> Option<std::path::PathBuf> {
     rc_runtime::vfs::get().user_dir.map(|d| d.join(SETTINGS))
 }
 
+/// Whether the settings have been read: before, what is kept of the window waits (written, the
+/// rest would be lost).
+static SETTINGS_READ: Mutex<bool> = Mutex::new(false);
+
+/// The window was changed (on the window's thread).
+fn window_changed() {
+    if *SETTINGS_READ.lock().expect("settings") {
+        save_settings();
+    }
+}
+
 fn load_settings() {
+    let opened = rc_platform::window::kept();
+    rc_platform::window::on_change(window_changed);
+    read_settings();
+    *SETTINGS_READ.lock().expect("settings") = true;
+    if rc_platform::window::kept() != opened {
+        save_settings();
+    }
+}
+
+fn read_settings() {
     read_package_languages();
     let text = settings_path().and_then(|p| rc_runtime::host::read_to_string(&p));
     for line in text.unwrap_or_default().lines() {
@@ -1934,6 +1959,9 @@ fn load_settings() {
 }
 
 pub(crate) fn save_settings() {
+    // The game's thread and the window's write it.
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _one = WRITING.lock().expect("settings");
     let Some(p) = settings_path() else {
         return;
     };
@@ -1965,6 +1993,9 @@ pub(crate) fn save_settings() {
             "auto"
         }
     );
+    if let Some(w) = rc_platform::window::kept() {
+        text += &format!("{WINDOW}={w}\n");
+    }
     let how = rc_runtime::host::Open {
         write: true,
         create: true,

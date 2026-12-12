@@ -15,6 +15,7 @@ are.
   arrows, the left stick, a finger or the scroll bar, zoom with Ctrl and the wheel, + and -, L2 and R2, two fingers or
   the buttons on the screen, turn pages with Page Up and Page Down or L1 and R1. Escape, circle or the × closes it.
   English, French, Italian, Spanish, Dutch and Czech games must be converted again for it.
+- **The window is kept**: its size, maximized and full screen are the same at the next start.
 - **Czech** (Čeština, **unofficial**): the translation of the texts by Ondřej Regal (Corvus), given away for free in
   2009. Convert with `--download technomage --language cs --system …` or "Čeština" on the converter page; it is part of
   "All languages" too. Speech, pictures and videos stay English, for nobody has made them in Czech. The stray

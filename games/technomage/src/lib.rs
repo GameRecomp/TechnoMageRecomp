@@ -374,9 +374,9 @@ fn crash_log() {
     }));
 }
 
-/// The settings' `renderer` line (`patches::RENDERER`), read before the window opens: the game
-/// reads its settings later, when it runs.
-fn renderer_setting() {
+/// The settings' lines for the window (`patches::RENDERER`, `patches::WINDOW`), read before it
+/// opens: the game reads its settings later, when it runs.
+fn window_settings() {
     let Some(path) = user_dir().map(|d| d.join(patches::SETTINGS)) else {
         return;
     };
@@ -385,6 +385,10 @@ fn renderer_setting() {
         if let Some((k, v)) = line.split_once('=') {
             if k.trim() == patches::RENDERER {
                 rc_platform::render::set_opengl(v.trim() == "opengl");
+            } else if k.trim() == patches::WINDOW {
+                if let Some(w) = rc_platform::window::Kept::parse(v) {
+                    rc_platform::window::set(w);
+                }
             }
         }
     }
@@ -397,7 +401,7 @@ pub const APP_ID: &str = "io.github.gamerecomp.technomagerecomp";
 
 pub fn main() -> ExitCode {
     crash_log();
-    renderer_setting();
+    window_settings();
     let a = args();
     #[cfg(feature = "window")]
     if !a.headless && !a.check {

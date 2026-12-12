@@ -142,7 +142,8 @@ changes to how the game is run and shown, made by the project's patches
   around it (a system cursor can cover, not add light). In the browser it is the page's cursor.
 - **Updates in the browser:** a new version makes the stored game's code again from the files already in the
   browser when it starts; the CD is needed only once.
-- **Window:** any size, the picture scaled with its proportions kept; Alt+Enter or F11 switches to full screen.
+- **Window:** any size, the picture scaled with its proportions kept; Alt+Enter or F11 switches to full screen. Its size,
+  maximized and full screen are kept for the next start.
   `renderer=opengl` in `TechnoMageRecomp.cfg` (in the user directory) for machines without Vulkan, Direct3D 12 or
   Metal.
 - **Developer menu** (switched on from "Show information"; off by default): full equipment, the game's own cheat
