@@ -151,6 +151,21 @@ worlds: Dreamertown, Steamertown, The Hive, the fairy forest, the Canyon, the To
   (`0x56217c`, index 5; its key caps `KEY_ENGLISH`): they run as `Txt/NL/` with `LANGUAGE = 5` (checked: the first
   room's dialogue in Dutch, with the PC's key caps). Its pictures are the PlayStation's own (`GFX/*.TPL`, a tenth of
   the PC's high-resolution ones): the Dutch package keeps the English release's.
+- **Czech** (checked 2026-12-12): an unofficial translation (TARGETS.md, `fan-cs`) of `Txt/Eng/*.DLG`, in an
+  installer of bzip2 streams (a picture, then the nine files in alphabetical order without regard to case; notes and
+  terms in a zlib stream). Its author names two faults in the notes: letters oddly far apart in places, and in the
+  Volcano "signs that have nothing to do with the text". Both are reproduced and explained:
+  - `Vulcano.dlg` was saved as UTF-8, the others as Windows-1252. The game reads bytes: each no-break space (88 of
+    them) is drawn as "Â" and a gap, each dash (2) as three signs.
+  - The other files have no-break spaces (0xA0, and 0xFF, MS-DOS's), typographic dashes and quotes, which the
+    game's fonts lack or draw at another width.
+  - The head of a text file (the size of what follows, then the number of keys) was never updated: they are the
+    English files'. The game reads by them; `globals.dlg` is 3 bytes longer than its head says, so its last text
+    lost its end.
+  - `Canyon.dlg` lacks `TM_BROKENDOOR`; `OPT_OFF` reads "VypnutoOff"; the labels of walking with the mouse and of
+    the wheel run into their neighbours. Two texts of the Canyon are still English.
+  Speakers, keys and control signs (`§`, `%GL_…`) are the English files' otherwise. `games/technomage/src/czech.rs`
+  puts this right in memory (`rc_runtime::vfs::set_filter`, for files opened to read while Czech is chosen).
 - **The speech, PlayStation and PC.** The PC's `Spc/<world>.PCK`: a count (u32), per line 40 bytes (the name, NUL,
   `WAV`; its offset from the end of this directory and its length), then the lines, each a WAV file (IMA ADPCM,
   22 050 Hz mono, blocks of 512 bytes) with every byte XORed with `0xAA` plus its position, which the game undoes

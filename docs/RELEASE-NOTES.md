@@ -2,10 +2,20 @@
 
 ## v1.0.6
 
-Fixes for two of the original's bugs in the Tower (keys that did not appear, a door that stayed shut), for people
+Czech, an unofficial translation, in the game, on the converter page and in its player. Fixes for two of the
+original's bugs in the Tower (keys that did not appear, a door that stayed shut), for people
 who came up inside the picture in widescreen and for black dashes in the saved games' book. Convert your game again
 with the new converter (the converter page's player does so by itself); saved games and settings stay where they
 are.
+
+### New
+
+- **Czech** (Čeština, **unofficial**): the translation of the texts by Ondřej Regal (Corvus), given away for free in
+  2009. Convert with `--download technomage --language cs --system …` or "Čeština" on the converter page; it is part of
+  "All languages" too. Speech, pictures and videos stay English, for nobody has made them in Czech. The stray
+  signs in the Volcano and the odd gaps between letters, which the translation's notes mention, are gone, as are a missing
+  text and texts that ran into each other. The program's own menus, the converter page, the player and the Linux
+  desktop's entries speak Czech as well.
 
 ### Fixed
 

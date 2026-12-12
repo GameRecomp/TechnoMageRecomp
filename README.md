@@ -4,7 +4,7 @@
 
 **Play *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*) natively on Windows,
 Linux (x86-64 and ARM64), macOS, Android, iOS and the Nintendo Switch (homebrew), or right in your browser.** The game by Sunflowers is abandonware and archived on archive.org; the
-converter downloads the release in the language you choose (German, English, French, Italian, Spanish, or Dutch
+converter downloads the release in the language you choose (German, English, French, Italian, Spanish, Czech, or Dutch
 from the PlayStation version), or all of them for one game whose language you choose in the game, and builds the
 game from it, on your machine.
 
@@ -26,14 +26,14 @@ fifth project on the toolchain of [TropicoRecomp](https://github.com/GameRecomp/
 
 | Game | Languages |
 |------|-----------|
-| TechnoMage | German (SCREENFUN 03/2004 full version), English (European release), French, Italian, Spanish; Dutch from the PlayStation version (its texts and speech, with the English release) |
+| TechnoMage | German (SCREENFUN 03/2004 full version), English (European release), French, Italian, Spanish; Dutch from the PlayStation version (its texts and speech, with the English release); Czech, an unofficial translation of the texts by Ondřej Regal (Corvus), with the English release |
 
 Each is pinned by its checksum ([docs/TARGETS.md](docs/TARGETS.md)).
 
 ## State
 
 **Version 1.0: the whole game is playable**, from the intro to the end, in German, English, French, Italian,
-Spanish and Dutch, with saving and loading, sound, speech and the cut scenes; Direct3D on the GPU (WebGL2 in the browser).
+Spanish, Dutch and Czech (an unofficial translation), with saving and loading, sound, speech and the cut scenes; Direct3D on the GPU (WebGL2 in the browser).
 Checked by hand on Windows, Linux and macOS (x86-64 and ARM64 where offered), on Android and iOS devices and in
 the browser. See [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and
 [docs/PLAN.md](docs/PLAN.md).
@@ -64,6 +64,14 @@ languages".
 PlayStation disc, converts the disc's texts and speech into the PC game's and builds the English game with Dutch in
 it, started in Dutch (the pictures and videos are the English release's).
 
+**Czech** (Čeština, unofficial): Ondřej Regal (Corvus) translated the English release's texts and gave the
+translation away for free in 2009. `recomp convert --download technomage --language cs --system linux` (or "Čeština"
+on the converter page) fetches the English release and the translation from the web archive and builds the English
+game with Czech in it, started in Czech; speech, pictures and videos stay English. The translation's files are used
+as they are; the program puts right what is wrong with them while it reads them (the Volcano's stray signs, odd
+gaps, a missing text). The rights stay with the translator: the translation may not be changed or sold, nor passed on
+without the translator's knowledge.
+
 Or play in the browser: on the [converter page](https://gamerecomp.github.io/TechnoMageRecomp/), choose
 "Browser" and a language; the game is stored in the browser and runs on its page (a current Chrome, Edge or
 Firefox).
@@ -90,9 +98,9 @@ changes to how the game is run and shown, made by the project's patches
 
 - **Pause menu:** "Configure graphics" holds the options below; "Show information" shows the program's
   version, build time and commit, the platform, the game's version and its language, and the render resolution. Both speak the game's
-  language (German, English, French, Italian, Spanish, Dutch).
+  language (German, English, French, Italian, Spanish, Dutch, Czech).
 - **Language** (a game converted with every language: in "Options", kept once chosen; the system's language
-  until then): German, English, French, Italian, Spanish or Dutch, changed at once in the menus, texts and dialogues, the speech from its next line, the
+  until then): German, English, French, Italian, Spanish, Dutch or Czech, changed at once in the menus, texts and dialogues, the speech from its next line, the
   levels' graphics and the cut scenes from the next world on.
 - **Skip intro videos** (in "Options", kept): the logos at the start and the intro of a new game are not played.
 - **Resolution** (in "Configure graphics", kept): original (640×480), 1.5×, 2×, 2.5×, 3× or native, the size of
