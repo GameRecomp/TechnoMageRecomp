@@ -140,11 +140,11 @@ impl Install {
         self.manifest.variants.iter().find(|v| v.id == self.variant)
     }
 
-    /// The media each supplement needs (the caller downloads them and hands their readers to
-    /// [`Install::supply`], in this order).
-    pub fn supplements_needed(&self) -> Vec<Vec<rc_manifest::Media>> {
+    /// The supplements (the caller downloads their media and hands the readers to
+    /// [`Install::supply`], by the supplement's place here; an optional one may be left out).
+    pub fn supplements_needed(&self) -> Vec<rc_manifest::Supplement> {
         self.variant_entry()
-            .map(|v| v.supplements.iter().map(|s| s.media.clone()).collect())
+            .map(|v| v.supplements.clone())
             .unwrap_or_default()
     }
 
@@ -184,6 +184,10 @@ impl Install {
                 .map_err(|e| e.to_string())?;
             let vols = readers.drain(1..).map(Some).collect();
             Box::new(rc_media::iscab::Cabinet::open_volumes(&hdr, vols).map_err(|e| e.to_string())?)
+        } else if sup.media[0].kind == rc_manifest::MediaKind::File {
+            let path = &sup.files.first().ok_or("a supplement without a file")?.path;
+            let file = rc_media::single::Single::new(path, readers.remove(0));
+            Box::new(file.map_err(|e| e.to_string())?)
         } else {
             let first = readers.remove(0);
             rc_media::open_readers(first, readers)

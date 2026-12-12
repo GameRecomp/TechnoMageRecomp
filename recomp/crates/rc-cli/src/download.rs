@@ -128,7 +128,12 @@ fn download_variant(
     // Media that supply files the main one lacks or holds damaged, beside it.
     for s in v.supplements.iter().filter(|_| supplements) {
         for md in &s.media {
-            fetch(&format!("{what}, supplement"), md, dest)?;
+            if let Err(e) = fetch(&format!("{what}, supplement"), md, dest) {
+                if !s.optional {
+                    return Err(e);
+                }
+                eprintln!("{e}\n{}", crate::package::left_out(s));
+            }
         }
     }
     Ok(path)

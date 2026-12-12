@@ -136,6 +136,9 @@ pub struct Variant {
 pub struct Supplement {
     #[serde(default)]
     pub notes: Option<String>,
+    /// The game runs without its files: where its media are missing the install goes on.
+    #[serde(default)]
+    pub optional: bool,
     pub media: Vec<Media>,
     pub files: Vec<SuppliedFile>,
 }
@@ -187,6 +190,8 @@ pub enum MediaKind {
     Chd,
     /// Players' own translation as it is archived (`rc_convert::technomage_cs`).
     Translation,
+    /// A single file as it is (a manual), which a supplement puts into the install.
+    File,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -489,6 +494,14 @@ pub fn validate(manifests: &[Manifest]) -> Result<(), Error> {
                     if !is_sha256(&md.sha256) {
                         errs.push(format!("{g}/{}: bad sha256 for {}", v.id, md.file));
                     }
+                }
+                if s.media.iter().any(|m| m.kind == MediaKind::File)
+                    && (s.media.len(), s.files.len()) != (1, 1)
+                {
+                    errs.push(format!(
+                        "{g}/{}: a file that supplements it is one medium and one file",
+                        v.id
+                    ));
                 }
                 for f in &s.files {
                     if !is_sha256(&f.sha256) {
@@ -851,9 +864,10 @@ mod tests {
             for f in &l.files {
                 let f = f.to_ascii_lowercase();
                 assert!(
-                    ["gfx/hi/", "txt/", "cd/spc/", "cd/mov/"]
-                        .iter()
-                        .any(|p| f.starts_with(p)),
+                    f.ends_with(".pdf")
+                        || ["gfx/hi/", "txt/", "cd/spc/", "cd/mov/"]
+                            .iter()
+                            .any(|p| f.starts_with(p)),
                     "{}: {f}",
                     l.variant
                 );

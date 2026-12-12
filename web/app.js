@@ -232,7 +232,7 @@ function setFiles(list) {
     return;
   }
   const media = all.filter((f) => languageOf(f));
-  const complete = (m) => besides(languageOf(m)).every((s) => all.some((f) => f !== m && f.size === s.size));
+  const complete = (m) => besides(languageOf(m)).every((s) => s.optional || all.some((f) => f !== m && f.size === s.size));
   const first = media.find(complete) || media.find((m) => languageOf(m).code !== 'de') || media[0] || null;
   const chosen = [];
   extras = [];
@@ -241,8 +241,9 @@ function setFiles(list) {
     const lang = languageOf(first);
     const parts = [];
     for (const s of besides(lang)) {
-      const f = all.find((x) => x !== first && x.size === s.size);
-      if (!f) missing.push(s.file);
+      const f = all.find((x) => x !== first && x.size === s.size) || null;
+      if (!f && s.optional) extras.push(null);
+      else if (!f) missing.push(s.file);
       else if ((lang.parts || []).includes(s)) parts.push(f);
       else extras.push(f);
       if (f) chosen.push(f);
@@ -250,7 +251,7 @@ function setFiles(list) {
     // Without a release of its own: the base release's files as well.
     for (const s of lang.base ? [baseOf(lang), ...besides(baseOf(lang))] : []) {
       const f = all.find((x) => isFile(x, s));
-      if (f) chosen.push(f); else missing.push(s.file);
+      if (f) chosen.push(f); else if (!s.optional) missing.push(s.file);
     }
     file = joined(first, parts);
   } else {
@@ -294,7 +295,8 @@ function everyLanguage(all) {
 }
 
 /* The files for the languages `langs` (the first the base release, with its supplements), told
- * apart by their sizes, as { file, extras } per language; null unless all are there. */
+ * apart by their sizes, as { file, extras } per language (an optional file that is missing: null in
+ * its place); null unless all are there. */
 function mediaFor(langs, all) {
   if (!langs.length) return null;
   const bySize = (item) => all.find((f) => isFile(f, item));
@@ -303,7 +305,7 @@ function mediaFor(langs, all) {
     const first = bySize(lang);
     if (!first) return null;
     const parts = (lang.parts || []).map(bySize);
-    const sups = (k === 0 ? lang.supplements || [] : []).map(bySize);
+    const sups = (k === 0 ? lang.supplements || [] : []).map((s) => bySize(s) || (s.optional ? null : undefined));
     if (parts.includes(undefined) || sups.includes(undefined)) return null;
     media.push({ file: joined(first, parts), extras: sups });
   }
@@ -319,6 +321,17 @@ let downloading = null; /* an AbortController while a download runs */
 function download(item, shown, signal) {
   const note = (text) => { $('download-note').textContent = `${shown}: ${text}`; };
   return fetchMedium(item, note, signal).finally(showCache);
+}
+
+/* Download one of a release's files; null for an optional one that cannot be had now. */
+async function obtain(item, shown, signal) {
+  try {
+    return await download(item, shown, signal);
+  } catch (err) {
+    if (!item.optional || (err && err.name === 'AbortError')) throw err;
+    console.warn(`${item.file}: ${err.message || err}`);
+    return null;
+  }
 }
 
 /* The cache's size, and the line that offers to empty it. */
@@ -359,13 +372,13 @@ async function fetchRelease(lang) {
       const shown = items.length > 1
         ? t('part_of', { title: lang.title, k: k + 1, n: items.length, file: item.file })
         : lang.title;
-      files.push(await download(item, shown, downloading.signal));
+      files.push(await obtain(item, shown, downloading.signal));
     }
     const nparts = (lang.parts || []).length;
     file = joined(files[0], files.slice(1, 1 + nparts));
     extras = files.slice(1 + nparts);
     allMedia = null;
-    $('file-name').textContent = files.map((f) => `${f.name} (${mib(f.size)})`).join(' + ');
+    $('file-name').textContent = files.filter(Boolean).map((f) => `${f.name} (${mib(f.size)})`).join(' + ');
     $('start').disabled = false;
     // Converting for the browser starts at once. A zip asks where to save it, which a browser
     // allows only right after a click (not minutes later, at the end of a download).
@@ -426,14 +439,14 @@ async function fetchLanguages(langs, label, code) {
     for (const [k, item] of items.entries()) {
       current = item;
       const shown = t('part_of', { title: label, k: k + 1, n: items.length, file: item.file });
-      files.push(await download(item, shown, downloading.signal));
+      files.push(await obtain(item, shown, downloading.signal));
     }
-    allMedia = mediaFor(langs, files);
+    allMedia = mediaFor(langs, files.filter(Boolean));
     startIn = code;
     if (!allMedia) throw new Error(t('not_needed'));
     file = allMedia[0].file;
     extras = [];
-    $('file-name').textContent = files.map((f) => `${f.name} (${mib(f.size)})`).join(' + ');
+    $('file-name').textContent = files.filter(Boolean).map((f) => `${f.name} (${mib(f.size)})`).join(' + ');
     $('start').disabled = false;
     updateNote();
     const web = document.querySelector('input[name=system]:checked')?.value === 'web';
@@ -531,6 +544,7 @@ function showNeeds() {
     size.textContent = item.size < 1 << 20 ? ` ${Math.ceil(item.size / 1024)} KiB` : ` ${mib(item.size)}`;
     const line = document.createElement('div');
     line.append(code, size);
+    if (item.optional) line.append(Object.assign(document.createElement('small'), { textContent: ` (${t('optional')})` }));
     return line;
   };
   const body = $('needs').querySelector('tbody');

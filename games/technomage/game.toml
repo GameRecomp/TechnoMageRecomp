@@ -85,6 +85,19 @@ files = [
   { path = "TechnoMage.exe", size = 574976, sha256 = "6f2521de92e4fb88fb1b22130154f32566a63a560884061b4e7e3b703a9d5f0a" },
 ]
 
+# The manual shown from the main menu: the German cover CD brings its own (Handbuch.pdf), the other
+# CDs none. No scan of an English PC manual is archived; this is the PlayStation version's, and the
+# manual of every language without one of its own. The game runs without it.
+[[variant.supplement]]
+notes = "The English manual (docs/TARGETS.md, \"Manuals\")."
+optional = true
+media = [
+  { file = "TechnoMage-Manual-EN.pdf", kind = "file", size = 14943559, sha256 = "fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19", url = "https://archive.org/download/army-men-3-d-multi-6-en-es-fr-de-it-nl/Technomage%20-%20Return%20of%20Eternity%20%28en%29.pdf" },
+]
+files = [
+  { path = "Manual.pdf", size = 14943559, sha256 = "fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19" },
+]
+
 # French, Italian and Spanish: CDs like the English one (InstallShield 5, Mov/, Mus/ and Spc/ in
 # their language), each with its own executable inside SecuROM. The German cover CD's plain 1.04
 # executable runs their data: techmage.cfg on each CD sets the language (FRA 2, ITA 3, SPA 4).
@@ -109,6 +122,16 @@ files = [
   { path = "TechnoMage.exe", size = 574976, sha256 = "6f2521de92e4fb88fb1b22130154f32566a63a560884061b4e7e3b703a9d5f0a" },
 ]
 
+[[variant.supplement]]
+notes = "The English manual (docs/TARGETS.md, \"Manuals\")."
+optional = true
+media = [
+  { file = "TechnoMage-Manual-EN.pdf", kind = "file", size = 14943559, sha256 = "fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19", url = "https://archive.org/download/army-men-3-d-multi-6-en-es-fr-de-it-nl/Technomage%20-%20Return%20of%20Eternity%20%28en%29.pdf" },
+]
+files = [
+  { path = "Manual.pdf", size = 14943559, sha256 = "fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19" },
+]
+
 [[variant]]
 id = "cd-it"
 store = "cd"
@@ -129,6 +152,16 @@ media = [
 ]
 files = [
   { path = "TechnoMage.exe", size = 574976, sha256 = "6f2521de92e4fb88fb1b22130154f32566a63a560884061b4e7e3b703a9d5f0a" },
+]
+
+[[variant.supplement]]
+notes = "The English manual (docs/TARGETS.md, \"Manuals\")."
+optional = true
+media = [
+  { file = "TechnoMage-Manual-EN.pdf", kind = "file", size = 14943559, sha256 = "fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19", url = "https://archive.org/download/army-men-3-d-multi-6-en-es-fr-de-it-nl/Technomage%20-%20Return%20of%20Eternity%20%28en%29.pdf" },
+]
+files = [
+  { path = "Manual.pdf", size = 14943559, sha256 = "fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19" },
 ]
 
 [[variant]]
@@ -154,6 +187,16 @@ media = [
 ]
 files = [
   { path = "TechnoMage.exe", size = 574976, sha256 = "6f2521de92e4fb88fb1b22130154f32566a63a560884061b4e7e3b703a9d5f0a" },
+]
+
+[[variant.supplement]]
+notes = "The English manual (docs/TARGETS.md, \"Manuals\")."
+optional = true
+media = [
+  { file = "TechnoMage-Manual-EN.pdf", kind = "file", size = 14943559, sha256 = "fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19", url = "https://archive.org/download/army-men-3-d-multi-6-en-es-fr-de-it-nl/Technomage%20-%20Return%20of%20Eternity%20%28en%29.pdf" },
+]
+files = [
+  { path = "Manual.pdf", size = 14943559, sha256 = "fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19" },
 ]
 
 # Dutch: no PC release has it, the PlayStation version (SLES-03245) does. Its texts are the PC's
@@ -390,6 +433,7 @@ base = "cd-en"
 [[multilang.language]]
 variant = "cd-de"
 files = [
+  "Handbuch.pdf",
   "cd/Mov/Cut1.BIK",
   "cd/Spc/canyon.PCK",
   "cd/Spc/dreamer.PCK",

@@ -162,6 +162,10 @@ fn extract_supplement(
     dest: &Path,
 ) -> Result<(), String> {
     let paths: Vec<PathBuf> = s.media.iter().map(|m| beside.join(&m.file)).collect();
+    if s.optional && paths.iter().any(|p| !p.is_file()) {
+        println!("{}", crate::package::left_out(s));
+        return Ok(());
+    }
     for (p, m) in paths.iter().zip(&s.media) {
         if !p.is_file() {
             return Err(format!(
@@ -185,6 +189,15 @@ fn extract_supplement(
             }
             Box::new(
                 rc_media::iscab::Cabinet::open_volumes(&hdr, vols)
+                    .map_err(|e| format!("{}: {e}", paths[0].display()))?,
+            )
+        }
+        Some(rc_manifest::MediaKind::File) => {
+            let f =
+                fs::File::open(&paths[0]).map_err(|e| format!("{}: {e}", paths[0].display()))?;
+            let name = s.files.first().map_or("", |f| f.path.as_str());
+            Box::new(
+                rc_media::single::Single::new(name, Box::new(std::io::BufReader::new(f)))
                     .map_err(|e| format!("{}: {e}", paths[0].display()))?,
             )
         }

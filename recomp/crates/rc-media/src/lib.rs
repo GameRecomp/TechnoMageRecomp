@@ -31,6 +31,7 @@ pub mod msi;
 pub mod nsis;
 pub mod packed;
 pub mod rawcd;
+pub mod single;
 pub mod zip;
 
 use std::fmt;

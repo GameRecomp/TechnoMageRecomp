@@ -303,6 +303,16 @@ impl Game {
     }
 }
 
+/// What is said of an optional supplement that is not there.
+pub(crate) fn left_out(s: &rc_convert::rc_manifest::Supplement) -> String {
+    let names = |v: Vec<&str>| v.join(", ");
+    format!(
+        "{} is not there: the game goes without {} (`recomp download` fetches it)",
+        names(s.media.iter().map(|m| m.file.as_str()).collect()),
+        names(s.files.iter().map(|f| f.path.as_str()).collect())
+    )
+}
+
 /// A medium opened as an install: identified, with its supplements from beside it (a package of
 /// every language takes them only for its base language) and its CD folders. A CD image packed
 /// for archiving (tar, 7z, split into parts) is taken out once, into memory.
@@ -345,7 +355,11 @@ fn open_medium(
         let beside = media.parent().unwrap_or(Path::new("."));
         for (k, sup) in inst.supplements_needed().into_iter().enumerate() {
             let mut readers: Vec<Box<dyn rc_convert::rc_media::ReadSeek>> = Vec::new();
-            for m in &sup {
+            if sup.optional && sup.media.iter().any(|m| !beside.join(&m.file).is_file()) {
+                println!("{}", left_out(&sup));
+                continue;
+            }
+            for m in &sup.media {
                 let p = beside.join(&m.file);
                 let f = fs::File::open(&p).map_err(|e| {
                     format!(

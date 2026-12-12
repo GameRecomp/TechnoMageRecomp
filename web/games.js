@@ -22,6 +22,12 @@ const IA = 'https://archive.org/cors/';
 const COVER_EXE = { file: '2004-03.BIN', size: 845217072, url: `${IA}SF2004-03/2004-03.BIN`,
   sha256: 'c9db7f91ae3d7755b88f9921c0904ee9f335463c4dde700c779454bd918e8ed7' };
 
+/* The English manual (the PlayStation version's, scanned), shown from the game's main menu in every
+ * language without a manual of its own. The game runs without it (`optional`). */
+const MANUAL = { file: 'TechnoMage-Manual-EN.pdf', size: 14943559, optional: true,
+  url: `${IA}army-men-3-d-multi-6-en-es-fr-de-it-nl/Technomage%20-%20Return%20of%20Eternity%20%28en%29.pdf`,
+  sha256: 'fffb6060609381b7e2d61d6658153459102e99b9c2ada84498b09f22e890aa19' };
+
 export const GAMES = {
   technomage: {
     id: 'technomage',
@@ -54,16 +60,17 @@ export const GAMES = {
         supplements: [
           { file: '2004-03.BIN', size: 845217072, url: `${IA}SF2004-03/2004-03.BIN`,
             sha256: 'c9db7f91ae3d7755b88f9921c0904ee9f335463c4dde700c779454bd918e8ed7' },
+          MANUAL,
         ] },
       // French, Italian and Spanish: like the English CD, with the cover CD's executable.
       { code: 'fr', label: 'Français', title: 'Technomage – En quête de l\'éternité', file: 'TECHNOMAGE.ISO',
         url: `${IA}technomage_pc-fr/TECHNOMAGE.ISO`, size: 732323840,
         sha256: '69d3d23341cab17970654f72b2d50d6a5ac30ce5ec91e0016c140df866d438df',
-        supplements: [COVER_EXE] },
+        supplements: [COVER_EXE, MANUAL] },
       { code: 'it', label: 'Italiano', title: 'TechnoMage – Ritorno dell\'eternità', file: 'tecnomage.img',
         url: `${IA}tecnomage/tecnomage.img`, size: 834701280,
         sha256: '0e7bf89c76917e16abeb42ba2802bf9b844266b746068b29df708019e8133e98',
-        supplements: [COVER_EXE] },
+        supplements: [COVER_EXE, MANUAL] },
       // A tar in two parts holding a 7z that holds the CD image: the page joins the parts, the
       // converter takes the image out.
       { code: 'es', label: 'Español', title: 'TechnoMage – El retorno de la Eternidad',
@@ -75,7 +82,7 @@ export const GAMES = {
             url: `${IA}Videogame_hgftssa/TechnoMage_PC_CD_2000_ES.tar.002`,
             sha256: '2a1816fc0ee8844cbf28815feb763bf2c3c7dffe6f862e9abf6d7a0cbe9d475d' },
         ],
-        supplements: [COVER_EXE] },
+        supplements: [COVER_EXE, MANUAL] },
       // Dutch: the PlayStation version's texts and speech, converted, with the English release.
       { code: 'nl', label: 'Nederlands', title: 'TechnoMage – De Terugkeer der Eeuwigheid', base: 'en',
         file: 'TechnoMage - De Terugkeer der Eeuwigheid (Netherlands).chd',

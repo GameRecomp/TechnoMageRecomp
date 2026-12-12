@@ -188,7 +188,8 @@ self.onmessage = async (event) => {
     const read = (offset, length) =>
       new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + length)));
     // The supplements' files, in games.js's order (the converter takes them in the manifest's).
-    const extra = (extras || []).map((f) => ({
+    // Null for an optional one that is not there.
+    const extra = (extras || []).map((f) => f && ({
       size: f.size,
       read: (offset, length) => new Uint8Array(reader.readAsArrayBuffer(f.slice(offset, offset + length))),
     }));
@@ -198,7 +199,7 @@ self.onmessage = async (event) => {
       ? media.map((m) => ({
         size: m.file.size,
         read: readerOf(m.file),
-        extra: (m.extras || []).map((f) => ({ size: f.size, read: readerOf(f) })),
+        extra: (m.extras || []).map((f) => f && ({ size: f.size, read: readerOf(f) })),
       }))
       : null;
     const progress = (stage, done, total) => self.postMessage({ type: 'progress', stage, done, total });

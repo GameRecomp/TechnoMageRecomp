@@ -148,15 +148,19 @@ fn err(e: String) -> JsValue {
 }
 
 /// The extra media the page has: an array of `{size, read}` (or null), the supplements' media in
-/// the manifest's order (games.js lists them so).
-fn extras(extra: &JsValue) -> Result<Vec<JsReader>, JsValue> {
+/// the manifest's order (games.js lists them so), null for one it could not get.
+fn extras(extra: &JsValue) -> Result<Vec<Option<JsReader>>, JsValue> {
     let mut out = Vec::new();
     if let Some(a) = extra.dyn_ref::<js_sys::Array>() {
         for v in a.iter() {
+            if v.is_null() || v.is_undefined() {
+                out.push(None);
+                continue;
+            }
             let size = Reflect::get(&v, &JsValue::from_str("size"))?
                 .as_f64()
                 .ok_or_else(|| err("an extra medium without its size".into()))?;
-            out.push(JsReader::new(size, method(&v, "read")?));
+            out.push(Some(JsReader::new(size, method(&v, "read")?)));
         }
     }
     Ok(out)
@@ -225,15 +229,18 @@ fn open_install_for(
     } else {
         inst.supplements_needed()
     };
-    for (k, media) in needed.into_iter().enumerate() {
+    for (k, s) in needed.into_iter().enumerate() {
         let mut readers: Vec<Box<dyn rc_convert::rc_media::ReadSeek>> = Vec::new();
-        for m in &media {
-            let r = extra
-                .next()
-                .ok_or_else(|| err(format!("{} is needed beside the medium", m.file)))?;
-            readers.push(Box::new(r));
+        for m in &s.media {
+            match extra.next().flatten() {
+                Some(r) => readers.push(Box::new(r)),
+                None if s.optional => {}
+                None => return Err(err(format!("{} is needed beside the medium", m.file))),
+            }
         }
-        inst.supply(k, readers).map_err(err)?;
+        if readers.len() == s.media.len() {
+            inst.supply(k, readers).map_err(err)?;
+        }
     }
     inst.add_cd(medium()).map_err(err)?;
     Ok(inst)
