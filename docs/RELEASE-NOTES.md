@@ -33,6 +33,8 @@ are.
 - **Videos end with a click** of the left mouse button every time: a short click was often missed.
 - **The mouse's buttons count at once**, also when the mouse has not moved yet or the keyboard walked the hero last:
   holding the left one hurries a dialogue's text every time.
+- **Antialiasing, cut scenes**: no bright line along the left and the upper edge of the black bars, seen in native
+  resolution on screens of 1200, 1440 and 2160 lines, say.
 - **Weapons that hit nobody any more** (a bug of the original game, known from the last fight): with a mysticism of
   21 the hero could go on charging a blow by himself, and from then on no plain blow of a sword, hammer or axe hit
   anybody, also after loading. It took no more than a quick click after a charged blow.
