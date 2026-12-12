@@ -8,6 +8,7 @@
 //! - [`iso`]: ISO 9660 CD images (primary volume or Joliet), cooked or raw ([`rawcd`])
 //! - [`iscab`]: InstallShield 5 cabinets (`DATA1.HDR` + `DATA1.CAB`), as on the Gold CD
 //! - [`zip`]: zip archives of installed copies (stored or deflated)
+//! - [`bzip2`]: bzip2 streams, as some installers hold their files
 //! - [`lzma`]: the streaming LZMA1/LZMA2 decoder the Inno reader uses
 //! - [`packed`]: a CD image packed for archiving (split parts, tar, 7z), taken out into memory
 //!
@@ -15,6 +16,7 @@
 //! extracts them below a destination directory. Paths are sanitised; nothing is ever
 //! written outside the destination.
 
+pub mod bzip2;
 pub mod cab;
 pub mod cfb;
 pub mod chd;
