@@ -2,11 +2,11 @@
 
 ## v1.0.6
 
-The manual in the main menu. Czech, an unofficial translation, in the game, on the converter page and in its player. Fixes for three of the
-original's bugs (keys in the Tower that did not appear, a door there that stayed shut, weapons that hit nobody), for people
-who came up inside the picture in widescreen and for black dashes in the saved games' book. Convert your game again
-with the new converter (the converter page's player does so by itself); saved games and settings stay where they
-are.
+The manual in the main menu. Czech, an unofficial translation, in the game, on the converter page and in its player.
+Saved games in a form one can read. Fixes for more of the original's bugs (keys in the Tower that did not appear, a door
+there that stayed shut, weapons that hit nobody), for people who came up inside the
+picture in widescreen and for black dashes in the saved games' book. Convert your game again with the new converter (the
+converter page's player does so by itself); saved games and settings stay where they are.
 
 ### New
 
@@ -15,6 +15,10 @@ are.
   arrows, the left stick, a finger or the scroll bar, zoom with Ctrl and the wheel, + and -, L2 and R2, two fingers or
   the buttons on the screen, turn pages with Page Up and Page Down or L1 and R1. Escape, circle or the × closes it.
   English, French, Italian, Spanish, Dutch and Czech games must be converted again for it.
+- **Saved games are JSON** (`Saves/TMN_NN.json`): everything the game keeps, under readable names (the hero, the
+  rucksack, the quest log, every level's doors, levers and creatures, the state of each quest), to look at or to change
+  with a text editor; only the picture is not text. Saved games of earlier versions and of the original (`TMN_NN.TSG`) load
+  as before and become JSON when they are saved again. Earlier versions of this project cannot read the JSON.
 - **The window is kept**: its size, maximized and full screen are the same at the next start.
 - **Czech** (Čeština, **unofficial**): the translation of the texts by Ondřej Regal (Corvus), given away for free in
   2009. Convert with `--download technomage --language cs --system …` or "Čeština" on the converter page; it is part of

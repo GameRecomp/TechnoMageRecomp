@@ -54,6 +54,32 @@ pub fn filtered(path: &Path) -> Option<Vec<u8>> {
     filter(&name, &host::read(path).ok()?)
 }
 
+/// Files of the game that the host holds in another form (its saved games): for those it
+/// [`keeps`](Keeper::keeps) the game reads and writes bytes that the keeper makes and takes.
+/// The paths are full Windows paths.
+pub trait Keeper: Sync {
+    fn keeps(&self, path: &str) -> bool;
+    /// The file as the game knows it; `None`: there is none.
+    fn read(&self, path: &str) -> Option<Vec<u8>>;
+    /// What the game has written, once it closes the file.
+    fn write(&self, path: &str, data: &[u8]);
+    /// Whether there was one to delete.
+    fn remove(&self, path: &str) -> bool;
+}
+
+static KEEPER: RwLock<Option<&'static dyn Keeper>> = RwLock::new(None);
+
+pub fn set_keeper(keeper: &'static dyn Keeper) {
+    *KEEPER.write().expect("vfs keeper") = Some(keeper);
+}
+
+/// The keeper of the guest's file `path`, if it has one, and its full path.
+pub fn keeper(path: &str) -> Option<(&'static dyn Keeper, String)> {
+    let keeper = (*KEEPER.read().expect("vfs keeper"))?;
+    let full = absolute(path);
+    keeper.keeps(&full).then_some((keeper, full))
+}
+
 /// Set up the file system for an install in `game_dir`.
 pub fn init(game_dir: &Path, user_dir: Option<PathBuf>) {
     let cd = game_dir.join("cd");
@@ -255,6 +281,50 @@ pub fn logical_drives() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A kept file goes to its keeper when the game closes it, and only then.
+    #[test]
+    fn a_kept_file_is_handed_over_whole() {
+        use crate::handles::{close, insert, with, Object};
+        use std::sync::Mutex;
+        static GIVEN: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
+        struct K;
+        impl Keeper for K {
+            fn keeps(&self, path: &str) -> bool {
+                path.ends_with(".KEPT")
+            }
+            fn read(&self, _: &str) -> Option<Vec<u8>> {
+                None
+            }
+            fn write(&self, path: &str, data: &[u8]) {
+                GIVEN.lock().unwrap().push((path.into(), data.into()));
+            }
+            fn remove(&self, _: &str) -> bool {
+                false
+            }
+        }
+        set_keeper(&K);
+        assert!(keeper("C:\\A.TXT").is_none());
+        let full = keeper("C:\\A.KEPT").unwrap().1;
+        let h = insert(Object::File {
+            file: host::File::buffer(Vec::new()),
+            path: full.clone().into(),
+            kept: Some(full.clone()),
+        });
+        let write = |data: &[u8]| {
+            with(h, |o| match o {
+                Object::File { file, .. } => file.write_all(data).unwrap(),
+                _ => unreachable!(),
+            })
+        };
+        write(b"one ");
+        write(b"two");
+        assert!(GIVEN.lock().unwrap().is_empty());
+        assert!(close(h));
+        assert_eq!(*GIVEN.lock().unwrap(), [(full, b"one two".to_vec())]);
+        assert!(!close(h));
+        assert_eq!(GIVEN.lock().unwrap().len(), 1);
+    }
 
     #[test]
     fn paths_are_made_absolute() {

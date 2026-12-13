@@ -4099,6 +4099,8 @@ pub fn register() {
         crate::controls::SET_PAD_TABLE,
         crate::controls::set_pad_table,
     );
+    hook(crate::saves::SAVE_GAME, crate::saves::save_game);
+    crate::saves::register();
     rc_hle::ddraw::set_picture_fn(video_picture);
     rc_hle::ddraw::set_overlay_fn(crate::controls::overlay);
     rc_hle::set_cursor_map(screen_to_game);

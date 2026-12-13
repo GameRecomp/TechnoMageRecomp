@@ -5262,6 +5262,7 @@ dependencies = [
  "rc-viewer",
  "resvg",
  "sha2",
+ "technomage-save",
  "technomage-shard-00",
  "technomage-shard-01",
  "technomage-shard-02",
@@ -5284,6 +5285,7 @@ dependencies = [
 name = "technomage-save"
 version = "1.0.6"
 dependencies = [
+ "png",
  "rc-pe",
  "rc-unpack",
  "serde_json",
@@ -5410,6 +5412,7 @@ dependencies = [
  "rc-platform",
  "rc-runtime",
  "rc-viewer",
+ "technomage-save",
 ]
 
 [[package]]

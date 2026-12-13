@@ -3,24 +3,32 @@
 //! scripts' identifiers, such as `HEAL_POTION`). They are read from the player's own
 //! `TechnoMage.exe` (packed or not), never shipped with the editor.
 
+#[cfg(feature = "exe")]
 use sha2::{Digest, Sha256};
+#[cfg(feature = "exe")]
 use std::path::{Path, PathBuf};
 
 /// SHA-256 of the restored (UPX-unpacked) German 1.04 executable, the one every variant runs:
 /// the addresses below are this build's.
+#[cfg(feature = "exe")]
 const UNPACKED_SHA256: &str = "a1201ab89542093b3ca312840fc44c216d62cdb6146e3ca3b29925ceac68ba1a";
 
 /// The item table: 12-byte entries {name pointer, class, count}; it ends at a null name.
+#[cfg(feature = "exe")]
 const ITEM_TABLE: u32 = 0x0055_8f30;
+#[cfg(feature = "exe")]
 pub const ITEM_SLOTS: usize = 256;
 
 /// The level tables: a pointer per world (1..=8) to its stages, 0x30 bytes each: the level's
 /// slot (i8 at +5, -1 = keeps no state) and its LEV name (pointer at +0x14, null = no level).
+#[cfg(feature = "exe")]
 const LEVEL_TABLES: u32 = 0x0056_2134;
+#[cfg(feature = "exe")]
 const STAGES: [usize; 9] = [0, 13, 23, 10, 29, 20, 20, 8, 11];
 /// The trade screens' names: 12-byte entries, name first; a shop's item type t is entry 33 + t
 /// (spells, weapons, tools, defence, compass and crystals below 0), looked up by name in the
 /// item table.
+#[cfg(feature = "exe")]
 const SHOP_NAMES: u32 = 0x0055_bba0;
 pub const SHOP_FIRST: i64 = -33;
 
@@ -92,6 +100,7 @@ impl Names {
 
 /// Where to look for the executable: `explicit`, else `$RC_GAME_DIR`, else the German variant
 /// in the repository's `orig/`.
+#[cfg(feature = "exe")]
 pub fn find_exe(explicit: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = explicit {
         return Some(p.to_path_buf());
@@ -115,6 +124,7 @@ pub fn find_exe(explicit: Option<&Path>) -> Option<PathBuf> {
 }
 
 /// The names in the executable at `path`.
+#[cfg(feature = "exe")]
 pub fn load(path: &Path) -> Result<Names, String> {
     let file = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let image = if rc_unpack::detect(&file).is_some() {

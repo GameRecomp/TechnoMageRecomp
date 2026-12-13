@@ -11,12 +11,19 @@ publish.workspace = true
 [[bin]]
 name = "tmsave"
 path = "src/main.rs"
+required-features = ["exe"]
 
 [dependencies]
-rc-pe.workspace = true
-rc-unpack.workspace = true
+png = "0.18"
 serde_json.workspace = true
-sha2.workspace = true
+# The game's own names from its executable (`names::load`), for the tmsave command.
+rc-pe = { workspace = true, optional = true }
+rc-unpack = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+
+[features]
+default = ["exe"]
+exe = ["dep:rc-pe", "dep:rc-unpack", "dep:sha2"]
 
 [lints]
 workspace = true

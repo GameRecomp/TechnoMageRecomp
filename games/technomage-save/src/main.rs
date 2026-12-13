@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use technomage_save::{check, json, names, picture, schema, Field, Names, Save, Value};
 
 const HELP: &str = "\
-tmsave - read, check and change TechnoMage's saved games (Saves/TMN_NN.TSG)
+tmsave - read, check and change TechnoMage's saved games (Saves/TMN_NN.json, and the original's
+Saves/TMN_NN.TSG)
 
 USAGE:
     tmsave [--exe EXE] COMMAND ...
@@ -19,10 +20,8 @@ COMMANDS:
     set SAVE PATH=VALUE... [-o OUT] change fields (in place without -o); VALUE: a number
                                     (0x.. hex), a name the field knows (an item, FLAG|FLAG,
                                     true/false), hex for byte fields
-    export SAVE [-o OUT.json]       every field as JSON (lossless)
-    import JSON -o OUT [--base SAVE]
-                                    a saved game from JSON (without --base every field must be
-                                    in it; with it, the JSON's fields replace the base's)
+    export SAVE                     the saved game as JSON
+    convert SAVE OUT                into the other form, by OUT's name (.json or .TSG)
     picture SAVE OUT.ppm            the picture as a 160x120 PPM
     picture SAVE --set IN.ppm [-o OUT]
                                     a 160x120 PPM as the picture
@@ -35,7 +34,8 @@ COMMANDS:
                                     for each world's layout)
     help
 
-SAVE is a file, or a slot number N for the user directory's Saves/TMN_NN.TSG
+SAVE is a file, or a slot number N for the user directory's Saves/TMN_NN.json or, if there is
+none, .TSG
 ($RC_USER_DIR/technomagerecomp, else the platform's data directory). Item names come from
 the game's own TechnoMage.exe (--exe, else $RC_GAME_DIR, else orig/technomage/cd-de);
 without it items are shown by number.
@@ -67,7 +67,6 @@ struct Opts {
     rest: Vec<String>,
     exe: Option<PathBuf>,
     out: Option<PathBuf>,
-    base: Option<String>,
     set: Option<PathBuf>,
     all: bool,
 }
@@ -77,7 +76,6 @@ fn opts(args: Vec<String>) -> Result<Opts, String> {
         rest: Vec::new(),
         exe: None,
         out: None,
-        base: None,
         set: None,
         all: false,
     };
@@ -87,7 +85,6 @@ fn opts(args: Vec<String>) -> Result<Opts, String> {
         match a.as_str() {
             "--exe" => o.exe = Some(value("--exe")?.into()),
             "-o" | "--out" => o.out = Some(value("-o")?.into()),
-            "--base" => o.base = Some(value("--base")?),
             "--set" => o.set = Some(value("--set")?.into()),
             "--all" => o.all = true,
             _ => o.rest.push(a),
@@ -122,7 +119,12 @@ fn save_path(arg: &str) -> Result<PathBuf, String> {
     match arg.parse::<u32>() {
         Ok(n) if (1..=99).contains(&n) => {
             let dir = saves_dir().ok_or("no user directory (set RC_USER_DIR)")?;
-            Ok(dir.join(format!("TMN_{n:02}.TSG")))
+            let json = dir.join(format!("TMN_{n:02}.json"));
+            Ok(if json.exists() {
+                json
+            } else {
+                dir.join(format!("TMN_{n:02}.TSG"))
+            })
         }
         _ => Err(format!("{arg}: no such file")),
     }
@@ -312,25 +314,15 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         }
         "export" => {
             need(1)?;
-            let s = Save::read(&save_path(&rest[0])?)?;
-            let text = json::export(&s);
-            match &o.out {
-                Some(p) => std::fs::write(p, text).map_err(|e| format!("{}: {e}", p.display()))?,
-                None => out!("{text}"),
-            }
+            out!(
+                "{}",
+                json::export(&Save::read(&save_path(&rest[0])?)?).trim_end()
+            );
         }
-        "import" => {
-            need(1)?;
-            let out = o.out.as_deref().ok_or("import needs -o OUT")?;
-            let text =
-                std::fs::read_to_string(&rest[0]).map_err(|e| format!("{}: {e}", rest[0]))?;
-            let base = match &o.base {
-                Some(b) => Some(Save::read(&save_path(b)?)?),
-                None => None,
-            };
-            let s = json::import(&text, base)?;
-            s.write(out)?;
-            eprintln!("tmsave: wrote {}", out.display());
+        "convert" => {
+            need(2)?;
+            let s = Save::read(&save_path(&rest[0])?)?;
+            write_out(&s, None, Path::new(&rest[1]))?;
             report_check(&s, load_names(o.exe.as_deref()).as_ref());
         }
         "picture" => {
@@ -430,7 +422,15 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         }
         "check" => {
             need(1)?;
-            let s = Save::read(&save_path(&rest[0])?)?;
+            let path = save_path(&rest[0])?;
+            let s = Save::read(&path)?;
+            // Names in the JSON nobody reads: mistyped, most likely.
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            if let Ok((_, unknown)) = json::import(&text) {
+                for name in unknown {
+                    out!("warning: {name}: no such name, left out");
+                }
+            }
             let problems = check::check(&s, load_names(o.exe.as_deref()).as_ref());
             for p in &problems {
                 out!("{p}");

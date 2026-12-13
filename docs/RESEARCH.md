@@ -598,7 +598,17 @@ format needs a host service **(open)**.
 
 ## Saved games
 
-A saved game (`Saves\TMN_NN.TSG`, slots 1 to 10) **is** the game's persistent state block, 30,232 bytes
+**The files here are JSON** since 2026-12-13 (`Saves/TMN_NN.json`; `technomage_save::json`): every field below under a
+readable name, made from the game's bytes when it closes its file and turned into them when it opens one
+(`vfs::Keeper`, `games/technomage/src/saves.rs`), so the game itself is unchanged, its book, the quick save (F9) and the
+quick load (F12) included. A `.TSG` is read where there is no JSON, and goes when the place is saved again. The JSON leaves out
+what tells nothing: padding and bytes no code uses (0 in every game looked at), the header's copies, the quest log's text
+pointers, the state of levels not in the mask, and the positions left over in free creature records, which the loader never
+reads (it looks for the creature's number). Checked with ten games, all eight worlds among
+them: loaded from the `.TSG` by the version before and from the JSON made of it by this one, the pictures are the same to
+the pixel, and so is what both save after that.
+
+A saved game of the original (`Saves\TMN_NN.TSG`, slots 1 to 10) **is** the game's persistent state block, 30,232 bytes
 (`0x7618`) at the pointer in `0x558da0`: before saving, `0x451930` packs the live state into it; loading reads
 the file whole (it only checks the length) and the game applies the block on entering the level (`0x451bb0`,
 `0x4511xx`–`0x451709`). No checksum, no magic. The `tmsave` editor (`games/technomage-save`, DEVELOPMENT.md)
@@ -638,9 +648,29 @@ table (`0x55bba0`, from entry 33), the third byte is the most the merchant buys 
 ammunition, 5 chalk, else 1) in 5 gold. The world script states are described byte for byte, values and bits
 included (`src/worlds.rs`); CANYON's `+0x78..0x9f` are the two drills' snapshots and RUINS's `+0x60..0xbf` four
 turtles', reached by pointer arithmetic; VULCANO's `+0x4b..0x88` are never touched. The quest log has 77 keys
-(`QUESTLOG_*`; UNCLE17 is never added), which `tmsave` reads from the executable. **(open)**: a platform's
-carry and rider bits, the people's script states beyond 0 and 100 (each character's own), and some snapshot
-words (drills, turtles).
+(`QUESTLOG_*`; UNCLE17 is never added), which `tmsave` reads from the executable.
+
+The last unknowns (2026-12-13), each from the code that uses it:
+
+- **Positions in 32 bits** (a level's SPAWN point, the creatures near): the upper ten bits are the **height** in 64 units, not
+  an angle, as was written here (`0x40790f`, `0x406d3f`).
+- **A platform's flags** (its object's `+0x96`, `0x43d080`): 1 the hero cannot walk on it while it moves, 2 he is carried
+  along, 4 he must get off before it goes on with him, 8 he has been on it since it last moved, 0x10 the next waypoint's stop code
+  is skipped, 0x20 it runs through stop code 2 (a script starts it with 0x60 and halts it by taking 0x20 away), 0x40 moving,
+  0x80 it never changes its path.
+- **The drills' words** (`0x475150`, `0x475860`): the heading they turn to, the phase of their shaking (written twice), their
+  speed (up to 102) and what is left to the target. **The turtles'** (`0x4c06e0`, `0x4c0d60`): where one swims to, where it carries
+  the hero, its home heading, its state (0 swims freely, 1 called, 2 waits for the hero, 3 carries him, 4 waits for him to get
+  off), how far it swam and how far it had to.
+- **The ruins' tests**: `+0xd0` the combat test's enemies alive, `+0xd2` those killed; `+0xe9` the timed switches whose time
+  ran out (`+0xe8` those pressed); the four words after the equipment kept during a test are the game's pointers to it.
+- **Cheat markers**: four words, one of them chosen at random each time; bit 30 `apocalyptica`, 29 `bughouse`, 28 `cult`, 27
+  `cooper`. No other bit is ever set.
+- **Bits nothing uses**: FOREST's event 10, RUINS's 11, all but 1, 5 and 12 of CANYON's containers, VULCANO's chain 0, TOWER's
+  ritual 3. VULCANO's `+0xa3` is the steam pipe broken by the wall's blast, until grandpa 1's repair.
+- **The world timers' events** by level: `worlds::EVENTS`.
+
+The people's script states beyond 0 and 100 are each character's own.
 
 ## Behaviour seen in scripted runs
 

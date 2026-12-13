@@ -992,13 +992,32 @@ fn CompareStringW(c: &mut Cpu) {
 
 const GENERIC_WRITE: u32 = 0x4000_0000;
 
+/// A file with a keeper (`vfs::Keeper`) opened as `CreateFile` says: `data` what it holds.
+fn kept_file(data: Option<Vec<u8>>, write: bool, disposition: u32) -> std::io::Result<host::File> {
+    use std::io::ErrorKind::{AlreadyExists, NotFound};
+    match (data, write, disposition) {
+        (None, false, _) | (None, true, 3 | 5) => Err(NotFound.into()),
+        (Some(_), true, 1) => Err(AlreadyExists.into()),
+        (Some(d), false, _) => Ok(host::File::from_bytes(d)),
+        (Some(d), true, 3 | 4) => Ok(host::File::buffer(d)),
+        (_, true, _) => Ok(host::File::buffer(Vec::new())),
+    }
+}
+
 fn CreateFileA(c: &mut Cpu) {
     let m = c.mem();
     let name = guest_str(m, arg(c, 0));
     let (access, disposition) = (arg(c, 1), arg(c, 4));
     let write = access & GENERIC_WRITE != 0 || matches!(disposition, 1 | 2 | 5);
-    let existing = vfs::host_path(&name);
-    let result = if !write {
+    let keeper = vfs::keeper(&name);
+    let existing = if keeper.is_none() {
+        vfs::host_path(&name)
+    } else {
+        None
+    };
+    let result = if let Some((keeper, full)) = &keeper {
+        kept_file(keeper.read(full), write, disposition).map(|f| (f, full.into()))
+    } else if !write {
         match &existing {
             Some(p) if host::is_file(p) => {
                 let file = match vfs::filtered(p) {
@@ -1040,7 +1059,8 @@ fn CreateFileA(c: &mut Cpu) {
     match result {
         Ok((file, path)) => {
             log::trace_files(&format!("CreateFileA({name}) = {}", path.display()));
-            let h = handles::insert(Object::File { file, path });
+            let kept = keeper.filter(|_| write).map(|k| k.1);
+            let h = handles::insert(Object::File { file, path, kept });
             set_error(0);
             ret_stdcall(c, h, 7);
         }
@@ -1201,7 +1221,10 @@ fn CloseHandle(c: &mut Cpu) {
 
 fn DeleteFileA(c: &mut Cpu) {
     let name = guest_str(c.mem(), arg(c, 0));
-    let ok = vfs::host_path_for_write(&name).is_some_and(|p| host::remove_file(&p));
+    let ok = match vfs::keeper(&name) {
+        Some((keeper, full)) => keeper.remove(&full),
+        None => vfs::host_path_for_write(&name).is_some_and(|p| host::remove_file(&p)),
+    };
     if !ok {
         set_error(ERROR_FILE_NOT_FOUND);
     }

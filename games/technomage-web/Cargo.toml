@@ -17,6 +17,7 @@ rc-runtime.workspace = true
 rc-hle = { workspace = true, features = ["gpu"] }
 rc-platform = { workspace = true, features = ["gpu"] }
 rc-viewer.workspace = true
+technomage-save = { path = "../technomage-save", default-features = false }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -107,20 +107,23 @@ the fingers as they are. Scripted runs reach it with the same `RC_INPUT`, and `s
 
 ## Saved games: `tmsave`
 
-`tmsave` (`games/technomage-save`) reads, checks and changes saved games, every byte of them (the format:
-RESEARCH.md, "Saved games"), for tests that need a game in a given state:
+The game's saved games are JSON (`Saves/TMN_NN.json`), so for most things a text editor does: names left out are 0, a name
+that means nothing is told in the log. `games/technomage-save` holds the form (`src/json.rs`) and every byte of the original's
+(`src/schema.rs`, `src/worlds.rs`; RESEARCH.md, "Saved games"). `tmsave` reads both, checks and changes them, for tests
+that need a game in a given state:
 
 ```sh
 cargo build --release -p technomage-save
 target/release/tmsave show 1                     # slot 1 of the user directory (RC_USER_DIR), or a file
 target/release/tmsave set 1 items.GOLDCOIN=5000 bag[0]=HEAL_POTION items.HEAL_POTION=5 character.level=5 character.xp=51000
-target/release/tmsave check 1                    # the game's rules: errors (exit 1) and warnings
-target/release/tmsave export 1 -o s.json         # every field, lossless; import -o FILE [--base SAVE] back
+target/release/tmsave check 1                    # the game's rules: errors (exit 1) and warnings, mistyped names
+target/release/tmsave export 1                   # as JSON
+target/release/tmsave convert 1 TMN_01.TSG       # into the original's form, or back (by the file's name)
 target/release/tmsave diff 1 2                   # the fields that differ (also the level bitfields' bits)
 target/release/tmsave schema character.          # offset, type, path, meaning
 ```
 
-Item, world and level names come from the game's own `TechnoMage.exe` (`--exe`, `RC_GAME_DIR` or
+The editor's own item, world and level names come from the game's own `TechnoMage.exe` (`--exe`, `RC_GAME_DIR` or
 `orig/technomage/cd-de`); nothing of the game is in the editor. Paths name the schema's fields (`items[51]` or
 `items.GOLDCOIN`, `slots[4].door[1]`, `world.x66`); `set` takes numbers, the names a field knows and hex for byte
 fields, writes in place (or `-o`) and warns of the rules the result breaks. A scripted run can load a slot

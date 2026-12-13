@@ -426,14 +426,14 @@ fn world_state(c: &mut Ctx) {
     if let Some((n, empty)) = timers {
         let used = (0..n)
             .filter(|i| {
-                let e = c.int(&format!("world.timer[{i}].event")) as u32;
+                let e = c.int(&format!("world.timers[{i}].event")) as u32;
                 e != empty && e != 0
             })
             .count() as i64;
-        let count = c.int("world.timers_used");
+        let count = c.int("world.timers_in_use");
         if count != used {
             c.warn(format!(
-                "world.timers_used = {count} but {used} timer slots are in use"
+                "world.timers_in_use = {count} but {used} timer slots are in use"
             ));
         }
     }

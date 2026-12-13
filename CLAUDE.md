@@ -19,7 +19,8 @@ in `platform/src/horizon/`, built by `tools/build-switch` in devkitPro's image; 
 `tools/switch-emulator`, not on a console), every language in one package (`--language all`) and Dutch, converted
 from the PlayStation disc (`ps1-nl`, `rc_convert::technomage_psx`); since 2026-12-12 Czech, from a fan translation's
 installer (`fan-cs`, `rc_convert::technomage_cs`; its files stay unchanged, `games/technomage/src/czech.rs` mends them
-in memory). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
+in memory). Since 2026-12-13 saved games are JSON (`Saves/TMN_NN.json`, `games/technomage-save/src/json.rs`; the original's
+`.TSG` is still read). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
 `docs/RELEASE-NOTES.md`.
 
 ```sh

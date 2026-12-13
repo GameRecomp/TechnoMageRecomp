@@ -99,6 +99,8 @@ A port of the sister projects' runtime, module for module, with the same guest-v
 - **Files**: a case-insensitive VFS with `\` → `/`. The CD's drive is virtual: `GetLogicalDrives`,
   `GetDriveTypeA` (`DRIVE_CDROM`) and `GetVolumeInformationA` (the disc's label) describe a drive whose root is the
   folder `recomp extract` copied the CD files to. Writes (saves, `TechnoMage.ini`) go to the user directory.
+  Files the host holds in another form have a keeper (`vfs::Keeper`) that makes the bytes the game reads and takes those it
+  wrote once it closes the file: the saved games, JSON.
 
 ## HLE layer (hle/, crate `rc-hle`)
 
@@ -152,7 +154,8 @@ A thin Rust API between the HLE layer and the host; nothing above it names Bevy 
 | `src/patches.rs` | Hooks at guest addresses (`[binary.patch] hooks` in `game.toml`): the pause menu's pages of our own (graphics, refine graphics, information, developer menu), widescreen, the settings file `TechnoMageRecomp.cfg`. Every patch is opt-in or documented. |
 | `src/controls.rs`, `src/icons.rs` | The gamepad's set-ups and the input page's tabs, the touch layout; the key and button pictures of our own. |
 | `lifted/` | The 16 shard crates the lifted Rust is built in (`shard-build.rs` includes their part of `generated/`). |
-| `../technomage-save/` | `tmsave`, the saved game editor for testing (DEVELOPMENT.md). |
+| `src/saves.rs` | The saved games' keeper. |
+| `../technomage-save/` | The saved games' form, as bytes and as JSON (the game uses it), and `tmsave`, their editor for testing (DEVELOPMENT.md). |
 | `../technomage-web/` | The player's runtime module for the browser: the same start-up as `main.rs` for `/game` and `/user`, the exports `web/player.js` calls. |
 
 ## Generated code (generated/, git-ignored)
@@ -170,7 +173,7 @@ docs/                PLAN, ARCHITECTURE, DEVELOPMENT, TARGETS, RESEARCH
 android/             the Android shell's manifest and icon (tools/build-android)
 assets/fonts/        DejaVu Sans for the smooth fonts option (its own license)
 games/technomage/    game.toml, the shell crate, the lifted-code shards
-games/technomage-save/ tmsave, the saved game editor
+games/technomage-save/ the saved games' form and tmsave, their editor
 games/technomage-web/ the browser player's runtime module
 hle/                 Win32/DirectX/Miles reimplementations (crate rc-hle, one module per DLL)
 platform/            the Bevy app, the GPU renderer, the frame sink (crate rc-platform)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! TechnoMage's saved games (`Saves\TMN_NN.TSG`): every byte described, read, checked,
-//! changed and written back.
+//! TechnoMage's saved games (`Saves/TMN_NN.json`, the original's `Saves\TMN_NN.TSG`): every byte
+//! described, read, checked, changed and written back.
 //!
 //! A saved game is the game's persistent state block as it is in memory (the game keeps it at
 //! one pointer, packs the live state into it before saving and reads the file back whole):
@@ -9,6 +9,7 @@
 //! does not name.
 
 pub mod check;
+pub mod items;
 pub mod json;
 pub mod names;
 pub mod picture;
@@ -80,13 +81,37 @@ impl Save {
         }
     }
 
-    pub fn read(path: &std::path::Path) -> Result<Save, String> {
-        let b = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        Save::from_bytes(b).map_err(|e| format!("{}: {e}", path.display()))
+    /// A saved game's file: JSON ([`json`]) or, as the original wrote it, the bytes.
+    pub fn from_file(data: Vec<u8>) -> Result<Save, String> {
+        match std::str::from_utf8(&data) {
+            Ok(t) if data.len() != SIZE || t.trim_start().starts_with('{') => {
+                json::import(t).map(|x| x.0)
+            }
+            _ => Save::from_bytes(data),
+        }
     }
 
+    pub fn read(path: &std::path::Path) -> Result<Save, String> {
+        let b = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Save::from_file(b).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// Written as the file's name says: `.json`, else as the original.
     pub fn write(&self, path: &std::path::Path) -> Result<(), String> {
-        std::fs::write(path, &self.bytes).map_err(|e| format!("{}: {e}", path.display()))
+        let json = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+        let data = if json {
+            json::export(self).into_bytes()
+        } else {
+            self.bytes.clone()
+        };
+        std::fs::write(path, data).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// The bytes at `offset` replaced.
+    pub(crate) fn put(&mut self, offset: usize, data: &[u8]) {
+        self.bytes[offset..offset + data.len()].copy_from_slice(data);
     }
 
     pub fn bytes(&self) -> &[u8] {

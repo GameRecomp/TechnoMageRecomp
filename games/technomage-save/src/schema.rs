@@ -75,61 +75,83 @@ pub enum Label {
     Torch,
     /// A shop's item type (its own numbering, the trade screen's name table; 127 ends a list).
     ShopItem,
+    /// Yes or no (1 or 0).
+    YesNo,
+    /// A time in 1/480 s.
+    Time,
+    /// Hit points in 1/4096.
+    HitPoints,
+    /// A position in 30 bits: x, y (signed) and z, 10 bits each, in 512 units.
+    Packed,
+    /// A position in 32 bits: x (bits 0..10) and z (11..21) in 256 units, y (22..31, signed) in 64.
+    Place,
+    /// A chalk mark: x (bits 0..11) and z (12..23) in 64 units, its angle (24..31) in 16 of 4096.
+    Chalk,
+    /// A coordinate in this many units.
+    Times(i64),
+    /// The numbers of the bits set, of this many.
+    Bits(usize),
+    /// Made again by the game or the same as another field: it tells nothing.
+    Derived,
+    /// No code reads or writes it: always 0.
+    Unused,
 }
 
-const CRYSTALS: &[&str] = &["GREEN", "YELLOW", "BLUE", "RED", "WHITE"];
+const CRYSTALS: &[&str] = &["green", "yellow", "blue", "red", "white"];
 const VIDEOS: &[(i64, &str)] = &[
-    (0, "LOGO"),
-    (1, "INTRO"),
-    (2, "CUT1"),
-    (3, "CUT2"),
-    (4, "VISION1"),
-    (5, "CUT3"),
-    (6, "VISION2"),
-    (7, "CUT4"),
-    (8, "VISION3"),
-    (9, "CUT5"),
-    (10, "VISION4"),
-    (11, "CUT6"),
-    (12, "VISION5"),
-    (13, "CUT7"),
-    (14, "OUTRO"),
-    (15, "END"),
+    (0, "logo"),
+    (1, "intro"),
+    (2, "cut_1"),
+    (3, "cut_2"),
+    (4, "vision_1"),
+    (5, "cut_3"),
+    (6, "vision_2"),
+    (7, "cut_4"),
+    (8, "vision_3"),
+    (9, "cut_5"),
+    (10, "vision_4"),
+    (11, "cut_6"),
+    (12, "vision_5"),
+    (13, "cut_7"),
+    (14, "outro"),
+    (15, "end"),
 ];
 const DONE: &[&str] = &["done"];
+/// The bits each cheat word leaves when its word was typed in a pause menu (the lowest 27 and the
+/// highest are never set).
 const CHEATS: &[&str] = &[
-    "b0",
-    "b1",
-    "b2",
-    "b3",
-    "b4",
-    "b5",
-    "b6",
-    "b7",
-    "b8",
-    "b9",
-    "b10",
-    "b11",
-    "b12",
-    "b13",
-    "b14",
-    "b15",
-    "b16",
-    "b17",
-    "b18",
-    "b19",
-    "b20",
-    "b21",
-    "b22",
-    "b23",
-    "b24",
-    "b25",
-    "b26",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
     "cooper",
     "cult",
     "bughouse",
     "apocalyptica",
-    "b31",
+    "",
 ];
 
 /// World names by number (the level tables' own names).
@@ -167,6 +189,7 @@ impl Label {
                     .filter(|b| n >> b & 1 == 1)
                     .map(|b| {
                         fl.get(b)
+                            .filter(|s| !s.is_empty())
                             .map_or_else(|| format!("bit{b}"), |s| (*s).to_owned())
                     })
                     .collect();
@@ -207,6 +230,36 @@ impl Label {
                 127 => Some("end of list".into()),
                 _ => names.and_then(|nm| nm.shop_item(n)).map(str::to_owned),
             },
+            Label::YesNo => match n {
+                0 => Some("no".into()),
+                1 => Some("yes".into()),
+                _ => None,
+            },
+            Label::Time => Some(format!("{:.1} s", n as f64 / 480.0)),
+            Label::HitPoints => Some(format!("{:.2} hit points", n as f64 / 4096.0)),
+            Label::Packed => {
+                let [x, y, z] = unpack(n as u32);
+                Some(format!("x {x}, y {y}, z {z}"))
+            }
+            Label::Place if n == -1 || n == 0xffff_ffff => Some("none".into()),
+            Label::Place => {
+                let [x, y, z] = place(n as u32);
+                Some(format!("x {x}, y {y}, z {z}"))
+            }
+            Label::Chalk if n == -1 => Some("none".into()),
+            Label::Chalk => {
+                let [x, z, a] = chalk(n as u32);
+                Some(format!(
+                    "x {x}, z {z}, {:.1}°",
+                    f64::from(a) * 360.0 / 4096.0
+                ))
+            }
+            Label::Times(unit) => Some(format!("at {}", n * unit)),
+            Label::Bits(len) => Some(format!(
+                "{:?}",
+                (0..len).filter(|b| n >> b & 1 == 1).collect::<Vec<_>>()
+            )),
+            Label::Derived | Label::Unused => None,
             Label::Torch => Some(format!(
                 "{}, {:.0} s left",
                 if n >> 31 & 1 == 1 { "lit" } else { "out" },
@@ -263,12 +316,44 @@ impl Label {
                 names?.shop_index(text)
             }
             _ => match text {
-                "true" => Some(1),
-                "false" => Some(0),
+                "true" | "yes" => Some(1),
+                "false" | "no" => Some(0),
                 _ => None,
             },
         }
     }
+}
+
+/// `v`'s low `bits` as a signed number.
+fn signed(v: u32, bits: u32) -> i32 {
+    ((v << (32 - bits)) as i32) >> (32 - bits)
+}
+
+/// A [`Label::Packed`] position as x, y, z.
+pub fn unpack(v: u32) -> [i32; 3] {
+    [
+        (v & 0x3ff) as i32 * 512,
+        signed(v >> 10 & 0x3ff, 10) * 512,
+        (v >> 20 & 0x3ff) as i32 * 512,
+    ]
+}
+
+/// A [`Label::Place`] as x, y, z.
+pub fn place(v: u32) -> [i32; 3] {
+    [
+        (v & 0x7ff) as i32 * 256,
+        signed(v >> 22, 10) * 64,
+        (v >> 11 & 0x7ff) as i32 * 256,
+    ]
+}
+
+/// A [`Label::Chalk`] mark as x, z and its angle.
+pub fn chalk(v: u32) -> [i32; 3] {
+    [
+        (v & 0xfff) as i32 * 64,
+        (v >> 12 & 0xfff) as i32 * 64,
+        (v >> 24) as i32 * 16,
+    ]
 }
 
 #[derive(Debug, Clone)]
@@ -312,14 +397,14 @@ pub const GROUPS: [(&str, &str); 9] = [
 ];
 
 const PLATFORM_FLAGS: &[&str] = &[
-    "carry1",
-    "carry2",
-    "rider_step",
-    "rider_on",
-    "skip_stop",
-    "through_stops",
+    "rider_cannot_walk",
+    "rider_is_carried",
+    "rider_must_get_off_first",
+    "rider_aboard",
+    "skips_next_stop",
+    "passes_switch_stops",
     "moving",
-    "no_path_switch",
+    "keeps_its_path",
 ];
 
 struct B(Vec<Field>);
@@ -444,7 +529,7 @@ fn static_fields() -> Vec<Field> {
         0x0d,
         Bytes(3),
         "header.pad",
-        L::None,
+        L::Unused,
         "padding, never written (0)",
     );
     b.f(
@@ -488,7 +573,7 @@ fn static_fields() -> Vec<Field> {
         L::Angle,
         "the camera's yaw (12-bit angle; keep 0..4095)",
     );
-    b.f(0x4f4e, Bytes(2), "player.pad", L::None, "padding (0)");
+    b.f(0x4f4e, Bytes(2), "player.pad", L::Unused, "padding (0)");
     b.f(
         0x4f50,
         I32,
@@ -537,7 +622,7 @@ fn static_fields() -> Vec<Field> {
         SLOT_MASK,
         U32,
         "levels.mask",
-        L::Flags(&[]),
+        L::Bits(32),
         "bit s: level slot s of the current world holds saved state (bits 22..31 unused); 0: loading starts the whole world fresh (its levels and its script state)",
     );
     for s in 0..SLOT_COUNT {
@@ -545,8 +630,8 @@ fn static_fields() -> Vec<Field> {
         let p = format!("slots[{s}]");
         for i in 0..16 {
             let q = r + 8 * i;
-            b.f(q, U32, format!("{p}.platform[{i}].pos"), L::None, "moving platform, elevator, raft: packed position (10 bits each of x, y (signed), z, in 512 units; restored snapped to 512)");
-            b.f(q + 4, U8, format!("{p}.platform[{i}].flags"), L::Flags(PLATFORM_FLAGS), "its flags: moving (clear: parked), through_stops (runs through stop code 2), no_path_switch, skip_stop; the carry and rider bits unsure");
+            b.f(q, U32, format!("{p}.platform[{i}].pos"), L::Packed, "moving platform, elevator, raft: packed position (10 bits each of x, y (signed), z, in 512 units; restored snapped to 512)");
+            b.f(q + 4, U8, format!("{p}.platform[{i}].flags"), L::Flags(PLATFORM_FLAGS), "its flags: rider_cannot_walk (the hero stands still on it while it moves), rider_is_carried (he goes with it), rider_must_get_off_first (before it goes on with him), rider_aboard (since it last moved), skips_next_stop (the next waypoint's stop code), passes_switch_stops (stop code 2, until a script calls it to a halt), moving (clear: parked), keeps_its_path (never changes to another one)");
             b.f(q + 5, I8, format!("{p}.platform[{i}].prev"), L::None, "the waypoint it came from, -1..8 (prev <= target: forward); waiting at k: prev k, target k +- 1");
             b.f(q + 6, U8, format!("{p}.platform[{i}].target"), L::None, "the waypoint it heads to, 0..7 (to send it to k forward: target k, prev k - 1, flags moving)");
             b.f(q + 7, U8, format!("{p}.platform[{i}].path_stop"), L::None, "low nibble: its path 0..3 (it must exist, or the platform freezes); high nibble: the stop code of the waypoint reached (0 go on, 1 pause, 4 wait for a rider; the others pass within the frame)");
@@ -555,21 +640,21 @@ fn static_fields() -> Vec<Field> {
             r + 0x80,
             U32,
             format!("{p}.map_lo"),
-            L::Flags(&[]),
+            L::Bits(32),
             "automap sections revealed, bits 0..31",
         );
         b.f(
             r + 0x84,
             U32,
             format!("{p}.map_hi"),
-            L::Flags(&[]),
+            L::Bits(32),
             "automap sections revealed, bits 32..63",
         );
         b.f(
             r + 0x88,
             U32,
             format!("{p}.markers"),
-            L::Flags(&[]),
+            L::Bits(32),
             "automap markers shown",
         );
         for (g, (name, _)) in GROUPS.iter().enumerate() {
@@ -596,12 +681,12 @@ fn static_fields() -> Vec<Field> {
             r + 0x135,
             Bytes(3),
             format!("{p}.pad"),
-            L::None,
+            L::Unused,
             "padding (0)",
         );
-        b.f(r + 0x138, I32, format!("{p}.return_pos"), L::None, "player return position (x >> 8 in bits 0..10, z >> 8 in 11..21, angle >> 6 in 22..31; -1 = none)");
+        b.f(r + 0x138, I32, format!("{p}.return_pos"), L::Place, "the SPAWN point activated in this level (x >> 8 in bits 0..10, z >> 8 in 11..21, y >> 6 in 22..31; -1 = none)");
         for i in 0..20 {
-            b.f(r + 0x13c + 4 * i, I32, format!("{p}.chalk[{i}]"), L::None, "chalk mark (x >> 6 in bits 0..11, z >> 6 in 12..23, angle >> 4 in 24..31; -1 = empty)");
+            b.f(r + 0x13c + 4 * i, I32, format!("{p}.chalk[{i}]"), L::Chalk, "chalk mark (x >> 6 in bits 0..11, z >> 6 in 12..23, angle >> 4 in 24..31; -1 = empty)");
         }
     }
     for i in 0..16 {
@@ -610,8 +695,8 @@ fn static_fields() -> Vec<Field> {
             r,
             U32,
             format!("enemies[{i}].pos"),
-            L::None,
-            "a creature of the current level, alive and within its activation radius when saved (others come back at their place with full hit points): packed position (as return_pos); applied only when loading",
+            L::Place,
+            "a creature of the current level, alive and within its activation radius when saved (others come back at their place with full hit points): packed position (as the levels' return_pos); applied only when loading",
         );
         b.f(
             r + 4,
@@ -634,10 +719,10 @@ fn static_fields() -> Vec<Field> {
             r,
             U16,
             format!("npcs[{i}].x"),
-            L::None,
+            L::Times(256),
             "a person of the current level: x >> 8",
         );
-        b.f(r + 2, U16, format!("npcs[{i}].z"), L::None, "z >> 8");
+        b.f(r + 2, U16, format!("npcs[{i}].z"), L::Times(256), "z >> 8");
         b.f(
             r + 4,
             U16,
@@ -663,8 +748,8 @@ fn static_fields() -> Vec<Field> {
             r + 9,
             U8,
             format!("npcs[{i}].path_dir"),
-            L::None,
-            "walking direction along the path: 0 forward, 1 backward",
+            L::YesNo,
+            "walking backwards along the path",
         );
     }
     b.f(
@@ -692,7 +777,7 @@ fn static_fields() -> Vec<Field> {
         0x7398,
         I16,
         "character.xp_timer",
-        L::None,
+        L::Time,
         "experience flush timer, 1/480 s",
     );
     b.f(0x739a, I16, "character.hp", L::None, "hit points");
@@ -722,7 +807,7 @@ fn static_fields() -> Vec<Field> {
         0x73a4,
         I16,
         "character.poison_timer",
-        L::None,
+        L::Time,
         "poison tick timer, 1/480 s",
     );
     b.f(
@@ -736,14 +821,14 @@ fn static_fields() -> Vec<Field> {
         0x73a8,
         I16,
         "character.hp_regen_timer",
-        L::None,
+        L::Time,
         "hit point regeneration timer, 1/480 s (only below half)",
     );
     b.f(
         0x73aa,
         I16,
         "character.mana_regen_timer",
-        L::None,
+        L::Time,
         "mana regeneration timer, 1/480 s",
     );
     b.f(0x73ac, I8, "character.level", L::None, "level, 1..20");
@@ -769,7 +854,7 @@ fn static_fields() -> Vec<Field> {
         L::None,
         "mysticism, 0..40 (mana regeneration from 7)",
     );
-    b.f(0x73b1, Bytes(3), "character.pad", L::None, "padding (0)");
+    b.f(0x73b1, Bytes(3), "character.pad", L::Unused, "padding (0)");
     b.f(
         EQUIP,
         U8,
@@ -841,7 +926,7 @@ fn static_fields() -> Vec<Field> {
         L::Enum(VIDEOS),
         "the furthest story video seen (the video menu offers those up to it)",
     );
-    b.f(0x73bf, U8, "pad", L::None, "padding (0)");
+    b.f(0x73bf, U8, "pad", L::Unused, "padding (0)");
     b.f(
         0x73c0,
         U32,
@@ -869,7 +954,7 @@ fn static_fields() -> Vec<Field> {
             r + 16,
             U32,
             format!("quests[{i}].text"),
-            L::None,
+            L::Derived,
             "a pointer the game sets on entering a level (stale in the file; write 0)",
         );
     }
@@ -937,7 +1022,7 @@ pub fn is_unused(f: &Field, v: &Value) -> bool {
                         || f.path.ends_with(".node")))
                 || (*n == -2 && f.path.ends_with(".creature"))
                 // An empty world timer slot (0xdeadbeef in all three words).
-                || (f.path.starts_with("world.timer[") && (*n == 0xdead_beef || *n == -0x2152_4111))
+                || (f.path.starts_with("world.timers[") && (*n == 0xdead_beef || *n == -0x2152_4111))
         }
     }
 }

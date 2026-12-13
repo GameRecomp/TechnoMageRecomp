@@ -74,6 +74,12 @@ mod imp {
         std::fs::copy(from, to).is_ok()
     }
 
+    pub fn rename(from: &Path, to: &Path) -> bool {
+        // Where a rename does not go over a file (the Switch's SD card): that one first.
+        std::fs::rename(from, to).is_ok()
+            || std::fs::remove_file(to).is_ok() && std::fs::rename(from, to).is_ok()
+    }
+
     #[derive(Debug)]
     pub struct File(std::fs::File);
 
@@ -285,6 +291,10 @@ mod imp {
         }
     }
 
+    pub fn rename(from: &Path, to: &Path) -> bool {
+        copy(from, to) && remove_file(from)
+    }
+
     #[derive(Debug)]
     pub struct File {
         fd: i32,
@@ -377,11 +387,13 @@ mod imp {
     }
 }
 
-/// A file open on the host, or bytes to read in place of one ([`File::from_bytes`]).
+/// A file open on the host, or bytes in place of one ([`File::from_bytes`], [`File::buffer`]).
 #[derive(Debug)]
 pub enum File {
     Host(imp::File),
     Memory(io::Cursor<Vec<u8>>),
+    /// Bytes that can be written too ([`File::buffer`]).
+    Buffer(io::Cursor<Vec<u8>>),
 }
 
 impl File {
@@ -392,34 +404,51 @@ impl File {
     pub fn from_bytes(data: Vec<u8>) -> File {
         File::Memory(io::Cursor::new(data))
     }
+    /// A file of these bytes, for reading and writing in memory.
+    pub fn buffer(data: Vec<u8>) -> File {
+        File::Buffer(io::Cursor::new(data))
+    }
+    /// What a file in memory holds.
+    pub fn bytes(&self) -> Option<&[u8]> {
+        match self {
+            File::Host(_) => None,
+            File::Memory(c) | File::Buffer(c) => Some(c.get_ref()),
+        }
+    }
     pub fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
             File::Host(f) => f.read(buf),
-            File::Memory(c) => io::Read::read(c, buf),
+            File::Memory(c) | File::Buffer(c) => io::Read::read(c, buf),
         }
     }
     pub fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
         match self {
             File::Host(f) => f.write_all(data),
             File::Memory(_) => Err(io::ErrorKind::PermissionDenied.into()),
+            File::Buffer(c) => io::Write::write_all(c, data),
         }
     }
     pub fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         match self {
             File::Host(f) => f.seek(to),
-            File::Memory(c) => io::Seek::seek(c, to),
+            File::Memory(c) | File::Buffer(c) => io::Seek::seek(c, to),
         }
     }
     pub fn truncate_here(&mut self) -> io::Result<()> {
         match self {
             File::Host(f) => f.truncate_here(),
             File::Memory(_) => Err(io::ErrorKind::PermissionDenied.into()),
+            File::Buffer(c) => {
+                let at = c.position() as usize;
+                c.get_mut().truncate(at);
+                Ok(())
+            }
         }
     }
     pub fn flush(&mut self) -> io::Result<()> {
         match self {
             File::Host(f) => f.flush(),
-            File::Memory(_) => Ok(()),
+            File::Memory(_) | File::Buffer(_) => Ok(()),
         }
     }
 }
@@ -452,6 +481,10 @@ pub fn remove_file(p: &Path) -> bool {
 }
 pub fn copy(from: &Path, to: &Path) -> bool {
     imp::copy(from, to)
+}
+/// `from` becomes `to`, also over a file there.
+pub fn rename(from: &Path, to: &Path) -> bool {
+    imp::rename(from, to)
 }
 
 /// A whole file.

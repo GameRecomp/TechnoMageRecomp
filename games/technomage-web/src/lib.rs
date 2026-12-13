@@ -35,6 +35,10 @@ mod controls;
 mod czech;
 
 #[cfg(target_family = "wasm")]
+#[path = "../../technomage/src/saves.rs"]
+mod saves;
+
+#[cfg(target_family = "wasm")]
 #[path = "../../technomage/src/manual.rs"]
 mod manual;
 

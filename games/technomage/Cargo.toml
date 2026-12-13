@@ -33,6 +33,7 @@ rc-hle.workspace = true
 rc-platform.workspace = true
 rc-viewer.workspace = true
 sha2.workspace = true
+technomage-save = { path = "../technomage-save", default-features = false }
 technomage-shard-00 = { path = "lifted/shard00" }
 technomage-shard-01 = { path = "lifted/shard01" }
 technomage-shard-02 = { path = "lifted/shard02" }
