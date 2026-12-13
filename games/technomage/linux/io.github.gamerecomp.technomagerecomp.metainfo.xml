@@ -237,7 +237,28 @@
   </branding>
 
   <releases>
-    <release version="1.0.6" date="2026-12-12" type="stable">
+    <release version="1.0.7" date="2026-12-13" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.7</url>
+      <description>
+        <p>The beetle race can be steered at every frame rate.</p>
+        <p xml:lang="de">Das Käferrennen lässt sich bei jeder Bildrate steuern.</p>
+        <p xml:lang="fr">La course de scarabées se dirige à toutes les fréquences d'images.</p>
+        <p xml:lang="it">La gara dei maggiolini si controlla con qualsiasi frequenza dei fotogrammi.</p>
+        <p xml:lang="es">El Corre-escarabajos se puede controlar con cualquier tasa de fotogramas.</p>
+        <p xml:lang="nl">De keverrace is bij elke beeldsnelheid te besturen.</p>
+        <p xml:lang="cs">Závod brouků lze řídit při každé snímkové frekvenci.</p>
+        <ul>
+          <li>Beetle race: keys, gamepad and mouse steer both ways also at high frame rates</li>
+          <li xml:lang="de">Käferrennen: Tasten, Gamepad und Maus lenken auch bei hohen Bildraten in beide Richtungen</li>
+          <li xml:lang="fr">Course de scarabées : le clavier, la manette et la souris dirigent dans les deux sens même à une fréquence d'images élevée</li>
+          <li xml:lang="it">Gara dei maggiolini: tastiera, gamepad e mouse sterzano in entrambe le direzioni anche con frequenze dei fotogrammi elevate</li>
+          <li xml:lang="es">Corre-escarabajos: el teclado, el mando y el ratón giran en ambos sentidos también con tasas de fotogramas altas</li>
+          <li xml:lang="nl">Keverrace: toetsen, gamepad en muis sturen ook bij hoge beeldsnelheden beide kanten op</li>
+          <li xml:lang="cs">Závod brouků: klávesy, gamepad i myš zatáčejí na obě strany i při vysoké snímkové frekvenci</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.0.6" date="2026-12-13" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.6</url>
       <description>
         <p>Fixes for two of the original's bugs in the Tower, for people at the far side in widescreen and for the saved games' book.</p>

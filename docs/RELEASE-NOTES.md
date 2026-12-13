@@ -1,6 +1,9 @@
 # Release notes
 
-## Unreleased
+## v1.0.7 (2026-12-13)
+
+The beetle race can be steered at every frame rate. Convert your game again with the new converter (the converter page's
+player does so by itself); saved games and settings stay where they are.
 
 ### Fixed
 
@@ -8,7 +11,7 @@
   at 144, the keys and the gamepad did not steer the beetle, and the mouse only to the left. It steers alike at every
   frame rate now.
 
-## v1.0.6
+## v1.0.6 (2026-12-13)
 
 The manual in the main menu. Czech, an unofficial translation, in the game, on the converter page and in its player.
 Saved games in a form one can read. Fixes for more of the original's bugs (keys in the Tower that did not appear, a door
