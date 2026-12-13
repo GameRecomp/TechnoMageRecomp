@@ -504,6 +504,12 @@ fn touch_mode(m: Mem) -> rc_platform::touch::Mode {
     }
 }
 
+/// Whether the touch screen's × or a gamepad's Start is held.
+pub(crate) fn close_held() -> bool {
+    let touch = rc_platform::touch::in_use() && rc_platform::touch::held() & 1 << CLOSE_BUTTON != 0;
+    touch || rc_hle::dinput::pad_buttons() & rc_platform::pad::START != 0
+}
+
 /// Whether the hero is played with the on-screen pad and buttons now (not with the fingers as
 /// the mouse, the other layout).
 pub(crate) fn touch_plays(m: Mem) -> bool {

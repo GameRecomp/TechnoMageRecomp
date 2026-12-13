@@ -693,6 +693,13 @@ The people's script states beyond 0 and 100 are each character's own.
   With widescreen it is taken from the surface's left 640 pixels, so it sits a margin to the left **(open)**. In the game it is reached through the HUD's load/save entry (the control card,
   `Steuerung.pdf`, shows it beside the quest log). Which key opens it, and whether saving is free or tied to
   places, is **(open)**: the card's key legend is a picture.
+- **The book's steps** (2026-12-13; `0x40222a`): `0x59dc40` what a place is being chosen for (1 load, 2 save, 3 delete; 0 its menu),
+  `0x59dc44` the question asked (1 yes, 2 no), `0x59dc50` a message, `0x59dc3c` the place. A step back is the triangle's bit only
+  (Escape on the keyboard there); Start's bits are dropped while the book is open (`0x4501d2`), so the touch screen's × and a
+  gamepad's Start are read past the game (`saves::book_pages`, at `0x44f320`, which draws the pages). The chosen place gets a frame
+  of eight Gouraud lines (`0x51e6c0`, colours that change), as the chosen entry of a menu does: the HLE drew no lines until then.
+  The right page's lines are right-aligned at 830 thousandths of the width, at 470, 500 and 530 (time, HP, mana); the date is
+  at 560.
 - "Zurück zu Windows" ends the process through `ExitProcess(0)` and writes `TechnoMage.ini` (378 bytes) into the
   user directory; the next start reads it.
 - Files on the CD: videos from `D:\MOV\`, music from `D:\MUS\` (by `Music.cfg`), speech as `SPC\<WORLD>.PCK`

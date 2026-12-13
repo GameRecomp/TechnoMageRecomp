@@ -298,6 +298,7 @@ hooks = [
   0x4016c7, # an event of the Tower's: the fight for the laboratory's keys starts again
   0x4019fb, # a level of Dreamertown or the Tower entered: the timers of a saved game put right
   0x401587,
+  0x44f320, # the book's pages: when a game was saved, and a step back with the touch screen's x
   0x40253b, # the game saved: what went wrong when the JSON was written told to it
   0x474fc0, # a fan of the Canyon's mine each frame: one that was blown up stays so
 ]

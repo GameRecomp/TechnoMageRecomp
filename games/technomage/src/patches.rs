@@ -30,7 +30,7 @@ use std::sync::Mutex;
 const TEXT: u32 = 0x0040_2252;
 /// `draw_text(font, text, x, y, size, r, g, b, 2, flags)`, cdecl; the flags' low bits align
 /// the text: 0 from `x` on, 1 ending at `x`.
-const DRAW_TEXT: u32 = 0x0040_10d7;
+pub(crate) const DRAW_TEXT: u32 = 0x0040_10d7;
 const ALIGN_LEFT: u32 = 0;
 const ALIGN_RIGHT: u32 = 1;
 /// Opens a menu: `menu_open(table, …)`; a table of 16-byte entries ends with a NULL key.
@@ -59,8 +59,11 @@ const DEMO_AFTER: u32 = 0x7260;
 const MANUAL_INDEX: u32 = 2;
 /// How far up the main menu goes with an entry more (of 480 lines).
 const MAIN_UP: u32 = 16;
-/// Where our entries go in it: after "Configure input devices".
-const OUR_INDEX: u32 = 3;
+/// Where "Save game" goes in it: after "Resume".
+const SAVE_INDEX: u32 = 1;
+/// Where the pages of our own go: after "Configure input devices" (the game's entries before it
+/// and ours to save).
+const OUR_INDEX: u32 = 4;
 const MENU_ENTRY: u32 = 16;
 /// At most this many entries (the menu's arrays).
 const MENU_MAX: u32 = 16;
@@ -135,7 +138,7 @@ const PRIM_NEXT: u32 = 0x0059_de10;
 const DRAW_OT: u32 = 0x0053_0e60;
 
 /// The screen size the game lays its menus out on, and a 4096-step sine table (i16 every 4 bytes).
-const SCREEN_W: u32 = 0x00f5_b320;
+pub(crate) const SCREEN_W: u32 = 0x00f5_b320;
 /// The projection's centre on the screen (x; y follows), set each frame by `CAMERA` from the
 /// screen size and the camera's shake.
 const CENTER_X: u32 = 0x014f_c7a0;
@@ -268,6 +271,7 @@ const KEY_GAME: &str = "RC_GAME";
 const KEY_LANGUAGE: &str = "RC_LANGUAGE";
 const KEY_SKIP_INTRO: &str = "RC_SKIP_INTRO";
 const KEY_MANUAL: &str = "RC_MANUAL";
+const KEY_SAVE: &str = "RC_SAVE";
 /// The main menu's last entry, "Back to Windows" in the game's texts: wherever it runs.
 const KEY_QUIT: &str = "OPT_QUIT_GAME";
 /// The languages' names, the language switch's values (by the game's index).
@@ -284,6 +288,18 @@ const KEY_LANGUAGE_NAMES: [&str; 7] = [
 /// Our texts by key, in the game's languages (GER, ENG, FRA, ITA, SPA, NL) and Czech (without
 /// its accents, which the game's fonts lack: so are the translation's own texts).
 const TEXTS: &[(&str, [&str; 7])] = &[
+    (
+        KEY_SAVE,
+        [
+            "Spiel speichern",
+            "Save game",
+            "Sauvegarder la partie",
+            "Salva partita",
+            "Guardar partida",
+            "Spel opslaan",
+            "Ulozit hru",
+        ],
+    ),
     (
         KEY_GRAPHICS,
         [
@@ -869,26 +885,29 @@ fn pause_len(m: Mem) -> u32 {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Entry {
     Game(u32),
+    Save,
     Ours(Page),
 }
 
 /// Our menu's entry `i`.
 fn entry(i: u32) -> Entry {
-    if i < OUR_INDEX {
-        Entry::Game(i)
-    } else if i < OUR_INDEX + our_count() {
-        Entry::Ours(OURS[(i - OUR_INDEX) as usize].1)
-    } else {
-        Entry::Game(i - our_count())
+    match i {
+        _ if i < SAVE_INDEX => Entry::Game(i),
+        SAVE_INDEX => Entry::Save,
+        _ if i < OUR_INDEX => Entry::Game(i - 1),
+        _ if i < OUR_INDEX + our_count() => Entry::Ours(OURS[(i - OUR_INDEX) as usize].1),
+        _ => Entry::Game(i - 1 - our_count()),
     }
 }
 
 /// The pause menu's entry `i` in ours.
 fn our_index(i: u32) -> u32 {
-    if i < OUR_INDEX {
+    if i < SAVE_INDEX {
         i
+    } else if i + 1 < OUR_INDEX {
+        i + 1
     } else {
-        i + our_count()
+        i + 1 + our_count()
     }
 }
 
@@ -916,24 +935,28 @@ fn menu_open(c: &mut Cpu) {
     if arg(c, 0) == PAUSE_TABLE {
         let b = blocks(m);
         let n = pause_len(m);
-        let mut to = b.menu;
         for i in 0..=n {
-            if i == OUR_INDEX {
-                for (key, _) in OURS.iter().take(our_count() as usize) {
-                    // Like "Configure input devices": an action that closes the menu.
-                    let like = PAUSE_TABLE + MENU_ENTRY * 2;
-                    m.st32(to, key_addr(b, key));
-                    m.st32(to + 4, m.ld32(like + 4));
-                    m.st32(to + 8, 0);
-                    m.st32(to + 12, 1);
-                    to += MENU_ENTRY;
-                }
-            }
             let from = PAUSE_TABLE + MENU_ENTRY * i;
             for w in 0..4 {
-                m.st32(to + 4 * w, m.ld32(from + 4 * w));
+                m.st32(
+                    b.menu + MENU_ENTRY * our_index(i) + 4 * w,
+                    m.ld32(from + 4 * w),
+                );
             }
-            to += MENU_ENTRY;
+        }
+        let ours = OURS.iter().take(our_count() as usize).map(|(key, _)| *key);
+        // "Save game" goes on with the game as "Resume" does (`pause_chosen`); the others are like
+        // "Configure input devices", actions that close the menu.
+        let resume = [1, 2, 3].map(|w| m.ld32(PAUSE_TABLE + 4 * w));
+        let action = [m.ld32(PAUSE_TABLE + MENU_ENTRY * 2 + 4), 0, 1];
+        let entries = std::iter::once((SAVE_INDEX, KEY_SAVE, resume))
+            .chain((OUR_INDEX..).zip(ours).map(|(i, key)| (i, key, action)));
+        for (i, key, words) in entries {
+            let to = b.menu + MENU_ENTRY * i;
+            m.st32(to, key_addr(b, key));
+            for (w, v) in (1..).zip(words) {
+                m.st32(to + 4 * w, v);
+            }
         }
         m.st32(c.r[ESP] + 4, b.menu);
         call_original(c, MENU_OPEN);
@@ -941,7 +964,7 @@ fn menu_open(c: &mut Cpu) {
         let line = u32::from(m.ld8(m.ld32(MENU_FONT) + FONT_LINE));
         m.st32(
             MENU_BOX_HEIGHT,
-            m.ld32(MENU_BOX_HEIGHT) + our_count() * line,
+            m.ld32(MENU_BOX_HEIGHT) + (1 + our_count()) * line,
         );
         return;
     }
@@ -1009,10 +1032,18 @@ fn pause_callback(c: &mut Cpu, f: u32, ours: fn(&mut Cpu, Page)) {
         return;
     }
     let i = arg(c, 0);
+    let m = c.mem();
     match entry(i) {
         Entry::Ours(page) => ours(c, page),
+        Entry::Save => {
+            // The game goes on, then the book opens.
+            m.st32(c.r[ESP] + 4, 0);
+            call_original(c, f);
+            if f == PAUSE_CHOSEN {
+                BOOK.store(BOOK_DUE, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
         Entry::Game(j) => {
-            let m = c.mem();
             if f == PAUSE_CHOSEN && j == 1 {
                 // The real options, after ours; the press that chose them turns no language.
                 restore_options(m);
@@ -1027,6 +1058,81 @@ fn pause_callback(c: &mut Cpu, f: u32, ours: fn(&mut Cpu, Page)) {
             sync(m, false);
         }
     }
+}
+
+// --- "Save game": the book, as F11 opens it ------------------------------------------------------
+
+/// What "Save game" still has to do: nothing, to open the book once the game goes on, or to go to
+/// "Save" in it once it is open.
+static BOOK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+const BOOK_DUE: u8 = 1;
+const BOOK_OPENS: u8 = 2;
+/// The state in which the game is played, and the one with the book open over it.
+const PLAYS: u32 = 0x800;
+const BOOK_STATE: u32 = 0xa00;
+/// Frames until the picture for the saved game is taken (before the book shows).
+const PICTURE_DUE: u32 = 0x0059_de14;
+/// The book's menu: load, save, delete, end; the bit of an entry that cannot be chosen.
+const BOOK_TABLE: u32 = 0x0056_3960;
+const BOOK_SAVE: u32 = 1;
+const BOOK_END: u32 = 3;
+const ENTRY_FLAGS: u32 = 6;
+const ENTRY_OFF: u16 = 0x8000;
+
+/// Each frame: the book opened for "Save game" once the game is played again.
+fn open_book(m: Mem) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let up = ENTER_UP.load(Relaxed);
+    if up != 0 && rc_platform::frame_number() >= up {
+        ENTER_UP.store(0, Relaxed);
+        enter(false);
+    }
+    if BOOK.load(Relaxed) == BOOK_DUE && m.ld32(PAUSE_STATE) == PLAYS && m.ld32(MENU_FLAGS) == 0 {
+        m.st32(PAUSE_STATE, BOOK_STATE);
+        m.st32(PICTURE_DUE, 3);
+        BOOK.store(BOOK_OPENS, Relaxed);
+    }
+}
+
+/// The book shows its pages: opened with "Save game" it stands at "Save", not at "End".
+pub(crate) fn book_is_open(m: Mem) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if m.ld32(MENU_TABLE) != BOOK_TABLE || BOOK.swap(0, Relaxed) != BOOK_OPENS {
+        return;
+    }
+    let save = BOOK_TABLE + MENU_ENTRY * BOOK_SAVE;
+    if m.ld16(save + ENTRY_FLAGS) & ENTRY_OFF == 0 {
+        m.st32(MENU_AT, save);
+    }
+}
+
+/// The book closes: its menu's last entry, "End", chosen with Enter (the menu has read this frame's
+/// keys already), which `open_book` lets go.
+pub(crate) fn end_book(m: Mem) {
+    if m.ld32(MENU_TABLE) == BOOK_TABLE {
+        m.st32(MENU_AT, BOOK_TABLE + MENU_ENTRY * BOOK_END);
+        enter(true);
+        ENTER_UP.store(
+            rc_platform::frame_number() + 4,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+}
+
+/// The frame Enter is let go in (0: it is not held).
+static ENTER_UP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn enter(down: bool) {
+    rc_platform::input(rc_platform::Input::Key {
+        scan: 0x1c,
+        vk: 0x0d,
+        down,
+    });
+}
+
+/// The pointer is not shown, as after a direction was pressed.
+pub(crate) fn put_pointer_away(m: Mem) {
+    m.st32(MOUSE, m.ld32(MOUSE) & !POINTER_ON);
 }
 
 fn pause_value(c: &mut Cpu) {
@@ -1849,6 +1955,7 @@ fn draw_text(c: &mut Cpu) {
     if rc_platform::render::smooth_fonts() {
         register_font(c.mem(), arg(c, 0));
     }
+    crate::saves::colour_row(c.mem(), c.r[ESP] + 4);
     call_original(c, DRAW_TEXT);
 }
 
@@ -2721,6 +2828,7 @@ fn read_input(c: &mut Cpu) {
         wake_pointer(m);
     }
     race_camera(m);
+    open_book(m);
     CHEAT.store(
         (m.ld32(CHEAT_MODE) as u8).min(2),
         std::sync::atomic::Ordering::Relaxed,
@@ -4101,6 +4209,7 @@ pub fn register() {
     );
     hook(crate::fans::FAN, crate::fans::fan);
     hook(crate::saves::SAVE_GAME, crate::saves::save_game);
+    hook(crate::saves::BOOK_PAGES, crate::saves::book_pages);
     crate::saves::register();
     rc_hle::ddraw::set_picture_fn(video_picture);
     rc_hle::ddraw::set_overlay_fn(crate::controls::overlay);
@@ -4149,12 +4258,18 @@ mod tests {
 
     #[test]
     fn entries_around_ours() {
-        assert_eq!(entry(2), Entry::Game(2));
+        // Resume, ours to save, the options, the input devices, our pages, the rest.
+        assert_eq!(entry(0), Entry::Game(0));
+        assert_eq!(entry(2), Entry::Game(1));
         assert_eq!(entry(OUR_INDEX), Entry::Ours(Page::Graphics));
         assert_eq!(entry(OUR_INDEX + 1), Entry::Ours(Page::Refine));
         assert_eq!(entry(OUR_INDEX + 2), Entry::Ours(Page::Info));
         assert_eq!(entry(OUR_INDEX + 3), Entry::Game(3));
         assert_eq!(our_index(3), OUR_INDEX + 3);
-        assert_eq!(our_index(2), 2);
+        assert_eq!(our_index(2), 3);
+        assert_eq!(entry(SAVE_INDEX), Entry::Save);
+        for i in 0..5 {
+            assert_eq!(entry(our_index(i)), Entry::Game(i));
+        }
     }
 }

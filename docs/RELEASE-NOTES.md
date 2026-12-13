@@ -19,6 +19,8 @@ converter page's player does so by itself); saved games and settings stay where 
   rucksack, the quest log, every level's doors, levers and creatures, the state of each quest), to look at or to change
   with a text editor; only the picture is not text. Saved games of earlier versions and of the original (`TMN_NN.TSG`) load
   as before and become JSON when they are saved again. Earlier versions of this project cannot read the JSON.
+- **When a game was saved** stands under its time, HP and mana in the saved games' book, as the game's language writes a date.
+- **"Save game"** in the pause menu opens the saved games' book at "Save" (F11 has always opened it).
 - **The window is kept**: its size, maximized and full screen are the same at the next start.
 - **Czech** (Čeština, **unofficial**): the translation of the texts by Ondřej Regal (Corvus), given away for free in
   2009. Convert with `--download technomage --language cs --system …` or "Čeština" on the converter page; it is part of
@@ -47,6 +49,10 @@ converter page's player does so by itself); saved games and settings stay where 
   pictures, and the quest log lost its accented letters after German. Every screen is now as in a game started in that
   language, however often it is changed.
 - **Widescreen, the first item found**: the glow over it lies on the rucksack again, not beside it in the landscape.
+- **The saved games' book shows which place is chosen**: the thin, colourful frame the original draws around it (and around the
+  chosen entry of its menu) was missing, as were all lines; its name has the colour of the chosen entry too now.
+- **Saved games' book with a touch screen or a gamepad**: the × and Start go back a step (from the question, from choosing a
+  place) and close the book; they did nothing there.
 - **Nintendo Switch, the picture of a saved game** could be black with more than the original resolution.
 - **Touch, the directional pad**: its knob lay in a square that cut a piece out of the half transparent ring.
 - **Touch**: a finger whose lifting the system swallowed (a gesture) no longer leaves a mouse button held.

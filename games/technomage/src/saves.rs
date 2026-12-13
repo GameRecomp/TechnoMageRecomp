@@ -5,17 +5,32 @@
 //! the JSON takes its place.
 
 use rc_runtime::cpu::{Cpu, EAX};
-use rc_runtime::dispatch::call_original;
-use rc_runtime::{host, vfs};
+use rc_runtime::dispatch::{call_guest, call_original};
+use rc_runtime::mem::Mem;
+use rc_runtime::{clock, host, vfs};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use technomage_save::{json, Save, SIZE};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Mutex, OnceLock};
+use technomage_save::{json, time, Save, SIZE};
 
 /// Saves the game into a slot (the argument): not 0 if it worked.
 pub const SAVE_GAME: u32 = 0x0040_253b;
 
 /// Whether the last saved game could not be written.
 static FAILED: AtomicBool = AtomicBool::new(false);
+
+/// When the games in the book were saved, by their place (from 1 on), as last read or written.
+static SAVED_AT: Mutex<[Option<i64>; PLACES]> = Mutex::new([None; PLACES]);
+const PLACES: usize = 100;
+
+fn set_saved_at(path: &str, at: Option<i64>) {
+    let place = path[..path.len() - 4].rsplit('_').next();
+    if let Some(i) = place.and_then(|n| n.parse::<usize>().ok()) {
+        if let Some(s) = SAVED_AT.lock().expect("saved at").get_mut(i) {
+            *s = at;
+        }
+    }
+}
 
 struct Saves;
 
@@ -62,14 +77,19 @@ impl vfs::Keeper for Saves {
     fn read(&self, path: &str) -> Option<Vec<u8>> {
         if let Some(p) = vfs::host_path(&json_path(path)) {
             return match read_json(&p) {
-                Ok(s) => Some(s.bytes().to_vec()),
+                Ok(s) => {
+                    set_saved_at(path, s.saved_at);
+                    Some(s.bytes().to_vec())
+                }
                 Err(e) => {
+                    set_saved_at(path, None);
                     rc_runtime::log!("[saves] {}: {e}", p.display());
                     None
                 }
             };
         }
         // The original's: the game checks its size itself.
+        set_saved_at(path, None);
         host::read(&vfs::host_path(path)?).ok()
     }
 
@@ -81,6 +101,7 @@ impl vfs::Keeper for Saves {
     }
 
     fn remove(&self, path: &str) -> bool {
+        set_saved_at(path, None);
         // Both: else the older one came back.
         [json_path(path), path.to_owned()]
             .iter()
@@ -95,7 +116,9 @@ fn write(path: &str, data: &[u8]) -> Result<(), String> {
     if data.len() != SIZE {
         return Err(format!("{} bytes, not {SIZE}", data.len()));
     }
-    let text = json::export(&Save::from_bytes(data.to_vec())?);
+    let mut save = Save::from_bytes(data.to_vec())?;
+    save.saved_at = Some(clock::unix_time());
+    let text = json::export(&save);
     let place = |p: &str| vfs::host_path_for_write(p).ok_or("no place for it");
     let target: PathBuf = place(&json_path(path))?;
     // A file somebody changed and that cannot be read is not written over.
@@ -125,7 +148,147 @@ fn write(path: &str, data: &[u8]) -> Result<(), String> {
     if host::is_file(&old) {
         host::remove_file(&old);
     }
+    set_saved_at(path, save.saved_at);
     Ok(())
+}
+
+// --- The book ------------------------------------------------------------------------------------
+
+/// Draws the book's pages: the places on the left, the chosen one's picture and numbers on the
+/// right.
+pub const BOOK_PAGES: u32 = 0x0044_f320;
+/// The book's font, and its places (0x1c bytes each: whether one is used, then its header).
+const BOOK_FONT: u32 = 0x0059_db70;
+const BOOK_PLACES: u32 = 0x0059_d9d8;
+const PLACE_BYTES: u32 = 0x1c;
+/// The place chosen (from 0 on).
+const PLACE: u32 = 0x0059_dc3c;
+/// What a place is being chosen for (1 load, 2 save, 3 delete; 0: it is not), the question whether
+/// to really do it, and the message that something did not work (0: none of them).
+const CHOOSING: u32 = 0x0059_dc40;
+const ASKING: u32 = 0x0059_dc44;
+const MESSAGE: u32 = 0x0059_dc50;
+
+/// What is pressed, as the pad's bits: the triangle (Escape in the book) goes back a step in it.
+const PAD_BITS: u32 = 0x00ee_93a4;
+const TRIANGLE: u32 = 0x10;
+
+/// The touch screen's × or a gamepad's Start was just pressed. The game drops Start while the book is
+/// open, so there was no way back with the touch screen.
+fn close_pressed() -> bool {
+    static HELD: AtomicBool = AtomicBool::new(false);
+    let held = crate::controls::close_held();
+    !HELD.swap(held, Ordering::Relaxed) && held
+}
+
+pub fn book_pages(c: &mut Cpu) {
+    let m = c.mem();
+    if close_pressed() {
+        // From the question to the places, from them to the book's menu; there it ends.
+        let deep = [CHOOSING, ASKING, MESSAGE].iter().any(|&a| m.ld32(a) != 0);
+        if deep {
+            m.st32(PAD_BITS, m.ld32(PAD_BITS) | TRIANGLE);
+        } else {
+            crate::patches::end_book(m);
+        }
+        crate::patches::put_pointer_away(m);
+    }
+    crate::patches::book_is_open(m);
+    // The places' names are the first texts drawn, from the first place on.
+    TEXTS_TO_ROW.store(m.ld32(PLACE) as i32, Ordering::Relaxed);
+    call_original(c, BOOK_PAGES);
+    TEXTS_TO_ROW.store(-1, Ordering::Relaxed);
+    draw_saved_at(c);
+}
+
+/// While the pages are drawn, how many texts come before the chosen place's name (below 0: it is
+/// past, or no pages are drawn).
+static TEXTS_TO_ROW: AtomicI32 = AtomicI32::new(-1);
+/// The clock the chosen entry of a menu changes its colour by, and the game's sines (4096 steps,
+/// every other i16).
+const MENU_CLOCK: u32 = 0x0059_e294;
+const SINES: u32 = 0x0058_6a30;
+
+/// A text about to be drawn (`patches::DRAW_TEXT`, its arguments at `args`): the name of the
+/// place chosen in the book in the colour of the entry chosen above it, changing as that does
+/// while a place is being chosen. The original tells it by a thin frame alone, and only then.
+pub fn colour_row(m: Mem, args: u32) {
+    if TEXTS_TO_ROW.load(Ordering::Relaxed) < 0 || TEXTS_TO_ROW.fetch_sub(1, Ordering::Relaxed) != 0
+    {
+        return;
+    }
+    let wave = if m.ld32(CHOOSING) != 0 {
+        let at = SINES + 4 * (m.ld32(MENU_CLOCK) & 0xfff);
+        u32::from((m.ld16(at) as i16).unsigned_abs())
+    } else {
+        0x800
+    };
+    // Darker, as the game draws a place that cannot be taken.
+    let light = m.ld32(args + 4 * 5) & 0xff;
+    for (i, v) in (5..).zip([wave / 128, wave / 64 + 0x40, 0x80]) {
+        m.st32(args + 4 * i, v * light / 0x80);
+    }
+}
+
+/// When the chosen game was saved, under its time, HP and mana (if it is known).
+fn draw_saved_at(c: &mut Cpu) {
+    let m = c.mem();
+    let place = m.ld32(PLACE);
+    if place > 9 || m.ld8(BOOK_PLACES + PLACE_BYTES * place) != 1 {
+        return;
+    }
+    let Some(at) = SAVED_AT.lock().expect("saved at")[place as usize + 1] else {
+        return;
+    };
+    // A scripted run draws the same wherever it runs.
+    let here = if clock::is_virtual() {
+        None
+    } else {
+        host::local_time(at)
+    };
+    let [y, mo, d, h, mi, _] = time::civil(at);
+    let text = date(
+        crate::patches::language(m),
+        here.unwrap_or([y, mo, d, h, mi]),
+    );
+    static BUFFER: OnceLock<u32> = OnceLock::new();
+    let buffer = *BUFFER.get_or_init(|| rc_runtime::vm::heap_alloc(m, 64, true));
+    put_text(m, buffer, &text);
+    // As the lines above it: right-aligned, in thousandths of the width, one line on.
+    let w = m.ld32(crate::patches::SCREEN_W);
+    call_guest(
+        c,
+        crate::patches::DRAW_TEXT,
+        &[
+            m.ld32(BOOK_FONT),
+            buffer,
+            830 * w / 1000,
+            560 * w / 1000,
+            0x14,
+            0x80,
+            0x80,
+            0x80,
+            0,
+            9,
+        ],
+    );
+}
+
+fn put_text(m: Mem, at: u32, text: &str) {
+    m.write(at, text.as_bytes());
+    m.st8(at + text.len() as u32, 0);
+}
+
+/// A moment as one writes it in the game's language (German, English, French, Italian, Spanish,
+/// Dutch, Czech).
+fn date(language: usize, [y, mo, d, h, mi]: [i32; 5]) -> String {
+    let day = match language {
+        0 => format!("{d:02}.{mo:02}.{y}"),
+        5 => format!("{d:02}-{mo:02}-{y}"),
+        6 => format!("{d}. {mo}. {y}"),
+        _ => format!("{d:02}/{mo:02}/{y}"),
+    };
+    format!("{day} {h:02}:{mi:02}")
 }
 
 #[cfg(test)]
@@ -150,6 +313,21 @@ mod tests {
         json::import(&json::export(&s)).unwrap().0.bytes().to_vec()
     }
 
+    #[test]
+    fn dates_as_the_languages_write_them() {
+        let t = [2026, 3, 7, 9, 5];
+        assert_eq!(date(0, t), "07.03.2026 09:05");
+        for l in 1..=4 {
+            assert_eq!(date(l, t), "07/03/2026 09:05");
+        }
+        assert_eq!(date(5, t), "07-03-2026 09:05");
+        assert_eq!(date(6, t), "7. 3. 2026 09:05");
+        // Where this runs: another day at most.
+        let here = host::local_time(1_797_125_798).unwrap();
+        assert_eq!(here[0], 2026);
+        assert!((12..=13).contains(&here[2]) && (0..60).contains(&here[4]));
+    }
+
     /// The game writes and reads its file; on the host there is the JSON.
     #[test]
     fn the_json_takes_the_place_of_the_original() {
@@ -171,6 +349,8 @@ mod tests {
         std::fs::write(&tsg, game(7)).unwrap();
         assert_eq!(Saves.read(&path), Some(game(7)));
         assert!(!json.exists());
+        let saved_at = || SAVED_AT.lock().unwrap()[1];
+        assert_eq!(saved_at(), None);
 
         // Saved, it is JSON, and the other one is gone.
         Saves.write(&path, &game(1234));
@@ -179,7 +359,12 @@ mod tests {
         let text = std::fs::read_to_string(&json).unwrap();
         assert!(text.contains("\"gold_coins\": 1234"));
         assert!(text.contains("\"mine_level_2_fan_1\": true"));
+        let now = saved_at().expect("the time it was saved");
+        assert!((clock::unix_time() - now).abs() < 60);
+        assert!(text.contains(&format!("\"saved_at\": \"{}\"", time::iso(now))));
+        set_saved_at(&path, None);
         assert_eq!(Saves.read(&path), Some(game(1234)));
+        assert_eq!(saved_at(), Some(now));
 
         // With both there the JSON counts.
         std::fs::write(&tsg, game(7)).unwrap();
@@ -202,6 +387,7 @@ mod tests {
         std::fs::write(&tsg, game(7)).unwrap();
         assert!(Saves.remove(&path));
         assert!(!tsg.exists() && !json.exists());
+        assert_eq!(saved_at(), None);
         assert_eq!(Saves.read(&path), None);
 
         // No place to write: told, not lost in silence.
