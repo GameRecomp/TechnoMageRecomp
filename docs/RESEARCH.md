@@ -886,8 +886,9 @@ AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took, each
   Nintendo's compiler emits neither (global and constant-buffer loads, inline division), and Ryujinx's shader
   translator knows neither: the picture stayed black, then the composed frame's colours went wrong. The
   device is made without storage buffers (Bevy batches through uniform buffers), and the resident frame's
-  two variable divisions are a float quotient corrected to the exact one (`udiv`, bit-identical frames on the
-  desktop over 1 100 frames compared). Both run on the console as before.
+  variable divisions are a float quotient corrected to the exact one (`udiv`, bit-identical frames on the
+  desktop over 1 100 frames compared). Both run on the console as before. One division was overlooked until
+  2026-12-13, in the pass that makes the picture the game reads from a larger one: the saved games' pictures were black there.
 - **Memory.** The guest region is 768 MiB on the Switch, allocated at the start and checked (the console
   commits memory as it is allocated; the game's heap grows past 256 MiB over many levels): the program needs
   the whole memory (the homebrew menu over a game), not the album's applet.

@@ -47,6 +47,7 @@ converter page's player does so by itself); saved games and settings stay where 
   pictures, and the quest log lost its accented letters after German. Every screen is now as in a game started in that
   language, however often it is changed.
 - **Widescreen, the first item found**: the glow over it lies on the rucksack again, not beside it in the landscape.
+- **Nintendo Switch, the picture of a saved game** could be black with more than the original resolution.
 - **Touch, the directional pad**: its knob lay in a square that cut a piece out of the half transparent ring.
 - **Touch**: a finger whose lifting the system swallowed (a gesture) no longer leaves a mouse button held.
 - **Beetle race**: the camera's buttons (L2 and R2, Z and X) steer also after the mouse has moved (#10).
