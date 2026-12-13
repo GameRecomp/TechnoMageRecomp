@@ -198,6 +198,7 @@ uniform uvec4 p[4];
 uniform sampler2D u_src;
 uniform sampler2D u_lut;
 uniform sampler2D u_img;
+uniform sampler2D u_below;
 out vec4 o_color;
 
 // p[0]: target width, height; guest width, height
@@ -275,7 +276,8 @@ vec4 present() {
   uvec2 f = pos();
   return outp(shown(f.x, f.y));
 }
-// p[1].z 1 for a gradient: p[2] its region x0, x1, y0, y1; p[3].xy the columns left, right.
+// p[1].z 1 for a gradient: p[2] its region x0, x1, y0, y1; p[3].xy the columns left, right;
+// 2 for a picture under it: p[2] its x, y, width, height.
 vec4 overlay() {
   uvec2 f = pos();
   vec4 base = vec4(shown(f.x, f.y));
@@ -284,6 +286,12 @@ vec4 overlay() {
     vec4 r = vec4(shown(p[3].y, f.y));
     float t = float(f.x - p[2].x) / float(max(p[2].y - p[2].x, 1u));
     base = l * (1.0 - t) + r * t;
+  } else if (p[1].z == 2u) {
+    ivec2 at = ivec2(f) - ivec2(p[2].xy);
+    if (at.x >= 0 && at.y >= 0 && at.x < int(p[2].z) && at.y < int(p[2].w)) {
+      vec4 b = texelFetch(u_below, at, 0);
+      base = vec4(px(base / 255.0 * (1.0 - b.a) + vec4(b.rgb, 0.0)));
+    }
   }
   vec4 c = texelFetch(u_img, ivec2(int(f.x) - int(p[0].z), int(f.y) - int(p[0].w)), 0);
   vec4 o = base / 255.0 * (1.0 - c.a) + vec4(c.rgb, 0.0);
@@ -355,6 +363,7 @@ export function createGL(memory) {
         gl.uniform1i(at('u_src'), 0);
         gl.uniform1i(at('u_lut'), 1);
         gl.uniform1i(at('u_img'), 2);
+        gl.uniform1i(at('u_below'), 3);
         gl.uniform1i(at('u_quad'), name === 'overlay' ? 1 : 0);
         passes.push({ prog: p, p: at('p[0]') });
       }
@@ -433,8 +442,9 @@ export function createGL(memory) {
   }
 
   // Pass `n` from `src` into the framebuffer `fbo` (w × h) with the uniforms `u` (16 words);
-  // `img` the overlay picture's texture (drawn as its quad over what `fbo` holds).
-  function runPass(n, u, src, fbo, w, h, lut, img) {
+  // `img` the overlay picture's texture (drawn as its quad over what `fbo` holds),
+  // `below` that of the picture under it.
+  function runPass(n, u, src, fbo, w, h, lut, img, below) {
     const pass = passes[n];
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, w, h);
@@ -445,6 +455,7 @@ export function createGL(memory) {
     bindPassTexture(0, src);
     bindPassTexture(1, lut);
     bindPassTexture(2, img);
+    if (img) bindPassTexture(3, below);
     gl.bindVertexArray(pvao);
     if (img) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     else gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -647,7 +658,8 @@ export function createGL(memory) {
       const words = new Uint32Array(buf, list, 17 * n);
       for (let i = 0; i < n; i += 1) {
         const img = textures.get(words[17 * i]);
-        if (img) runPass(6, words.subarray(17 * i + 1, 17 * i + 17), color, shown.fbo, w, h, lutTex, img);
+        const below = textures.get(words[17 * i + 16]);
+        if (img) runPass(6, words.subarray(17 * i + 1, 17 * i + 17), color, shown.fbo, w, h, lutTex, img, below);
       }
       // On the canvas, the right way up.
       const c = gl.canvas;

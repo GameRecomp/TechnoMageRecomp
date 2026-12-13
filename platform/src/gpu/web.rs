@@ -62,8 +62,8 @@ unsafe extern "C" {
     /// The target kept as the picture of the front surface.
     fn gl_keep_front();
     /// The frame shown made from the target (uniforms at `u`; the gamma ramp texture `lut`, 0
-    /// for none) with `n` overlays (each its texture id and 16 uniforms at `list`), drawn on the
-    /// player's canvas.
+    /// for none) with `n` overlays (each its texture id and 16 uniforms at `list`, the last the
+    /// texture id of the picture under it or 0), drawn on the player's canvas.
     fn gl_present(u: *const u32, lut: u32, list: *const u32, n: u32);
     /// The frame last shown into `out` (`width × height` RGBA8).
     fn gl_read_present(out: *mut u8, width: u32, height: u32);
@@ -409,8 +409,14 @@ impl Renderer {
                     id
                 }
             };
+            // The picture under it, drawn before it: its texture in the last word, which the
+            // shader does not read.
+            let mut q = overlay_uniforms(size, o, u[7]);
+            if let Some(e) = o.under.and_then(|b| self.images.get(&b.key)) {
+                q[15] = e.0;
+            }
             list.push(id);
-            list.extend_from_slice(&overlay_uniforms(size, o, u[7]));
+            list.extend_from_slice(&q);
         }
         self.images.retain(|_, e| {
             let keep = shown - e.1 < 120;

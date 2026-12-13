@@ -58,26 +58,17 @@ pub(crate) fn strip(size: u32, view: u32, samples: u32) -> u32 {
     ((first / 2.0).ceil().max(0.0) as u32).min(size - 1)
 }
 
-/// The uniforms of an overlay picture's pass over a frame of `size` (`flags` the present's).
+/// The uniforms of an overlay picture's pass over a frame of `size` (`flags` the present's): over
+/// the colours beside it (a gradient) or over another picture, not both.
 pub(crate) fn overlay_uniforms(size: (u32, u32), o: &super::OverlayImage, flags: u32) -> [u32; 16] {
-    let g = o.gradient.unwrap_or_default();
+    let (kind, g) = match (o.gradient, o.under) {
+        (Some(g), _) => (1, g),
+        (None, Some(b)) => (2, [b.x as u32, b.y as u32, b.width, b.height, 0, 0]),
+        (None, None) => (0, [0; 6]),
+    };
     [
-        size.0,
-        size.1,
-        o.x as u32,
-        o.y as u32,
-        o.width,
-        o.height,
-        u32::from(o.gradient.is_some()),
-        flags,
-        g[0],
-        g[1],
-        g[2],
-        g[3],
-        g[4],
-        g[5],
-        0,
-        0,
+        size.0, size.1, o.x as u32, o.y as u32, o.width, o.height, kind, flags, g[0], g[1], g[2],
+        g[3], g[4], g[5], 0, 0,
     ]
 }
 

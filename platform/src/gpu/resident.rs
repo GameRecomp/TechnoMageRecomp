@@ -18,6 +18,7 @@ struct P { a: vec4<u32>, b: vec4<u32>, c: vec4<u32>, d: vec4<u32> };
 @group(0) @binding(1) var src: texture_2d<f32>;
 @group(0) @binding(2) var lut: texture_2d<f32>;
 @group(0) @binding(3) var img: texture_2d<f32>;
+@group(0) @binding(4) var below: texture_2d<f32>;
 
 // a: target width, height; guest width, height
 // b: margin, edge strip x, edge strip y, flags (1 scaled, 2 sixteen bits, 4 gamma, 8 rgb565)
@@ -142,8 +143,10 @@ fn present(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
 
 // An overlay picture (premultiplied, its alpha the coverage) over the frame.
 // a: frame width, height; picture x, y (as i32 bits)
-// b: picture width, height; 1 for a gradient; the present flags (as for `shown`)
+// b: picture width, height; 1 for a gradient, 2 for a picture under it; the present flags (as
+//    for `shown`)
 // c: gradient: region x0, x1, y0, y1 (frame pixels); d: gradient: column left, right
+//    or the picture under it: x, y (as i32 bits), width, height
 @vertex
 fn vs_quad(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     let q = vec2<f32>(f32(i & 1u), f32((i >> 1u) & 1u));
@@ -162,6 +165,14 @@ fn overlay(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
         let r = vec4<f32>(shown(p.d.y, y));
         let t = f32(x - p.c.x) / f32(max(p.c.y - p.c.x, 1u));
         base = l * (1.0 - t) + r * t;
+    } else if (p.b.z == 2u) {
+        // The picture under it over the frame first, rounded as its own draw is.
+        let ux = i32(x) - bitcast<i32>(p.c.x);
+        let uy = i32(y) - bitcast<i32>(p.c.y);
+        if (ux >= 0 && uy >= 0 && ux < i32(p.c.z) && uy < i32(p.c.w)) {
+            let b = textureLoad(below, vec2<i32>(ux, uy), 0);
+            base = vec4<f32>(px(base / 255.0 * (1.0 - b.a) + vec4<f32>(b.rgb, 0.0)));
+        }
     }
     let ix = i32(x) - bitcast<i32>(p.a.z);
     let iy = i32(y) - bitcast<i32>(p.a.w);
@@ -186,6 +197,7 @@ struct KeptPass {
     uniforms: [u32; 16],
     src: wgpu::Texture,
     quad: Option<wgpu::Texture>,
+    below: Option<wgpu::Texture>,
     draw: PassDraw,
     used: u64,
 }
@@ -323,6 +335,7 @@ impl Resident {
                 tex(1),
                 tex(2),
                 tex(3),
+                tex(4),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -420,27 +433,31 @@ impl Renderer {
         load: bool,
         quad: Option<&wgpu::Texture>,
     ) {
-        let draw = self.pass_draw(pass, u, src, quad);
+        let draw = self.pass_draw(pass, u, src, quad, None);
         self.run_draws(enc, dst, load, &[draw]);
     }
 
-    /// The pipeline and bindings that draw `pass` from `src` (and an overlay's picture, `quad`).
+    /// The pipeline and bindings that draw `pass` from `src` (and an overlay's picture, `quad`,
+    /// and the one under it, `below`).
     fn pass_draw(
         &mut self,
         pass: Pass,
         u: [u32; 16],
         src: &wgpu::Texture,
         quad: Option<&wgpu::Texture>,
+        below: Option<&wgpu::Texture>,
     ) -> PassDraw {
         use wgpu::util::DeviceExt;
         let device = self.device.clone();
         let r = self.resident();
         let frame = r.frame;
-        if let Some(k) = r
-            .passes
-            .iter_mut()
-            .find(|k| k.pass == pass && k.uniforms == u && k.src == *src && k.quad.as_ref() == quad)
-        {
+        if let Some(k) = r.passes.iter_mut().find(|k| {
+            k.pass == pass
+                && k.uniforms == u
+                && k.src == *src
+                && k.quad.as_ref() == quad
+                && k.below.as_ref() == below
+        }) {
             k.used = frame;
             return k.draw.clone();
         }
@@ -453,6 +470,7 @@ impl Renderer {
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let (sv, lv) = (view(src), view(&r.lut));
         let iv = view(quad.unwrap_or(&r.lut));
+        let bv = view(below.unwrap_or(&r.lut));
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pass"),
             layout: &r.layout,
@@ -473,6 +491,10 @@ impl Renderer {
                     binding: 3,
                     resource: wgpu::BindingResource::TextureView(&iv),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&bv),
+                },
             ],
         });
         let draw = PassDraw {
@@ -487,6 +509,7 @@ impl Renderer {
             uniforms: u,
             src: src.clone(),
             quad: quad.cloned(),
+            below: below.cloned(),
             draw: draw.clone(),
             used: frame,
         });
@@ -890,12 +913,18 @@ impl Renderer {
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let u = uniforms(size, guest, flags, (0, 0));
         // The picture and the overlays over it in one pass (each reads the target, not what
-        // is drawn before it, as passes of their own did).
-        let mut draws = vec![self.pass_draw(Pass::Present, u, &color, None)];
+        // is drawn before it, as passes of their own did; one that lies on another gets that
+        // one's picture too).
+        let mut draws = vec![self.pass_draw(Pass::Present, u, &color, None, None)];
         for o in overlays {
-            let img = self.resident.as_ref()?.images.get(&o.key)?.0.clone();
+            let images = &self.resident.as_ref()?.images;
+            let img = images.get(&o.key)?.0.clone();
+            let below = match o.under {
+                Some(b) => Some(images.get(&b.key)?.0.clone()),
+                None => None,
+            };
             let q = overlay_uniforms(size, o, u[7]);
-            draws.push(self.pass_draw(Pass::Overlay, q, &color, Some(&img)));
+            draws.push(self.pass_draw(Pass::Overlay, q, &color, Some(&img), below.as_ref()));
         }
         self.run_draws(&mut enc, &present, false, &draws);
         self.defer(enc);
@@ -1019,5 +1048,54 @@ mod tests {
         }
         let error = pollster::block_on(scope.pop());
         assert!(error.is_none(), "{error:?}");
+    }
+
+    /// A picture over another one shows it where it is clear, as on the CPU: the directional
+    /// pad's knob cut a rectangle into its half transparent ring.
+    #[test]
+    fn a_picture_over_another_keeps_it() {
+        let Some(mut r) = Renderer::new(false) else {
+            return;
+        };
+        let (w, h) = (48u32, 40u32);
+        let guest = Guest {
+            width: w,
+            height: h,
+            bits: [8, 8, 8, 0],
+            bpp: 32,
+            margin: 0,
+        };
+        let frame: Vec<u8> = (0..w * h)
+            .flat_map(|i| [(i * 7) as u8, (i * 3) as u8, (i / w * 6) as u8, 255])
+            .collect();
+        // `colour` over the pixels `inside` (of the picture's width and height), half covered.
+        let paint = |key, at, size, colour: u8, inside: fn(u32, u32) -> bool| {
+            OverlayImage::make(key, at, size, None, move |f, fw, _| {
+                for (i, p) in f.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    if inside(i as u32 % fw, i as u32 / fw) {
+                        for c in &mut p[..3] {
+                            *c = ((u32::from(*c) + u32::from(colour)) / 2) as u8;
+                        }
+                    }
+                }
+            })
+        };
+        let ring = paint(0xd1, (4, 5), (30, 30), 20, |_, _| true);
+        // Once within the ring, once past its edge and the screen's.
+        for at in [(10, 11), (28, 29), (-3, 2)] {
+            let knob = paint(0xd2, at, (14, 14), 240, |x, y| x > 3 && y > 3 && x < 10);
+            let list = [ring.clone(), knob.over(&ring)];
+            r.draw_resident((w, h), (w, h), &guest, Some(&frame), &[]);
+            let shown = r.present(&guest, None, &list, (w, h)).expect("a frame");
+            let gpu = r.read_texture(&shown.texture);
+            let mut cpu = frame.clone();
+            for o in &list {
+                o.apply(&mut cpu, w, h);
+            }
+            for (i, (g, c)) in gpu.iter().zip(&cpu).enumerate() {
+                let (x, y) = (i as u32 / 4 % w, i as u32 / 4 / w);
+                assert!(g.abs_diff(*c) <= 1, "{at:?}: {g} for {c} at {x}, {y}");
+            }
+        }
     }
 }

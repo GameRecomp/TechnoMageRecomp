@@ -17,9 +17,35 @@ pub struct OverlayImage {
     pub height: u32,
     pub premul: Arc<Vec<u8>>,
     pub gradient: Option<[u32; 6]>,
+    /// A picture before it in the list that it lies on (`over`).
+    pub under: Option<Under>,
+}
+
+/// Where the picture under another one is, by its key.
+#[derive(Debug, Clone, Copy)]
+pub struct Under {
+    pub key: u64,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
 }
 
 impl OverlayImage {
+    /// This picture over `under`, which comes before it in the list: on the GPU each is laid over
+    /// the game's picture alone, so without this the other one is gone in all of this one's
+    /// rectangle, also where this one is clear. (On the CPU they go over each other anyway.)
+    pub fn over(mut self, under: &OverlayImage) -> OverlayImage {
+        self.under = Some(Under {
+            key: under.key,
+            x: under.x,
+            y: under.y,
+            width: under.width,
+            height: under.height,
+        });
+        self
+    }
+
     /// A picture of `width` × `height` at (`x`, `y`) made by `draw`, which paints over a frame
     /// (its RGBA8, width, height) as it would over the game's: it paints twice, over black and
     /// over white, and the difference is its coverage. Made once per `key` (kept a while).
@@ -77,6 +103,7 @@ impl OverlayImage {
             height,
             premul,
             gradient,
+            under: None,
         }
     }
 

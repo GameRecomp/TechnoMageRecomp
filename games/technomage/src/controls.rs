@@ -332,15 +332,15 @@ pub fn overlay(_m: Mem, out: &mut Vec<OverlayImage>, w: u32, h: u32, scale: f32)
             (2.0 * r * scale).round(),
         );
         // The ring by its direction (made once each), the knob a small picture moved about.
-        out.push(picture(
+        let ring = picture(
             ("dpad", dir, faint, (r * scale) as i32),
             place,
             None,
             |f, fw, fh, p| crate::icons::draw_dpad(f, fw, fh, p, dir, faint),
-        ));
+        );
         let kr = 0.3 * r;
         let (kx, ky) = (centre.0 + knob.0 * r, centre.1 + knob.1 * r);
-        out.push(picture(
+        let knob = picture(
             ("dpad knob", faint, (kr * scale) as i32),
             (
                 ((kx - kr) * scale).round(),
@@ -350,7 +350,9 @@ pub fn overlay(_m: Mem, out: &mut Vec<OverlayImage>, w: u32, h: u32, scale: f32)
             ),
             None,
             |f, fw, fh, p| crate::icons::draw_dpad_knob(f, fw, fh, p, faint),
-        ));
+        )
+        .over(&ring);
+        out.extend([ring, knob]);
     }
     let found = std::mem::take(&mut *KEY_PICTURES.lock().expect("key pictures"));
     if !rc_hle::dinput::pad_in_use() {
