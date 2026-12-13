@@ -14,6 +14,7 @@ mod fans;
 mod icons;
 mod manual;
 mod patches;
+mod race;
 mod saves;
 #[cfg(all(target_os = "horizon", feature = "window"))]
 mod switch;

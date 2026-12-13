@@ -203,18 +203,18 @@ const HERO: u32 = 0x0059_142c;
 /// The game's window procedure.
 const WINDOW_PROC: u32 = 0x0042_6cc0;
 /// The mouse: bit 0 it is used at all, bit 1 the pointer is shown and its buttons count.
-const MOUSE: u32 = 0x0055_b7b8;
-const POINTER_ON: u32 = 2;
+pub(crate) const MOUSE: u32 = 0x0055_b7b8;
+pub(crate) const POINTER_ON: u32 = 2;
 /// The pad's bits the mouse's buttons hold, now and as the game last read them (u16).
 const MOUSE_HELD: u32 = 0x00f0_adfc;
 const MOUSE_HELD_BEFORE: u32 = 0x00f0_adf4;
 /// The mouse's bits the game read last: down (the directions) or just pressed, above them let go.
 const MOUSE_BITS: u32 = 0x0059_cb10;
 /// Not 0 in the beetle race.
-const RACING: u32 = 0x0059_a514;
+pub(crate) const RACING: u32 = 0x0059_a514;
 /// What is pressed on the keyboard, the gamepad and the mouse, as the pad's bits; camera left and
 /// right among them.
-const PAD_BITS: u32 = 0x00ee_93a4;
+pub(crate) const PAD_BITS: u32 = 0x00ee_93a4;
 const CAMERA_BITS: u32 = 3;
 /// Plays a video (Bink, into the primary surface, centred in 640 × 480); the handle of the one
 /// playing (its width and height first).
@@ -226,7 +226,7 @@ const VIDEO_SKIP: u32 = 0x0045_4cd0;
 /// menus', texts' and panels' are below (0 to 0x1b seen, the world from 0xf8 on).
 pub(crate) const WORLD_BUCKET: u32 = 0x80;
 const SCREEN_H: u32 = 0x00f5_b324;
-const SINE: u32 = 0x0058_6a30;
+pub(crate) const SINE: u32 = 0x0058_6a30;
 
 // --- Our texts ---------------------------------------------------------------------------------
 
@@ -4208,6 +4208,7 @@ pub fn register() {
         crate::controls::set_pad_table,
     );
     hook(crate::fans::FAN, crate::fans::fan);
+    hook(crate::race::HERO_TURN, crate::race::hero_turn);
     hook(crate::saves::SAVE_GAME, crate::saves::save_game);
     hook(crate::saves::BOOK_PAGES, crate::saves::book_pages);
     crate::saves::register();

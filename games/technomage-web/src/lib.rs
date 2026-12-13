@@ -39,6 +39,10 @@ mod czech;
 mod fans;
 
 #[cfg(target_family = "wasm")]
+#[path = "../../technomage/src/race.rs"]
+mod race;
+
+#[cfg(target_family = "wasm")]
 #[path = "../../technomage/src/saves.rs"]
 mod saves;
 

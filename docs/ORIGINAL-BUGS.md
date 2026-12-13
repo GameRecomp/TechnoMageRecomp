@@ -20,6 +20,7 @@ read there, not seen in the game.
 | [20](#20-the-mouses-buttons-do-nothing-before-the-mouse-has-moved) | Everywhere | Reported here: the mouse's buttons do nothing until the mouse has moved | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [22](#22-the-cameras-buttons-do-nothing-in-the-beetle-race) | Forest, the beetle race | Reported here: the camera's buttons do nothing | **Yes**, reproduced, once the mouse has moved | **fixed** (v1.0.6) |
 | [23](#23-the-mines-fans-come-back) | Canyon, the mine | The fans that were blown up are back after loading | **Yes**, reproduced, also after leaving the level | **fixed** (v1.0.6) |
+| [24](#24-the-beetle-race-does-not-steer-at-high-frame-rates) | Forest, the beetle race | Reported here: the buttons do not steer, the mouse only to the left | **Yes**, reproduced, at 140 to 149 and from 210 frames a second | **fixed** (after v1.0.6) |
 | [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, reproduced, without effect | not fixed |
 | [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **True of 1.00 and 1.02**: their copy protection ([21](#21-the-hidden-copy-protection-of-100-and-102)) | not in 1.04 |
 | [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested; in 1.00 and 1.02 the protection (21) | not in 1.04 |
@@ -184,6 +185,17 @@ never used up, but each had to be blown up once more. **A bug, reproduced** with
 **Fixed here** (v1.0.6): which ones were blown up is kept in two bytes of the Canyon's state that no code of the game uses, and
 so in the saved game (`fans_blown_up`). On entering the level such a fan lies where it had flown to. Those of a game
 saved before are there once more. The fix is `games/technomage/src/fans.rs`.
+
+### 24. The beetle race does not steer at high frame rates
+
+*Reported to this project ([issue #11](https://github.com/GameRecomp/TechnoMageRecomp/issues/11)): the buttons do not steer
+the beetle, and the mouse only to the left.* Each frame the game takes 10 parts of the frame's time off the steering and
+puts 14 on while the player steers, both cut to whole numbers. From about 210 frames a second on, and from 140 to 149 (a
+screen of 144 Hz with vsync), the two are the same number, and nothing is left of the steering. The mouse's share is
+rounded down with its sign: to the right it is lost the same way, to the left one more is put on. **A bug, reproduced**
+in the race, with the direction keys, Z and X, a gamepad's L2 and R2, and the mouse; computers of 2001 did not draw that
+many frames. **Fixed here**: the steering keeps its fractions and goes in steps of a sixtieth of a second, so the beetle
+turns at every frame rate as it did at 60. The fix is `games/technomage/src/race.rs`.
 
 ## Not bugs
 

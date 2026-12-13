@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **Beetle race, steering at high frame rates** (a bug of the original game, #11): from about 210 frames a second on, and
+  at 144, the keys and the gamepad did not steer the beetle, and the mouse only to the left. It steers alike at every
+  frame rate now.
+
 ## v1.0.6
 
 The manual in the main menu. Czech, an unofficial translation, in the game, on the converter page and in its player.

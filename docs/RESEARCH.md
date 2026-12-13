@@ -516,6 +516,13 @@ format needs a host service **(open)**.
   and right (`0x4107d2`: `0x8001` and `0x2002`), the camera is behind the beetle always. With the pointer shown it follows
   the mouse instead (`0x41073b`) and asks neither; the directions put the pointer away, the camera's bits did not. Now
   they do, in the race (`patches::race_camera`).
+- **The race's steering and the frame rate** (2026-12-13, issue #11): the steering `0x59a4d4` (-112 to 112, left above 0)
+  loses `dt * 10 >> 12` towards 0 each frame in the hero's turn (thunk `0x401172`) and gets `dt * 14 >> 12` by keys or pad,
+  or `dt * k >> 12` by the mouse (k up to 14, from the sine of the pointer's direction `0x14db400`, signed, so rounded
+  down); the direction `0x598ab0` then turns by two thirds of it times `dt >> 12`. `dt` (`0xde8f60`) is 4096 at 30 frames a
+  second and at least 512. With `dt` 820 to 877 and below 586 both shares are equal (2 and 2, 1 and 1). Elsewhere
+  the camera's buttons put on 20, which leaves something at every rate. `race.rs` works the steering out with fractions
+  and sets the two values so that the game's sums come to it.
 - **When they count** (2026-12-12): each frame (`0x4500a6`) the mouse's bits join the keyboard's and the pad's only
   while bits 0 and 1 of `0x55b7b8` are set, the pointer shown: after more than five movements (counter `0x59cc58`),
   until a direction of the keyboard or the pad clears bit 1. So a button pressed before the mouse had moved did
