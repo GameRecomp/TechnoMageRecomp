@@ -139,6 +139,7 @@ mod tests {
         for (path, v) in [
             ("location.world", 5),
             ("items[51]", gold),
+            ("world.fans_blown_up", 4),
             ("levels.mask", 1),
         ] {
             let f = schema::fields_for(Some(&s));
@@ -177,6 +178,7 @@ mod tests {
         assert!(!tsg.exists());
         let text = std::fs::read_to_string(&json).unwrap();
         assert!(text.contains("\"gold_coins\": 1234"));
+        assert!(text.contains("\"mine_level_2_fan_1\": true"));
         assert_eq!(Saves.read(&path), Some(game(1234)));
 
         // With both there the JSON counts.

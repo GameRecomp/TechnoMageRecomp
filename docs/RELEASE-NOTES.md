@@ -4,7 +4,7 @@
 
 The manual in the main menu. Czech, an unofficial translation, in the game, on the converter page and in its player.
 Saved games in a form one can read. Fixes for more of the original's bugs (keys in the Tower that did not appear, a door
-there that stayed shut, weapons that hit nobody), for people who came up inside the
+there that stayed shut, weapons that hit nobody, fans in the mine that came back), for people who came up inside the
 picture in widescreen and for black dashes in the saved games' book. Convert your game again with the new converter (the
 converter page's player does so by itself); saved games and settings stay where they are.
 
@@ -35,6 +35,8 @@ converter page's player does so by itself); saved games and settings stay where 
 - **The Tower's door with the torches** (a bug of the original game): after saving and loading twice in its level it
   did not open any more, whatever torches were lit. Saved games where this has happened work again as well. The
   original's other bugs: [ORIGINAL-BUGS.md](ORIGINAL-BUGS.md).
+- **The fans in the Canyon's mine** (a bug of the original game): one that was blown up with a bomb hung there again after
+  the level was left or a saved game loaded. It stays down now.
 - **Videos end with a click** of the left mouse button every time: a short click was often missed.
 - **The mouse's buttons count at once**, also when the mouse has not moved yet or the keyboard walked the hero last:
   holding the left one hurries a dialogue's text every time.

@@ -10,6 +10,7 @@
 
 mod controls;
 mod czech;
+mod fans;
 mod icons;
 mod manual;
 mod patches;

@@ -4099,6 +4099,7 @@ pub fn register() {
         crate::controls::SET_PAD_TABLE,
         crate::controls::set_pad_table,
     );
+    hook(crate::fans::FAN, crate::fans::fan);
     hook(crate::saves::SAVE_GAME, crate::saves::save_game);
     crate::saves::register();
     rc_hle::ddraw::set_picture_fn(video_picture);

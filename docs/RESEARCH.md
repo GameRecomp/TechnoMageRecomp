@@ -669,6 +669,10 @@ The last unknowns (2026-12-13), each from the code that uses it:
 - **Bits nothing uses**: FOREST's event 10, RUINS's 11, all but 1, 5 and 12 of CANYON's containers, VULCANO's chain 0, TOWER's
   ritual 3. VULCANO's `+0xa3` is the steam pipe broken by the wall's blast, until grandpa 1's repair.
 - **The world timers' events** by level: `worlds::EVENTS`.
+- **The mine's fans** (class `CM_FAN`, init `0x474e50`, each frame `0x474fc0`): `+0x8c` 0 hangs and spins, 1 flies off (an explosion,
+  `0x59d460`, nearer than 0xc00), 2 lies on the ground; `+0x74` where it hung. Nothing of it was kept. With a direction below 0 the flight's
+  shift without a sign throws it out of the map (three of the twelve), where it never lands. Which ones were blown up is now in
+  CANYON's `+0x3e` (docs/ORIGINAL-BUGS.md, 23).
 
 The people's script states beyond 0 and 100 are each character's own.
 

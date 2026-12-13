@@ -154,7 +154,7 @@ A thin Rust API between the HLE layer and the host; nothing above it names Bevy 
 | `src/patches.rs` | Hooks at guest addresses (`[binary.patch] hooks` in `game.toml`): the pause menu's pages of our own (graphics, refine graphics, information, developer menu), widescreen, the settings file `TechnoMageRecomp.cfg`. Every patch is opt-in or documented. |
 | `src/controls.rs`, `src/icons.rs` | The gamepad's set-ups and the input page's tabs, the touch layout; the key and button pictures of our own. |
 | `lifted/` | The 16 shard crates the lifted Rust is built in (`shard-build.rs` includes their part of `generated/`). |
-| `src/saves.rs` | The saved games' keeper. |
+| `src/saves.rs`, `src/fans.rs` | The saved games' keeper; the mine's fans that stay blown up. |
 | `../technomage-save/` | The saved games' form, as bytes and as JSON (the game uses it), and `tmsave`, their editor for testing (DEVELOPMENT.md). |
 | `../technomage-web/` | The player's runtime module for the browser: the same start-up as `main.rs` for `/game` and `/user`, the exports `web/player.js` calls. |
 

@@ -890,6 +890,39 @@ fn forest() -> Vec<WField> {
     l.finish("FOREST", 0x100)
 }
 
+/// Where CANYON's state keeps the fans that were blown up, a bit each in the order of [`FANS`]:
+/// two bytes no code of the game reads or writes.
+pub const FANS_BLOWN_UP: usize = 0x3e;
+/// The mine's fans: the stage and the map tile (x, z) each hangs at.
+pub const FANS: [(u8, i32, i32); 12] = [
+    (9, 20, 30),
+    (9, 32, 25),
+    (10, 24, 57),
+    (10, 29, 64),
+    (10, 35, 66),
+    (10, 39, 59),
+    (10, 42, 75),
+    (10, 23, 100),
+    (10, 34, 113),
+    (10, 26, 93),
+    (10, 22, 112),
+    (10, 13, 102),
+];
+const FAN_NAMES: &[&str] = &[
+    "mine_entrance_fan_1",
+    "mine_entrance_fan_2",
+    "mine_level_2_fan_1",
+    "mine_level_2_fan_2",
+    "mine_level_2_fan_3",
+    "mine_level_2_fan_4",
+    "mine_level_2_fan_5",
+    "mine_level_2_fan_6",
+    "mine_level_2_fan_7",
+    "mine_level_2_fan_8",
+    "mine_level_2_fan_9",
+    "mine_level_2_fan_10",
+];
+
 const CANYON_FLAGS: &[&str] = &[
     "old_one_rescued",
     "raft_puzzle_solved",
@@ -995,7 +1028,10 @@ fn canyon() -> Vec<WField> {
         Label::ShopItem,
         "the shop's end marker (127)",
     );
-    l.unused(0x3d, 7);
+    l.unused(0x3d, 1);
+    // Ours, in bytes the game leaves alone (games/technomage/src/fans.rs).
+    l.l(FANS_BLOWN_UP, Ty::U16, "fans_blown_up", Label::Flags(FAN_NAMES), "not the game's own: the mine's fans that were blown up (the original forgets them when the level is left)");
+    l.unused(0x40, 4);
     l.f(
         0x44,
         Ty::I32,
@@ -1864,6 +1900,24 @@ const CRYSTALS5: &[&str] = &["green", "yellow", "blue", "red", "white"];
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The fans: each at a place of its own, a name and a bit for each, in bytes of their own.
+    #[test]
+    fn every_fan_has_its_bit() {
+        assert_eq!(FANS.len(), FAN_NAMES.len());
+        for (i, f) in FANS.iter().enumerate() {
+            assert!(!FANS[..i].contains(f), "{f:?} twice");
+            assert!(f.0 == 9 || f.0 == 10);
+        }
+        let layout = layout(5);
+        let field = layout.iter().find(|f| f.name == "fans_blown_up").unwrap();
+        assert_eq!((field.off, field.ty), (FANS_BLOWN_UP, Ty::U16));
+        assert!(FANS.len() <= 16);
+        // Not in what the game writes there at the start: the shop, 0x41 bytes of it.
+        assert!(layout
+            .iter()
+            .any(|f| f.off == FANS_BLOWN_UP + 2 && f.label == Label::Unused));
+    }
 
     #[test]
     fn events_go_back_and_forth() {

@@ -19,6 +19,7 @@ read there, not seen in the game.
 | [19](#19-weapons-hit-nobody-after-a-charged-blow) | Everywhere, with mysticism 21 | Close combat weapons hit nobody any more, in the last fight above all | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [20](#20-the-mouses-buttons-do-nothing-before-the-mouse-has-moved) | Everywhere | Reported here: the mouse's buttons do nothing until the mouse has moved | **Yes**, reproduced | **fixed** (v1.0.6) |
 | [22](#22-the-cameras-buttons-do-nothing-in-the-beetle-race) | Forest, the beetle race | Reported here: the camera's buttons do nothing | **Yes**, reproduced, once the mouse has moved | **fixed** (v1.0.6) |
+| [23](#23-the-mines-fans-come-back) | Canyon, the mine | The fans that were blown up are back after loading | **Yes**, reproduced, also after leaving the level | **fixed** (v1.0.6) |
 | [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, reproduced, without effect | not fixed |
 | [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **True of 1.00 and 1.02**: their copy protection ([21](#21-the-hidden-copy-protection-of-100-and-102)) | not in 1.04 |
 | [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested; in 1.00 and 1.02 the protection (21) | not in 1.04 |
@@ -33,7 +34,7 @@ read there, not seen in the game.
 | [16](#16-fixed-by-the-official-patches) | several | What patches 1.02 and 1.04 fixed | **Yes** | **fixed** (the project runs 1.04) |
 | [21](#21-the-hidden-copy-protection-of-100-and-102) | seven worlds | One puzzle or fight a world cannot be won | **No: a hidden copy protection**, from the code of 1.00 and 1.02 | not in 1.04, which the project runs |
 | [17](#17-the-magic-trials-timers-multiply) | Ruins, the trial of magic | Found here: every loading adds a timer, until no other can start | **Yes**, reproduced, without effect | not fixed |
-| [18](#18-more-from-the-makers-forum) | several | More reports from the maker's own forum and from players' sites, 2004 to 2007 | **One true**: the Canyon mine's fans come back after they were blown up; some open | not fixed |
+| [18](#18-more-from-the-makers-forum) | several | More reports from the maker's own forum and from players' sites, 2004 to 2007 | **One true**: the mine's fans, see [23](#23-the-mines-fans-come-back); some open | see there |
 
 ## Bugs
 
@@ -173,6 +174,16 @@ gives that as a tip before the race. But while the game shows its pointer, the b
 are not asked: after a few movements of the mouse they did nothing until a direction was pressed. **A bug, reproduced**,
 with a gamepad and with Z and X. **Fixed here** (v1.0.6): in the race they put the pointer away, as the directions do.
 Steering with the mouse is as it was. The fix is `race_camera` in `games/technomage/src/patches.rs`.
+
+### 23. The mine's fans come back
+
+*A report from the maker's forum (18): loading a saved game brings back the fans that were blown up.* The mine has twelve,
+two at its entrance and ten on level 2; they spin until a bomb goes off near them. The game keeps no record of them,
+so not only loading but leaving the level was enough: they hung there and span again. Nobody got stuck, for the bomb is
+never used up, but each had to be blown up once more. **A bug, reproduced** with a bomb, saved, loaded and left.
+**Fixed here** (v1.0.6): which ones were blown up is kept in two bytes of the Canyon's state that no code of the game uses, and
+so in the saved game (`fans_blown_up`). On entering the level such a fan lies where it had flown to. Those of a game
+saved before are there once more. The fix is `games/technomage/src/fans.rs`.
 
 ## Not bugs
 
@@ -345,7 +356,7 @@ program as here. Which version a report is from is mostly not said:
 | Everywhere | Close combat weapons get stuck in the charged blow | A bug, see [19](#19-weapons-hit-nobody-after-a-charged-blow) |
 | Hive, level 7 | The bridge at the second pillar does not come out; an older saved game helps | **Not reproduced**: the level's two bridges come out when asked to and stay out, also saved half way out, loaded, or left and come back to. What asks them at the pillar was not tried |
 | Forest | Fiona is not beaten in spite of the potion, and some days later she is. The player had played without the potion before | **Not a bug, from the code**: the potion is looked for anew at every talk with her, a game lost before is not remembered |
-| Canyon, the mine (the Russian FAQ says "Volcano") | Loading a saved game brings back the fans that were blown up and puts the levers of the two machines back | **Tested: true for the fans**, and not only for loading: leaving the level is enough, the game keeps no record of them. Each time they must be blown up again; nobody gets stuck, for the bomb is a tool and is never used up (from the code: nothing takes it away but the Ruins' trials). A nuisance, and perhaps meant so: left as it is (the maintainer's call). The levers and the machines stay as they were, saved, loaded or left. Only the second machine's levers go back, if both are pulled before the first machine is where it belongs |
+| Canyon, the mine (the Russian FAQ says "Volcano") | Loading a saved game brings back the fans that were blown up and puts the levers of the two machines back | **Tested: true for the fans**, see [23](#23-the-mines-fans-come-back). The levers and the machines stay as they were, saved, loaded or left. Only the second machine's levers go back, if both are pulled before the first machine is where it belongs |
 | Ruins, the switch race | "I have the feeling that the clock runs even faster" after loading a game saved during the race | **Not a bug in practice**: loading keeps the time that was left. A new attempt is cut short (3 seconds instead of 12) if the one before is still running out, but nobody is back at the first switch that soon |
 | Forest, the races | With a saved game of another version of the game the wrong fairy stands at the beetles' race, and old quests are in the log; in another one the switch race's first chamber could not be reached | Not examined; 1.04 says that it converts older saved games |
 | several | Known by their titles only: potions that activate themselves; a game that cannot be saved; the game hanging in the Forest; dynamite that does not go off in Steamertown's mine; "Does the patch help against levers that no longer work, too?" | **Open** |
