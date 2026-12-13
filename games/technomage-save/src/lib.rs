@@ -14,6 +14,7 @@ pub mod json;
 pub mod names;
 pub mod picture;
 pub mod schema;
+pub mod time;
 pub mod worlds;
 
 pub use names::Names;
@@ -57,10 +58,12 @@ pub fn unhex(s: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-/// One saved game, always [`SIZE`] bytes.
+/// One saved game, always [`SIZE`] bytes, and what the original has no place for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Save {
     bytes: Vec<u8>,
+    /// When it was saved ([`time`]); `None`: not known (the original's).
+    pub saved_at: Option<i64>,
 }
 
 impl Save {
@@ -71,13 +74,17 @@ impl Save {
                 bytes.len()
             ));
         }
-        Ok(Save { bytes })
+        Ok(Save {
+            bytes,
+            saved_at: None,
+        })
     }
 
     /// All zeros: the base an import without one starts from.
     pub fn zeroed() -> Save {
         Save {
             bytes: vec![0; SIZE],
+            saved_at: None,
         }
     }
 

@@ -48,6 +48,18 @@ pub fn ticks_ns() -> u64 {
     }
 }
 
+/// Seconds since 1970; with the virtual clock a moment of its own, the same in every run.
+pub fn unix_time() -> i64 {
+    if is_virtual() {
+        VIRTUAL_UNIX + (ticks_ms() / 1000) as i64
+    } else {
+        (crate::host::wall_ms() / 1000) as i64
+    }
+}
+
+/// 2001-02-03 16:05 UTC.
+const VIRTUAL_UNIX: i64 = 981_216_300;
+
 /// Move the virtual clock on.
 pub fn advance_ms(ms: u64) {
     VIRTUAL_MS.fetch_add(ms, Ordering::Relaxed);

@@ -123,6 +123,48 @@ mod imp {
             .map_or(0, |d| d.as_millis() as u64)
     }
 
+    #[cfg(unix)]
+    pub fn local_time(unix: i64) -> Option<[i32; 5]> {
+        let t = unix as libc::time_t;
+        // SAFETY: `tm` is plain data, and both pointers are valid for the call.
+        let (ok, tm) = unsafe {
+            let mut tm: libc::tm = std::mem::zeroed();
+            (!libc::localtime_r(&t, &mut tm).is_null(), tm)
+        };
+        ok.then_some([
+            tm.tm_year + 1900,
+            tm.tm_mon + 1,
+            tm.tm_mday,
+            tm.tm_hour,
+            tm.tm_min,
+        ])
+    }
+
+    #[cfg(windows)]
+    pub fn local_time(unix: i64) -> Option<[i32; 5]> {
+        // SYSTEMTIME: year, month, day of the week, day, hour, minute, second, milliseconds.
+        type SystemTime = [u16; 8];
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn FileTimeToSystemTime(file: *const [u32; 2], out: *mut SystemTime) -> i32;
+            fn SystemTimeToTzSpecificLocalTime(
+                zone: *const u8,
+                utc: *const SystemTime,
+                out: *mut SystemTime,
+            ) -> i32;
+        }
+        // 100 ns since 1601.
+        let file = u64::try_from(unix + 11_644_473_600).ok()? * 10_000_000;
+        let file = [file as u32, (file >> 32) as u32];
+        let (mut utc, mut t) = (SystemTime::default(), SystemTime::default());
+        // SAFETY: the pointers are valid for the calls; no zone means the system's.
+        let ok = unsafe {
+            FileTimeToSystemTime(&file, &mut utc) != 0
+                && SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut t) != 0
+        };
+        ok.then(|| [t[0], t[1], t[3], t[4], t[5]].map(i32::from))
+    }
+
     pub fn env(name: &str) -> Option<String> {
         std::env::var(name).ok()
     }
@@ -173,6 +215,8 @@ mod imp {
         fn fs_remove(path: *const u8, len: usize) -> i32;
         fn now_ms() -> f64;
         fn wall_ms_js() -> f64;
+        /// A moment (ms since 1970) as year, month, day, hour and minute (five i32) here.
+        fn local_time_js(ms: f64, out: *mut i32);
         fn sleep_js(ms: u32);
         /// A setting (the page's address, the harness's environment) into `buf`; returns its
         /// length (-1: not set).
@@ -371,6 +415,13 @@ mod imp {
         }
     }
 
+    pub fn local_time(unix: i64) -> Option<[i32; 5]> {
+        let mut out = [0; 5];
+        // SAFETY: the import writes five i32.
+        unsafe { local_time_js(unix as f64 * 1e3, out.as_mut_ptr()) };
+        Some(out)
+    }
+
     pub fn monotonic_ns() -> u64 {
         // SAFETY: a plain call.
         (unsafe { now_ms() } * 1e6) as u64
@@ -518,6 +569,11 @@ pub fn monotonic_ns() -> u64 {
 /// Milliseconds since 1970.
 pub fn wall_ms() -> u64 {
     imp::wall_ms()
+}
+
+/// Seconds since 1970 as the year, month, day, hour and minute where the player is.
+pub fn local_time(unix: i64) -> Option<[i32; 5]> {
+    imp::local_time(unix)
 }
 
 /// Wait `ms` milliseconds (0: let others run).

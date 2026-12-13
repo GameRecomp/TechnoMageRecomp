@@ -7,7 +7,7 @@
 //! A name left out of a file means 0, no or none, so a file may be as short as one likes.
 
 use crate::schema::{self, Field, Label, Ty};
-use crate::{items, picture, worlds, Save, Value};
+use crate::{items, picture, time, worlds, Save, Value};
 use serde_json::{Map, Number, Value as Json};
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -571,6 +571,9 @@ pub fn export(s: &Save) -> String {
     let mut doc = Node::Object(Vec::new());
     doc.put("format", FORMAT.into());
     doc.put("version", VERSION.into());
+    if let Some(t) = s.saved_at {
+        doc.put("saved_at", time::iso(t).into());
+    }
     for (name, path) in PLAIN {
         doc.put_value(name, label(path), get(path));
         if *name == "location.stage" {
@@ -772,7 +775,7 @@ fn export_level(s: &Save, f: &Fields, slot: usize, doc: &mut Node) {
     );
 }
 
-/// A saved game from JSON, and the names in it that mean nothing here.
+/// A saved game from JSON, and the names in it that mean nothing here (or their value does not).
 pub fn import(text: &str) -> Result<(Save, Vec<String>), String> {
     let root: Json =
         serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
@@ -983,7 +986,13 @@ pub fn import(text: &str) -> Result<(Save, Vec<String>), String> {
         s.set(&all["picture"], &Value::Bytes(px))?;
     }
     header(&mut s, all)?;
-    let unknown = doc.unknown();
+    let moment = doc.get("saved_at").filter(|v| !v.is_null());
+    s.saved_at = moment.as_ref().and_then(Json::as_str).and_then(time::parse);
+    let mut unknown = doc.unknown();
+    // No reason not to load the game.
+    if moment.is_some() && s.saved_at.is_none() {
+        unknown.push("saved_at (a time like 2026-12-13T01:36:38Z wanted)".into());
+    }
     Ok((s, unknown))
 }
 
@@ -1246,6 +1255,7 @@ mod tests {
         set(&mut s, "header.picture_width", 160);
         set(&mut s, "header.picture_height", 120);
         header(&mut s, f).unwrap();
+        s.saved_at = Some(random(1 << 32));
         s
     }
 
@@ -1404,6 +1414,10 @@ mod tests {
         assert!(with("\"dreamertown_by_day\": {", "\"moon\": {").is_err());
         let (_, unknown) = with("\"hit_points\"", "\"hitpoints\"").unwrap();
         assert_eq!(unknown, ["hero.hitpoints"]);
+        // Not a reason to lose the game.
+        let moment = time::iso(full(1, 5).saved_at.unwrap());
+        let (s, unknown) = with(&moment, "yesterday").unwrap();
+        assert_eq!((s.saved_at, unknown.len()), (None, 1));
         assert!(import("{}").is_err());
         assert!(import(&text[..text.len() / 2]).is_err());
     }

@@ -237,6 +237,9 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
             let path = save_path(&rest[0])?;
             let s = Save::read(&path)?;
             let names = load_names(o.exe.as_deref());
+            if let (Some(t), None) = (s.saved_at, rest.get(1)) {
+                out!("saved at {}", technomage_save::time::iso(t));
+            }
             let fields = all_fields(&s);
             let chosen: Vec<&Field> = match rest.get(1) {
                 Some(sel) => select(&fields, sel, names.as_ref()),
@@ -367,7 +370,9 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 }
                 let mut b = s.bytes().to_vec();
                 b[off..off + bytes.len()].copy_from_slice(&bytes);
+                let saved_at = s.saved_at;
                 s = Save::from_bytes(b)?;
+                s.saved_at = saved_at;
                 for f in schema::fields_for(Some(&s))
                     .iter()
                     .filter(|f| f.offset < off + bytes.len() && off < f.offset + f.ty.size())
