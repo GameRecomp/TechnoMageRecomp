@@ -11,10 +11,15 @@
 //! pixel on the screen, which the whole pixels hid or showed as it came. So points that lie so near each other in space are one
 //! (`weld`), wherever the camera is. What lies open in the level itself, between two objects
 //! that only seem to touch, the renderer fills (`rc_platform::gpu::Draw::fill`).
+//!
+//! People and creatures are flat pictures around one projected point, at whole pixels from it:
+//! they are moved as that point is (`character`), or they would jitter on the steady ground.
 
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, AtomicI32};
 use std::sync::{Arc, Mutex};
 
-use rc_runtime::cpu::Cpu;
+use rc_runtime::cpu::{Cpu, ESP};
 use rc_runtime::dispatch::call_original;
 use rc_runtime::mem::Mem;
 
@@ -32,6 +37,8 @@ const CENTER: [u32; 2] = [0x014f_c7a0, 0x014f_c7a4];
 const SCALE: u32 = 0x014f_c7a8;
 /// Pointers to the results: where on the screen (2 × `i16`).
 const PLACES: [u32; 3] = [0x014f_c660, 0x014f_c658, 0x014f_c65c];
+/// And to the distances, a quarter of them (`i32`).
+const DISTANCES: [u32; 3] = [0x014f_c638, 0x014f_c640, 0x014f_c63c];
 /// Farther away the game takes this distance.
 const FARTHEST: f32 = 65536.0;
 
@@ -84,8 +91,20 @@ struct Frame {
     registers: Registers,
     matrix: [[f32; 3]; 3],
     translation: [f32; 3],
+    /// The characters' pictures: the arena's part their primitives are in, and how they are moved;
+    /// the last character's and the hero's.
+    characters: Vec<((u32, u32), Moved)>,
+    last: Option<Moved>,
+    hero: Option<Moved>,
     /// The last frame's places: their memory is used again.
     places: Places,
+}
+
+/// How far a flat picture is moved, and its distance.
+#[derive(Clone, Copy)]
+struct Moved {
+    by: [f32; 2],
+    distance: f32,
 }
 
 static FRAME: Mutex<Option<Frame>> = Mutex::new(None);
@@ -125,8 +144,8 @@ impl Frame {
     }
 
     /// A point as the camera sees it, without rounding.
-    fn seen(&self, point: [i16; 3]) -> [f32; 3] {
-        let p = point.map(f32::from);
+    fn seen(&self, point: [i32; 3]) -> [f32; 3] {
+        let p = point.map(|v| v as f32);
         let row = |r: usize| {
             let m = &self.matrix[r];
             m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + self.translation[r]
@@ -135,7 +154,7 @@ impl Frame {
     }
 
     /// Keep a point the game projected to pixel (x, y).
-    fn note(&mut self, from: [i16; 3], x: i16, y: i16) {
+    fn note(&mut self, from: [i32; 3], x: i16, y: i16) {
         let at = self.seen(from);
         // Behind the camera the game's result is no place.
         if at[2] < 1.0 {
@@ -147,7 +166,7 @@ impl Frame {
         // The game cuts fractions off: the place's, the point's as the camera sees it and the
         // matrix's, which far from the middle is more. Not one whose place did not fit its 16
         // bits.
-        let sum: i32 = from.iter().map(|&v| i32::from(v).abs()).sum();
+        let sum: i32 = from.iter().map(|v| v.abs()).sum();
         let cut = 1.0 + sum as f32 / 8192.0;
         let off = 1.0 + cut * (by + fx.abs().max(fy.abs())) / at[2];
         if (px - fx).abs() <= off && (py - fy).abs() <= off {
@@ -160,32 +179,195 @@ impl Frame {
     }
 }
 
-fn note(m: Mem, points: usize) {
-    if !rc_platform::render::steady() {
-        return;
-    }
+/// The points about to be projected.
+fn points<const N: usize>(m: Mem) -> [[i32; 3]; N] {
+    std::array::from_fn(|i| {
+        let p = m.ld32(POINTS[i]);
+        [0, 2, 4].map(|o| i32::from(m.ld16(p + o) as i16))
+    })
+}
+
+fn registers(m: Mem) -> Registers {
     let matrix = m.ld32(MATRIX);
     let matrix = std::array::from_fn(|k| m.ld16(matrix + 2 * k as u32) as i16);
     let [tx, ty, tz] = TRANSLATION;
     let rest = [tx, ty, tz, SCALE, CENTER[0], CENTER[1]].map(|a| m.ld32(a) as i32);
+    (matrix, rest)
+}
+
+fn note(m: Mem, points: &[[i32; 3]]) {
+    if !rc_platform::render::steady() {
+        return;
+    }
     let mut frame = FRAME.lock().expect("places");
     let frame = frame.get_or_insert_with(Frame::default);
-    frame.set((matrix, rest));
-    for i in 0..points {
-        let (from, to) = (m.ld32(POINTS[i]), m.ld32(PLACES[i]));
-        let from = [0, 2, 4].map(|o| m.ld16(from + o) as i16);
+    frame.set(registers(m));
+    for (&from, to) in points.iter().zip(PLACES) {
+        let to = m.ld32(to);
         frame.note(from, m.ld16(to) as i16, m.ld16(to + 2) as i16);
     }
 }
 
 pub fn project_one(c: &mut Cpu) {
+    let m = c.mem();
+    let mut p = points::<1>(m);
+    let fourth = m.ld32(c.r[ESP]) == FOURTH_RETURN;
+    let far = fourth && IN_LEVEL.load(Relaxed) && {
+        let before = p;
+        p[0] = beside(p[0], LAST.each_ref().map(|v| v.load(Relaxed)));
+        p != before
+    };
     call_original(c, PROJECT_ONE);
-    note(c.mem(), 1);
+    if far {
+        put(m, &p);
+    }
+    note(m, &p);
 }
 
 pub fn project_three(c: &mut Cpu) {
+    let m = c.mem();
+    let mut p = points::<3>(m);
+    let far = IN_LEVEL.load(Relaxed) && {
+        let far = together(&mut p);
+        for (last, v) in LAST.iter().zip(p[0]) {
+            last.store(v, Relaxed);
+        }
+        far
+    };
     call_original(c, PROJECT_THREE);
-    note(c.mem(), 3);
+    if far {
+        put(m, &p);
+    }
+    note(m, &p);
+}
+
+// --- The level's far corners ---------------------------------------------------------------------
+
+/// Where the projection of a quad's fourth corner returns to in the level's geometry (it projects
+/// lights one by one as well, which may be anywhere).
+const FOURTH_RETURN: u32 = 0x0044_962b;
+
+/// Whether the level's geometry is being made, and the first of the last three points projected
+/// (a quad's fourth is projected on its own).
+static IN_LEVEL: AtomicBool = AtomicBool::new(false);
+static LAST: [AtomicI32; 3] = [const { AtomicI32::new(0) }; 3];
+
+/// `f` makes the level's geometry. Its corners are `i16` around the camera: on a wide screen,
+/// with more tiles drawn, one of a piece that reaches past the last tile (16 tiles of 2048) comes
+/// out on the other side of the camera, and the piece is a strip over the whole width (half
+/// transparent ones of the ground, in Dreamertown at many places). It is put where it belongs.
+pub fn level(f: impl FnOnce()) {
+    IN_LEVEL.store(true, Relaxed);
+    f();
+    IN_LEVEL.store(false, Relaxed);
+}
+
+/// What an `i16` too small for its value is off by.
+const ROUND: i32 = 1 << 16;
+
+/// `p`, as near to `to` as it can be meant (along the ground: x and z).
+fn beside(mut p: [i32; 3], to: [i32; 3]) -> [i32; 3] {
+    for k in [0, 2] {
+        if p[k] - to[k] >= ROUND / 2 {
+            p[k] -= ROUND;
+        } else if p[k] - to[k] < -ROUND / 2 {
+            p[k] += ROUND;
+        }
+    }
+    p
+}
+
+/// A triangle's corners as they are meant, if one came out on the other side: no piece of a level
+/// is half as wide as that. Of the two sides it can be on, the one nearer to the camera.
+fn together(p: &mut [[i32; 3]; 3]) -> bool {
+    let mut far = false;
+    for k in [0, 2] {
+        let v = p.map(|p| p[k]);
+        let (low, high) = (v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2]));
+        if high - low < ROUND / 2 {
+            continue;
+        }
+        far = true;
+        let reach = |by: [i32; 2]| {
+            let at = v.map(|v| v + by[usize::from(v < 0)]);
+            (at, at.map(i32::abs).into_iter().max())
+        };
+        let (right, left) = (reach([0, ROUND]), reach([-ROUND, 0]));
+        let at = if right.1 <= left.1 { right.0 } else { left.0 };
+        for (p, v) in p.iter_mut().zip(at) {
+            p[k] = v;
+        }
+    }
+    far
+}
+
+/// Project points as the game does, with its rounding, but for their size.
+fn put(m: Mem, points: &[[i32; 3]]) {
+    let (matrix, rest) = registers(m);
+    for (i, p) in points.iter().enumerate() {
+        let at = [0, 1, 2].map(|r| {
+            let sum: i64 = (0..3)
+                .map(|k| i64::from(matrix[3 * r + k]) * i64::from(p[k]))
+                .sum();
+            (sum >> 12) + i64::from(rest[r])
+        });
+        let distance = at[2].clamp(1, FARTHEST as i64);
+        let to = m.ld32(PLACES[i]);
+        for k in 0..2 {
+            let v = 2 * i64::from(rest[3]) * at[k] / distance + i64::from(rest[4 + k]);
+            let v = v.clamp(i64::from(i16::MIN), i64::from(i16::MAX));
+            m.st16(to + 2 * k as u32, v as u16);
+        }
+        m.st32(m.ld32(DISTANCES[i]), (distance >> 2) as u32);
+    }
+}
+
+// --- Characters ----------------------------------------------------------------------------------
+
+/// How a flat picture is moved, at whole pixels as the game puts it together.
+#[derive(Clone, Copy, PartialEq)]
+pub enum With {
+    /// A character's: as the first point projected for it. Its further parts (the legs' come
+    /// first, the body and the head hang on them) have none of their own and go with it.
+    Own { hero: bool },
+    /// What belongs to the character just drawn (its shadow).
+    Last,
+    /// What belongs to the hero (his cape).
+    Hero,
+}
+
+/// `f` puts a flat picture into the frame and tells the arena's part its primitives are in.
+pub fn character(with: With, f: impl FnOnce() -> (u32, u32)) {
+    let before = {
+        let frame = FRAME.lock().expect("places");
+        frame.as_ref().map_or(0, |f| f.points.len())
+    };
+    let span = f();
+    let mut frame = FRAME.lock().expect("places");
+    let Some(frame) = frame.as_mut() else {
+        return;
+    };
+    let moved = match with {
+        With::Own { hero } => {
+            if let Some(p) = frame.points.get(before) {
+                let [x, y] = frame.lenses[p.lens as usize].place(p.at);
+                let (px, py) = (p.pixel as i16, (p.pixel >> 16) as i16);
+                frame.last = Some(Moved {
+                    by: [x - f32::from(px), y - f32::from(py)],
+                    distance: p.at[2],
+                });
+                if hero {
+                    frame.hero = frame.last;
+                }
+            }
+            frame.last
+        }
+        With::Last => frame.last,
+        With::Hero => frame.hero,
+    };
+    if let Some(moved) = moved.filter(|_| span.1 > span.0) {
+        frame.characters.push((span, moved));
+    }
 }
 
 /// No point (the end of a chain).
@@ -247,7 +429,14 @@ struct Places {
     /// For the first points: the sum of those welded to it and their number; then the place on
     /// the screen and the distance of their middle.
     welded: Vec<[f32; 4]>,
+    /// From this point on they are characters' corners, not projected ones.
+    characters: usize,
 }
+
+/// A corner belongs to a projected point on its pixel rather than to a character's when that is
+/// about as far away: no polygon of the world is as deep as this, so that all that meet there
+/// agree.
+const POLYGON: f32 = 400.0;
 
 impl Places {
     /// Points within `WELD` of each other (and of ones within it of them) are put in their
@@ -315,6 +504,22 @@ impl Places {
                 self.welded[i] = [x, y, at[2], n];
             }
         }
+        self.characters = self.points.len();
+    }
+
+    /// Add a character's corner at pixel (x, y).
+    fn add(&mut self, [x, y]: [i16; 2], Moved { by, distance }: Moved) {
+        let i = self.points.len();
+        let pixel = pixel(x, y);
+        self.points.push(Point {
+            pixel,
+            at: [0.0; 3],
+            lens: 0,
+        });
+        self.of.push(i as u32);
+        let (x, y) = (f32::from(x) + by[0], f32::from(y) + by[1]);
+        self.welded.push([x, y, distance, 1.0]);
+        self.chains.push(pixel);
     }
 
     /// The place of a corner at pixel (x, y) of a primitive about `distance` away.
@@ -326,7 +531,10 @@ impl Places {
                 continue;
             }
             let [x, y, far, _] = self.welded[self.of[i] as usize];
-            let off = (far - distance).abs();
+            let mut off = (far - distance).abs();
+            if i >= self.characters {
+                off += POLYGON;
+            }
             if best.is_none_or(|b| off < b.0) {
                 best = Some((off, [x, y]));
             }
@@ -336,7 +544,12 @@ impl Places {
 }
 
 /// Draw the frame's ordering table (`draw`) with the world's corners where they were projected.
-pub fn draw(m: Mem, draw: impl FnOnce()) {
+/// `corners` finds the corners of the primitives in parts of the arena, with the part's number.
+pub fn draw(
+    m: Mem,
+    corners: impl FnOnce(&[(u32, u32)]) -> Vec<(usize, [i16; 2])>,
+    draw: impl FnOnce(),
+) {
     let mut places = {
         let mut frame = FRAME.lock().expect("places");
         let Some(frame) = frame.as_mut().filter(|f| !f.points.is_empty()) else {
@@ -346,6 +559,12 @@ pub fn draw(m: Mem, draw: impl FnOnce()) {
         places.fill(&frame.points, &frame.lenses);
         frame.points.clear();
         frame.lenses.clear();
+        let characters = std::mem::take(&mut frame.characters);
+        (frame.last, frame.hero) = (None, None);
+        let spans: Vec<_> = characters.iter().map(|c| c.0).collect();
+        for (i, at) in corners(&spans) {
+            places.add(at, characters[i].1);
+        }
         Arc::new(places)
     };
     let of = places.clone();
@@ -425,6 +644,61 @@ mod tests {
         assert_eq!(
             seen([9000, 4000, 20000], a, middle),
             seen([-9000, 4000, -20000], b, middle)
+        );
+    }
+
+    #[test]
+    fn a_corner_too_far_for_its_sixteen_bits() {
+        // A piece at the right edge, one corner past 32767.
+        let mut p = [[30_000, 0, 5], [31_500, 8, 5], [-32_000, 0, 5]];
+        assert!(together(&mut p));
+        assert_eq!(p, [[30_000, 0, 5], [31_500, 8, 5], [33_536, 0, 5]]);
+        assert_eq!(beside([-32_100, 1, 7], p[0]), [33_436, 1, 7]);
+        // At the left one, along the other axis.
+        let mut p = [[0, 0, 32_700], [0, 0, -31_000], [0, 0, -32_500]];
+        assert!(together(&mut p));
+        assert_eq!(p.map(|p| p[2]), [-32_836, -31_000, -32_500]);
+        // Around the camera: nothing is off.
+        let mut p = [[-2048, 0, 2048], [2048, 0, 2048], [0, 0, -2048]];
+        assert!(!together(&mut p));
+        assert_eq!(beside(p[0], p[1]), p[0]);
+    }
+
+    #[test]
+    fn a_character_goes_with_its_point() {
+        let ground = point([10.0, 10.0, 3000.0]);
+        let mut places = places(&[ground]);
+        let (x, y) = on_screen(&ground);
+        places.add(
+            [x + 20, y],
+            Moved {
+                by: [0.25, -0.5],
+                distance: 3000.0,
+            },
+        );
+        let at = places.of(x + 20, y, 2990.0);
+        assert_eq!(at, Some([f32::from(x) + 20.25, f32::from(y) - 0.5]));
+        // On a pixel with the ground's corner both go with that: no gap in the ground.
+        places.add(
+            [x, y],
+            Moved {
+                by: [0.25, -0.5],
+                distance: 3000.0,
+            },
+        );
+        assert_eq!(places.of(x, y, 3100.0), Some(LENS.place(ground.at)));
+        // But not with what lies far behind.
+        assert_ne!(places.of(x, y, 2000.0), None);
+        places.add(
+            [x, y],
+            Moved {
+                by: [0.25, -0.5],
+                distance: 1500.0,
+            },
+        );
+        assert_eq!(
+            places.of(x, y, 1500.0),
+            Some([f32::from(x) + 0.25, f32::from(y) - 0.5])
         );
     }
 

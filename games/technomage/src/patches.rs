@@ -16,6 +16,7 @@
 //!
 //! Used by the native shell and the browser player (`technomage-web` includes this file).
 
+use crate::steady::With;
 use rc_runtime::cpu::{EAX, ESP};
 use rc_runtime::dispatch::{call_guest, call_original, hook};
 use rc_runtime::imports::ret_cdecl;
@@ -151,10 +152,13 @@ const CLIP_W: u32 = 0x014f_6ce8;
 /// into the ordering table (the level's geometry first: projected, culled to the screen,
 /// `SCREEN_W`), and functions that tell which objects are on the screen.
 const CAMERA: u32 = 0x0040_10b9;
+const GEOMETRY: u32 = 0x0040_148d;
+/// The hero's cape, at whole pixels from him.
+const CAPE: u32 = 0x0040_25ef;
 const WORLD: [u32; 11] = [
-    0x0040_148d, // the level's geometry
+    GEOMETRY,    // the level's geometry
     0x0040_1ff0, // objects, effects
-    0x0040_25ef,
+    CAPE,
     0x0040_1721,
     0x0040_21da, // which objects are on the screen
     0x0040_1357,
@@ -2567,7 +2571,8 @@ fn draw_ot(c: &mut Cpu) {
     rc_platform::cursor::set_hold(playing && !rc_platform::touch::in_use());
     let m = c.mem();
     crate::controls::note_key_pictures(m, arg(c, 0), rc_hle::ddraw::margin() as i32);
-    crate::steady::draw(m, || draw_split(c));
+    let last = arg(c, 0);
+    crate::steady::draw(m, |spans| corners_in(m, last, spans), || draw_split(c));
     let Some((prims, x, y)) = POINTER.lock().expect("pointer").take() else {
         return;
     };
@@ -2678,14 +2683,48 @@ fn asks_640_1(c: &mut Cpu) {
 
 /// A character's sprite (`ASKS_640[2]`), also far out on a wider screen.
 fn asks_640_2(c: &mut Cpu) {
-    far_out(c, |c| narrow(c, ASKS_640[2]));
+    let m = c.mem();
+    let hero = arg(c, 0) == m.ld32(HERO);
+    flat(c, With::Own { hero }, |c| {
+        far_out(c, |c| narrow(c, ASKS_640[2]))
+    });
+}
+
+/// `f`, which draws a character's flat picture or what goes with it (`steady::character`).
+fn flat(c: &mut Cpu, with: With, f: impl FnOnce(&mut Cpu)) {
+    let m = c.mem();
+    let from = m.ld32(PRIM_NEXT);
+    crate::steady::character(with, || {
+        f(c);
+        (from, m.ld32(PRIM_NEXT))
+    });
+}
+
+/// The corners of the primitives in the ordering table (from its last node, `last`) that lie in
+/// one of `spans` of the arena (in their order there), each with the span's number.
+fn corners_in(m: Mem, last: u32, spans: &[(u32, u32)]) -> Vec<(usize, [i16; 2])> {
+    let mut corners = Vec::new();
+    let mut node = m.ld32(last);
+    let mut guard = 0;
+    while !spans.is_empty() && node != 0 && guard < 1 << 20 {
+        let i = spans.partition_point(|s| s.1 <= node);
+        if spans.get(i).is_some_and(|s| s.0 <= node) {
+            for o in vertex_offsets(m.ld8(node + 0xf)) {
+                let at = [0, 2].map(|k| m.ld16(node + o + k) as i16);
+                corners.push((i, at));
+            }
+        }
+        node = m.ld32(node);
+        guard += 1;
+    }
+    corners
 }
 
 /// The round shadow under a character.
 const SHADOW: u32 = 0x0040_24c8;
 
 fn shadow(c: &mut Cpu) {
-    far_out(c, |c| call_original(c, SHADOW));
+    flat(c, With::Last, |c| far_out(c, |c| call_original(c, SHADOW)));
 }
 
 /// `f`, which draws the character that is its argument, with the camera moved towards one far
@@ -3085,6 +3124,10 @@ macro_rules! world_fns {
                     narrow(c, WORLD[$i]);
                 } else if WORLD[$i] == EFFECTS {
                     characters_wider(c, |c| call_original(c, EFFECTS));
+                } else if WORLD[$i] == CAPE {
+                    flat(c, With::Hero, |c| call_original(c, CAPE));
+                } else if WORLD[$i] == GEOMETRY {
+                    crate::steady::level(|| call_original(c, GEOMETRY));
                 } else {
                     call_original(c, WORLD[$i]);
                 }
@@ -3215,15 +3258,26 @@ fn draw_split(c: &mut Cpu) {
             // colours, without a copy over the middle (`title_tiles`).
             let picture = title;
             if xs.iter().all(|x| (0..=gw as i16).contains(x)) {
-                if copied < BACKGROUND_COPIES && !picture {
-                    let copy = copies + copied * PRIM_SIZE;
-                    copied += 1;
+                let mut made = Vec::new();
+                if !picture {
                     let mut bytes = vec![0u8; PRIM_SIZE as usize];
                     m.read(node, &mut bytes);
-                    m.write(copy, &bytes);
                     for (&o, &x) in offsets.iter().zip(&xs) {
-                        m.st16(copy + o, (i32::from(x) + ox as i32) as u16);
+                        let x = (i32::from(x) + ox as i32) as u16;
+                        bytes[o as usize..][..2].copy_from_slice(&x.to_le_bytes());
                     }
+                    if !fog && code & 0x10 != 0 {
+                        made.extend(fading_sides(&bytes, &offsets, ox as i16, gw as i16));
+                    }
+                    made.push(bytes);
+                }
+                for bytes in made {
+                    if copied >= BACKGROUND_COPIES {
+                        break;
+                    }
+                    let copy = copies + copied * PRIM_SIZE;
+                    copied += 1;
+                    m.write(copy, &bytes);
                     // All before the background's first (the renderer draws a run from its far
                     // end, so they come after every black one, which a copy beside it would
                     // overlap: the main menu's twenty tiles).
@@ -3434,6 +3488,49 @@ fn draw_split(c: &mut Cpu) {
     for (a, v) in sparkles.into_iter().rev() {
         m.st8(a, v);
     }
+}
+
+/// The dark gradient beside the middle `gw` pixels (`ox` on each side): from a background quad's
+/// copy in the middle (`bytes`, a Gouraud primitive with its corners at `offsets`) that reaches
+/// their edge, one on that side going from its colours there to black at the screen's edge. Where
+/// the ground fades into the background (at the tile radius) the gradient ended with the 640
+/// pixels in a hard edge (the first house, seen on a bright screen).
+fn fading_sides(bytes: &[u8], offsets: &[u32], ox: i16, gw: i16) -> Vec<Vec<u8>> {
+    let i16_at = |b: &[u8], o: usize| i16::from_le_bytes([b[o], b[o + 1]]);
+    let corners: Vec<(usize, i16, i16)> = offsets
+        .iter()
+        .map(|&o| o as usize)
+        .map(|o| (o, i16_at(bytes, o), i16_at(bytes, o + 2)))
+        .collect();
+    let side = |edge: i16, outer: i16| {
+        if ox <= 0 || !corners.iter().any(|c| c.1 == edge) {
+            return None;
+        }
+        let mut side = bytes.to_vec();
+        for &(o, x, y) in &corners {
+            // Its corners in the same order: left stays left. The inner ones have the colours
+            // the quad has at the edge, at the same height.
+            let left = corners.iter().all(|c| x <= c.1);
+            let at = if left {
+                edge.min(outer)
+            } else {
+                edge.max(outer)
+            };
+            let colour = if at == edge {
+                let c = corners.iter().find(|c| c.1 == edge && c.2 == y)?;
+                [bytes[c.0 - 4], bytes[c.0 - 3], bytes[c.0 - 2]]
+            } else {
+                [0; 3]
+            };
+            side[o..o + 2].copy_from_slice(&at.to_le_bytes());
+            side[o - 4..o - 1].copy_from_slice(&colour);
+        }
+        Some(side)
+    };
+    [side(ox, 0), side(ox + gw, 2 * ox + gw)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// Whether a background quad (bucket `0x3ff`) has a level's fog colour rather than the usual
@@ -4250,6 +4347,30 @@ pub fn register() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_gradient_fades_to_the_sides() {
+        // A Gouraud quad over the left part of the middle 640 pixels, a margin of 106.
+        let offsets = [0x10u32, 0x18, 0x20, 0x28];
+        let quad = |corners: [(i16, i16, u8); 4]| {
+            let mut b = vec![0u8; PRIM_SIZE as usize];
+            b[0xf] = 0x38;
+            for (&o, (x, y, c)) in offsets.iter().zip(corners) {
+                let o = o as usize;
+                b[o - 4..o - 1].copy_from_slice(&[c; 3]);
+                b[o..o + 2].copy_from_slice(&x.to_le_bytes());
+                b[o + 2..o + 4].copy_from_slice(&y.to_le_bytes());
+            }
+            b
+        };
+        let middle = quad([(106, 0, 28), (676, 0, 27), (106, 240, 16), (676, 240, 15)]);
+        let left = quad([(0, 0, 0), (106, 0, 28), (0, 240, 0), (106, 240, 16)]);
+        assert_eq!(fading_sides(&middle, &offsets, 106, 640), [left]);
+        let middle = quad([(676, 0, 27), (746, 0, 28), (676, 240, 15), (746, 240, 16)]);
+        let right = quad([(746, 0, 28), (852, 0, 0), (746, 240, 16), (852, 240, 0)]);
+        assert_eq!(fading_sides(&middle, &offsets, 106, 640), [right]);
+        assert!(fading_sides(&middle, &offsets, 0, 640).is_empty());
+    }
 
     #[test]
     fn texts_in_every_language() {

@@ -340,8 +340,10 @@ format needs a host service **(open)**.
   `0x14fc68c`) times the matrix (`0x14fc67c`, 4096 is one) plus the translation (`0x14fc754` and on), times twice the
   scale (`0x14fc7a8`) by the distance, plus the centre; the division cuts the fraction off and the result is stored
   as 16 bits (pointers at `0x14fc660`, `0x14fc658`, `0x14fc65c`). Every corner of a level's polygons is one of these
-  results, unchanged (counted: all of some 20,000 in three worlds); people's sprites and the hero's cape are made of
-  offsets from one. "Steady polygons" (`games/technomage/src/steady.rs`) keeps the places with their fractions and puts
+  results, unchanged (counted: all of some 20,000 in three worlds); people's sprites, their shadows and the hero's cape are made
+  of offsets from one: the first point projected in `0x45a820` (kept at the object's `+0x38`), for a character's first
+  part; the further ones (body, head) are put at offsets from that, the shadow (`0x45c500`) is drawn after the first
+  part, the cape (`0x412e40`) after all characters. They are moved by that point's fraction (`steady::character`). "Steady polygons" (`games/technomage/src/steady.rs`) keeps the places with their fractions and puts
   them back when the renderer's vertices are drawn (`rc_hle::d3d::placed`), found by pixel and distance. Texture
   coordinates are still drawn without perspective (every vertex's `rhw` is 1) **(open)**.
 - **The same corner in two tiles is not the same point.** A level's tiles are turned in steps of a quarter circle, each
@@ -403,11 +405,14 @@ format needs a host service **(open)**.
   covers the whole 640 pixels (bars, fades). The level's geometry is drawn for a square of tiles around the
   camera, its radius set per level (`0x4025a4`, argument 12 in the house, doubled into `0x55f420`, also
   `(r-3)<<11` into `0x97e18c`, the Chebyshev distance from which a tile's corners fade to black over two
-  tiles, `0x4490f5`). Widescreen enlarges the argument by the screen's share, at most by 3 (to 15): at 16 a
-  layer's last column reaches into the next row (a buffer of 32 vertices a row, 16 needs 33), and a
-  semi-transparent tile showed as a thin brown strip over the whole width (in Dreamertown by the pond, at some
-  positions and camera angles; found by scanning the ordering table for primitives over 150 pixels wide and
-  under 25 high: none at 15 in twelve positions and angles, some at 16); from 17 on the level's geometry falls
+  tiles, `0x4490f5`). Widescreen enlarges the argument by the screen's share, at most by 3 (to 15). The
+  corners of the geometry are `i16` around the camera, and 16 tiles of 2048 are 32,768: a piece that reaches past
+  the last tile has a corner that comes out on the other side of the camera, and it is a thin strip over the whole
+  width (half transparent pieces of the ground; in Dreamertown at many places for a few frames each, at 16 at
+  more; never with the 12 of 4:3). First taken for a row of a buffer running into the next one; since 2026-12-19
+  such a corner is projected where it belongs (`steady::level`: a triangle 32,768 wide or more is none of a level's;
+  the quads' fourth corners are told by where their projection returns to, `0x44962b`, for the same function
+  projects lights one by one, too); from 17 on the level's geometry falls
   apart (from 19 on `(r-3)<<11` also overflows its 16 bits). The hard edge on the right in steps (about x 650 to 700 of a 16:9 screen, at every camera angle,
   nothing beyond it in the ordering table) was the clip rectangle instead: set once with the display mode
   (`0x40c0a0` from `0x41b816`: x, y, width, height at `0x14f6ce0`..`0x14f6cec`, 0, 0, 640, 480), the level's
