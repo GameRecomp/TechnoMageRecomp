@@ -129,7 +129,7 @@ A thin Rust API between the HLE layer and the host; nothing above it names Bevy 
   and the **audio mixer** connection (`audio::mix`, 44.1 kHz stereo).
 - **`bevy_app`** (the game natively): one window, the frame as a sprite scaled with its aspect kept, keyboard,
   mouse (relative motion for DirectInput, the pointer mapped through the letterboxing), gamepads, the hardware
-  cursor, the mixer as one endless `bevy_audio` source (on Linux `pulse` instead, straight to PulseAudio). The
+  cursor (`bevy_cursor`: its images are found on a thread of their own), the mixer as one endless `bevy_audio` source (on Linux `pulse` instead, straight to PulseAudio). The
   guest runs on its own thread; the window draws when it hands over a frame.
 - **`gpu`**: Direct3D's pixel pipeline. With a window it draws on the window's wgpu device and keeps the render
   target there (`resident`): nothing is read back unless the game touches the surface, and the frame shown is

@@ -17,6 +17,8 @@ use std::sync::{Mutex, OnceLock};
 pub mod android;
 #[cfg(all(feature = "bevy", not(target_os = "horizon")))]
 pub mod bevy_app;
+#[cfg(all(feature = "bevy", not(target_os = "horizon")))]
+mod bevy_cursor;
 #[cfg(feature = "bevy")]
 mod bevy_screen;
 /// The Nintendo Switch: its own Bevy host in the place of the one on winit.
@@ -707,18 +709,41 @@ pub mod cursor {
 
     /// [`current`] at frame `frame` (for a present hook, which runs while the frame is locked).
     pub fn current_at(frame: u64) -> (u64, Option<Arc<Image>>) {
+        let (generation, on) = shown_at(frame);
+        (generation, on.then(image).flatten())
+    }
+
+    /// Whether a pointer is to be shown now: the number that changes with it. The image itself
+    /// ([`image`]) takes longer.
+    pub fn shown() -> Option<u64> {
+        let (generation, on) = shown_at(crate::frame_number());
+        on.then_some(generation)
+    }
+
+    fn shown_at(frame: u64) -> (u64, bool) {
+        let s = SHOWN.lock().expect("cursor");
+        let on = frame <= s.frame + KEEP || (s.hold && !mouse_idle());
+        (s.generation, on && s.raw.is_some())
+    }
+
+    /// The latest pointer drawn, finished (`set_finish`): meanwhile the game may draw the next.
+    pub fn image() -> Option<Arc<Image>> {
+        let (raw, generation) = {
+            let s = SHOWN.lock().expect("cursor");
+            if s.image.is_some() {
+                return s.image.clone();
+            }
+            (s.raw.clone()?, s.generation)
+        };
+        let image = match FINISH.get() {
+            Some(f) => Arc::new(f((*raw).clone())),
+            None => raw,
+        };
         let mut s = SHOWN.lock().expect("cursor");
-        if frame > s.frame + KEEP && !(s.hold && !mouse_idle()) {
-            return (s.generation, None);
+        if s.generation == generation {
+            s.image = Some(image.clone());
         }
-        if s.image.is_none() {
-            let raw = s.raw.clone();
-            s.image = raw.map(|r| match FINISH.get() {
-                Some(f) => Arc::new(f((*r).clone())),
-                None => r,
-            });
-        }
-        (s.generation, s.image.clone())
+        Some(image)
     }
 
     #[cfg(test)]

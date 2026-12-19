@@ -94,8 +94,7 @@ platform, the game's version and language, and the switch
 invincible, god) and "start in level" with 37 levels of all worlds). Their texts are in a table in the game's seven languages (Czech without accents, which the game's fonts lack). The build time
 and commit come from `games/technomage/build_info.rs`, which both build scripts include (`SOURCE_DATE_EPOCH` fixes
 the time; `-dirty` marks uncommitted changes). With a window the mouse pointer is a hardware cursor (RESEARCH.md,
-"The mouse pointer", "The ordering table"; `rc_platform::cursor`): `RC_TRACE=cursor` counts its images (and how far the
-nearest one made before differed), and
+"The mouse pointer", "The ordering table"; `rc_platform::cursor`): `RC_TRACE=cursor` counts its images, and
 `RC_SCREENSHOT` also writes the cursor shown then as `<file>.cursor.pam` (RGBA).
 
 **The manual** is the main menu's third entry (`patches::menu_open`, `main_chosen`; `games/technomage/src/manual.rs`

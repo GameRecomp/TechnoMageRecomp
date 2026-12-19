@@ -3,27 +3,21 @@
 //! kept; keyboard, mouse and window events handed to the input sink; the audio mixer played as
 //! one endless Bevy audio source. The guest runs on its own thread; this owns the main thread.
 
+use crate::bevy_cursor::{hardware_cursor, HardwareCursor};
 use crate::bevy_screen::{
     present_mode, show_frame, spawn_screen, to_game, touch, Fingers, GlRender, Screen,
 };
 use crate::{audio, input, Input};
-use bevy::asset::RenderAssetUsages;
 use bevy::audio::{AddAudioSource, AudioPlayer, Decodable};
 use bevy::input::gamepad::{GamepadRumbleIntensity, GamepadRumbleRequest};
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::input::ButtonState;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::settings::{Backends, WgpuSettings};
 use bevy::render::RenderPlugin;
-use bevy::window::{
-    CursorIcon, CursorMoved, CursorOptions, CustomCursor, CustomCursorImage, MonitorSelection,
-    WindowCloseRequested, WindowMode,
-};
-use std::collections::HashMap;
+use bevy::window::{CursorMoved, MonitorSelection, WindowCloseRequested, WindowMode};
 use std::num::NonZero;
-use std::sync::Arc;
 
 /// The mixer as a Bevy audio source.
 #[derive(Asset, TypePath, Clone)]
@@ -301,234 +295,6 @@ fn setup(
     if let Some(mut sources) = sources {
         let src = sources.add(GameAudio);
         commands.spawn(AudioPlayer(src));
-    }
-}
-
-/// The game's pointer as the window's cursor.
-#[derive(Resource, Default)]
-struct HardwareCursor {
-    /// What is shown: the pointer's generation and the scale (None: hidden).
-    shown: Option<(u64, u32)>,
-    /// The cursor images made so far (the game's pointer and the scale they were made at), by
-    /// content: Bevy keeps a system cursor for each image to the end, so the same picture must
-    /// reuse its image, and there are about `CURSOR_IMAGES` of them at most.
-    images: Vec<CursorEntry>,
-    index: HashMap<(crate::cursor::Image, u32), usize>,
-}
-
-/// A cursor image made: the game's pointer and the scale it was made at, the image and its
-/// hotspot.
-struct CursorEntry {
-    pointer: crate::cursor::Image,
-    scale: u32,
-    image: Handle<Image>,
-    hotspot: (u16, u16),
-}
-
-/// The largest cursor the systems take well.
-const CURSOR_MAX: u32 = 256;
-/// Cursor images made at most; then the most similar one stands in (the pointer turns with the
-/// mouse, sways, and is seen from a slightly different side at each place: in a long game it
-/// takes thousands of slightly different forms).
-const CURSOR_IMAGES: usize = 1024;
-/// A pointer that differs from an image made by at most this (`cursor_difference`) shows that
-/// image: the turn's smallest steps (about 0.05 to 0.1 apart) and the sway's (0.01) do not each
-/// make an image of their own.
-const CURSOR_SAME: f32 = 0.05;
-/// A pointer that differs from every image made by more than this (one facing another way:
-/// 0.2 to 0.3) gets its own even past `CURSOR_IMAGES`, so that no direction is shown by a
-/// pointer that points elsewhere.
-const CURSOR_FAR: f32 = 0.12;
-/// Pointers remembered with the image they show; then forgotten (they are found again).
-const CURSOR_INDEX: usize = 8192;
-
-fn hardware_cursor(
-    mut commands: Commands,
-    mut windows: Query<(Entity, &Window, &mut CursorOptions)>,
-    mut images: ResMut<Assets<Image>>,
-    screen: Res<Screen>,
-    mut hw: ResMut<HardwareCursor>,
-) {
-    let Ok((entity, win, mut options)) = windows.single_mut() else {
-        return;
-    };
-    let (generation, pointer) = crate::cursor::current();
-    let Some(p) = pointer else {
-        if hw.shown.take().is_some() || options.visible {
-            options.visible = false;
-        }
-        return;
-    };
-    // As big as the game's pointer in the scaled frame (window pixels; an enlarged image's
-    // pixels are a part of the game's).
-    let (gw, gh) = (screen.game.0 as f32, screen.game.1 as f32);
-    let fit =
-        (win.width() / gw).min(win.height() / gh) * win.scale_factor() / p.scale.max(1) as f32;
-    let largest = (CURSOR_MAX as f32 / p.width.max(p.height).max(1) as f32).max(1.0);
-    let scale = fit.clamp(1.0 / p.scale.max(1) as f32, largest);
-    let key = (generation, scale.to_bits());
-    if hw.shown == Some(key) && options.visible {
-        return;
-    }
-    let scale_bits = scale.to_bits();
-    let image = (Arc::unwrap_or_clone(p), scale_bits);
-    let at = match hw.index.get(&image).copied() {
-        Some(i) => i,
-        None => {
-            // An image made at this scale that looks the same, else a new one; when there are
-            // as many as can be, the most similar one unless it looks quite different.
-            let near = nearest_cursor(&hw.images, &image.0, scale_bits);
-            let at = match near {
-                Some((i, d))
-                    if d <= CURSOR_SAME
-                        || (hw.images.len() >= CURSOR_IMAGES && d <= CURSOR_FAR) =>
-                {
-                    i
-                }
-                _ => {
-                    let h = images.add(cursor_image(&image.0, scale));
-                    let hotspot = scale_cursor(&image.0, scale).hotspot;
-                    hw.images.push(CursorEntry {
-                        pointer: image.0.clone(),
-                        scale: scale_bits,
-                        image: h,
-                        hotspot: (hotspot.0 as u16, hotspot.1 as u16),
-                    });
-                    if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("cursor")) {
-                        eprintln!(
-                            "[cursor] {} cursor images (the nearest differed by {:.4})",
-                            hw.images.len(),
-                            near.map_or(1.0, |n| n.1)
-                        );
-                    }
-                    hw.images.len() - 1
-                }
-            };
-            if hw.index.len() >= CURSOR_INDEX {
-                hw.index.clear();
-            }
-            hw.index.insert(image, at);
-            at
-        }
-    };
-    let (handle, hotspot) = (hw.images[at].image.clone(), hw.images[at].hotspot);
-    commands
-        .entity(entity)
-        .insert(CursorIcon::Custom(CustomCursor::Image(CustomCursorImage {
-            handle,
-            texture_atlas: None,
-            flip_x: false,
-            flip_y: false,
-            rect: None,
-            hotspot,
-        })));
-    options.visible = true;
-    hw.shown = Some(key);
-}
-
-/// `c` as a cursor image at `scale`.
-fn cursor_image(c: &crate::cursor::Image, scale: f32) -> Image {
-    let scaled = scale_cursor(c, scale);
-    Image::new(
-        Extent3d {
-            width: scaled.width,
-            height: scaled.height,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        scaled.rgba,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::MAIN_WORLD,
-    )
-}
-
-/// How different two pointers look, aligned at their hotspots: the mean difference of their
-/// pixels' channels over both their areas, 0 (the same) to 1.
-fn cursor_difference(a: &crate::cursor::Image, b: &crate::cursor::Image) -> f32 {
-    let px = |i: &crate::cursor::Image, x: i32, y: i32| -> [u8; 4] {
-        let (x, y) = (x + i.hotspot.0 as i32, y + i.hotspot.1 as i32);
-        if x < 0 || y < 0 || x >= i.width as i32 || y >= i.height as i32 {
-            return [0; 4];
-        }
-        let k = 4 * (y as u32 * i.width + x as u32) as usize;
-        [i.rgba[k], i.rgba[k + 1], i.rgba[k + 2], i.rgba[k + 3]]
-    };
-    let x0 = -(a.hotspot.0.max(b.hotspot.0) as i32);
-    let y0 = -(a.hotspot.1.max(b.hotspot.1) as i32);
-    let x1 = (a.width - a.hotspot.0).max(b.width - b.hotspot.0) as i32;
-    let y1 = (a.height - a.hotspot.1).max(b.height - b.hotspot.1) as i32;
-    let mut d = 0u64;
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let (p, q) = (px(a, x, y), px(b, x, y));
-            // Colour counts as far as it is seen.
-            let (pa, qa) = (u32::from(p[3]), u32::from(q[3]));
-            for k in 0..3 {
-                d += u64::from((u32::from(p[k]) * pa / 255).abs_diff(u32::from(q[k]) * qa / 255));
-            }
-            d += u64::from(pa.abs_diff(qa));
-        }
-    }
-    let n = ((x1 - x0) * (y1 - y0)).max(1) as f32;
-    d as f32 / (n * 4.0 * 255.0)
-}
-
-/// The image of `images` made at scale `scale` most like `c`, and how different it is.
-fn nearest_cursor(
-    images: &[CursorEntry],
-    c: &crate::cursor::Image,
-    scale: u32,
-) -> Option<(usize, f32)> {
-    images
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| e.scale == scale)
-        .map(|(i, e)| (i, cursor_difference(c, &e.pointer)))
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-}
-
-/// `c` enlarged by `scale` with nearest neighbours; made smaller (an enlarged, smoothed image
-/// on a small window) by averaging the pixels each covers.
-fn scale_cursor(c: &crate::cursor::Image, scale: f32) -> crate::cursor::Image {
-    let w = ((c.width as f32 * scale).round() as u32).max(1);
-    let h = ((c.height as f32 * scale).round() as u32).max(1);
-    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        let sy = ((y as f32 / scale) as u32).min(c.height - 1);
-        let ey = (((y + 1) as f32 / scale).ceil() as u32).clamp(sy + 1, c.height);
-        for x in 0..w {
-            let sx = ((x as f32 / scale) as u32).min(c.width - 1);
-            if scale >= 1.0 {
-                let i = 4 * (sy * c.width + sx) as usize;
-                rgba.extend_from_slice(&c.rgba[i..i + 4]);
-                continue;
-            }
-            // Premultiplied, so transparent pixels add no colour.
-            let ex = (((x + 1) as f32 / scale).ceil() as u32).clamp(sx + 1, c.width);
-            let mut sum = [0u32; 4];
-            for yy in sy..ey {
-                for xx in sx..ex {
-                    let i = 4 * (yy * c.width + xx) as usize;
-                    let a = u32::from(c.rgba[i + 3]);
-                    for k in 0..3 {
-                        sum[k] += u32::from(c.rgba[i + k]) * a;
-                    }
-                    sum[3] += a;
-                }
-            }
-            let n = (ey - sy) * (ex - sx);
-            let a = sum[3];
-            let ch = |k: usize| sum[k].checked_div(a).map_or(0, |v| v.min(255) as u8);
-            rgba.extend_from_slice(&[ch(0), ch(1), ch(2), (a / n.max(1)) as u8]);
-        }
-    }
-    let hot = |v: u32, n: u32| ((v as f32 * scale) as u32).min(n - 1);
-    crate::cursor::Image {
-        width: w,
-        height: h,
-        hotspot: (hot(c.hotspot.0, w), hot(c.hotspot.1, h)),
-        rgba,
-        scale: 1,
     }
 }
 

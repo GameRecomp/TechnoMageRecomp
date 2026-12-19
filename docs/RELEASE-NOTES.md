@@ -1,5 +1,14 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **Jerky with the mouse while the frame rate stayed high**: each new shape of the pointer was compared with all the
+  ones before on the window's thread, longer and longer the more there were, above all with smooth textures, and the
+  window left out frames the game had finished (the frame rate shown counts the game's). It is done beside it now, and
+  much faster.
+
 ## v1.0.7 (2026-12-13)
 
 The beetle race can be steered at every frame rate. Convert your game again with the new converter (the converter page's
