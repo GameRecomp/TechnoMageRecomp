@@ -301,6 +301,8 @@ hooks = [
   0x44f320, # the book's pages: when a game was saved, and a step back with the touch screen's x
   0x40253b, # the game saved: what went wrong when the JSON was written told to it
   0x474fc0, # a fan of the Canyon's mine each frame: one that was blown up stays so
+  0x53bb70, # steady polygons: one point and three points projected
+  0x53bcf0,
   0x401172, # the hero's turn each frame: the beetle race steers alike at every frame rate
 ]
 

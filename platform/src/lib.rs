@@ -838,6 +838,17 @@ pub mod render {
         SMOOTH_TEXTURES.load(Ordering::Relaxed)
     }
 
+    static STEADY: AtomicBool = AtomicBool::new(true);
+
+    /// The world's corners drawn where they are rather than on whole pixels of the game's screen.
+    pub fn set_steady(on: bool) {
+        STEADY.store(on, Ordering::Relaxed);
+    }
+
+    pub fn steady() -> bool {
+        STEADY.load(Ordering::Relaxed)
+    }
+
     static SMOOTH_FONTS: AtomicBool = AtomicBool::new(false);
 
     /// The game's bitmap fonts redrawn from outline fonts, sharp at any size.

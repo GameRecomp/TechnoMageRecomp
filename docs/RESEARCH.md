@@ -335,6 +335,19 @@ format needs a host service **(open)**.
   depth, its depth pushed back, so it only fills such gaps. And with pixel centres on whole coordinates, what is
   drawn from 0 on starts half a screen pixel into the larger picture: its first column and row are copied from
   the next.
+- **Where the fractions go** (2026-12-19, issue #12). Everything in 3D is projected by two functions, the PlayStation's
+  `RTPS` and `RTPT` in C: `0x53bb70` (one point) and `0x53bcf0` (three). The points (pointers at `0x14fc688`, `0x14fc690`,
+  `0x14fc68c`) times the matrix (`0x14fc67c`, 4096 is one) plus the translation (`0x14fc754` and on), times twice the
+  scale (`0x14fc7a8`) by the distance, plus the centre; the division cuts the fraction off and the result is stored
+  as 16 bits (pointers at `0x14fc660`, `0x14fc658`, `0x14fc65c`). Every corner of a level's polygons is one of these
+  results, unchanged (counted: all of some 20,000 in three worlds); people's sprites and the hero's cape are made of
+  offsets from one. "Steady polygons" (`games/technomage/src/steady.rs`) keeps the places with their fractions and puts
+  them back when the renderer's vertices are drawn (`rc_hle::d3d::placed`), found by pixel and distance. Texture
+  coordinates are still drawn without perspective (every vertex's `rhw` is 1) **(open)**.
+- **The same corner in two tiles is not the same point.** A level's tiles are turned in steps of a quarter circle, each
+  step with a matrix of its own, whose entries the game rounds down: -365 in one is 364 in the one turned by half a
+  circle. At the screen's sides that puts a common corner up to some 20 units apart (a tile is 2048 wide), a pixel or
+  two. Half a unit added to each entry brings them within 8; different corners are 16 and more apart.
 - **Widescreen.** Every frame of a level the main loop (in `WinMain`, `0x44fc50`) calls, among others, the
   functions that put the world's primitives into the ordering table: the level's geometry (`0x40148d`, most of
   them), objects and effects (`0x401ff0`, `0x4025ef`, `0x401721`); then the camera (`0x4010b9`: the projection's

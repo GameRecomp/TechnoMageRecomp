@@ -123,8 +123,9 @@ changes to how the game is run and shown, made by the project's patches
   also with where a frame's time goes (the game, drawing, the GPU, waiting); the frame rate unlimited, held at
   30, 60, 90 or 120, or at the display's (vsync).
 - **Refine graphics** (a page of its own, kept): **smooth textures**, every texture enlarged four times by an
-  edge-directed scaler and sharpened, and **smooth fonts**, the game's fonts redrawn from an outline font so text
-  stays sharp at any resolution.
+  edge-directed scaler and sharpened, **smooth fonts**, the game's fonts redrawn from an outline font so text
+  stays sharp at any resolution, and **steady polygons**, the world's corners drawn where they are rather than on
+  whole pixels of the original's picture, so that floors and walls do not jitter.
 - **Gamepad** as the PlayStation version's pad: the same buttons do the same things (square the action, cross a
   jump, triangle a spell, circle a tool, L2 and R2 the camera, L1 the quest log, R1 the map, select the rucksack,
   start the menu), with its four controller set-ups. "Configure input devices" has three tabs: keyboard and mouse

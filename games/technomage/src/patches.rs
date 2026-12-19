@@ -263,6 +263,7 @@ const KEY_APPLY: &str = "RC_APPLY";
 const KEY_REFINE: &str = "RC_REFINE";
 const KEY_SMOOTH_TEXTURES: &str = "RC_SMOOTH_TEX";
 const KEY_SMOOTH_FONTS: &str = "RC_SMOOTH_FONT";
+const KEY_STEADY: &str = "RC_STEADY";
 const KEY_VERSION: &str = "RC_VERSION";
 const KEY_BUILT: &str = "RC_BUILT";
 const KEY_COMMIT: &str = "RC_COMMIT";
@@ -550,6 +551,18 @@ const TEXTS: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
+        KEY_STEADY,
+        [
+            "Ruhige Polygone",
+            "Steady polygons",
+            "Polygones stables",
+            "Poligoni stabili",
+            "Polígonos estables",
+            "Stabiele polygonen",
+            "Stabilni polygony",
+        ],
+    ),
+    (
         KEY_VERSION,
         [
             "Version", "Version", "Version", "Versione", "Versión", "Versie", "Verze",
@@ -764,7 +777,7 @@ struct Blocks {
 }
 
 const STR_KEYS: u32 = 0;
-const STR_KEYS_SIZE: u32 = 512;
+const STR_KEYS_SIZE: u32 = 1024;
 const STR_TEXTS: u32 = STR_KEYS + STR_KEYS_SIZE;
 const STR_TEXT_SIZE: u32 = 64;
 const STR_VALUES: u32 = STR_TEXTS + STR_TEXT_SIZE * TEXTS.len() as u32;
@@ -1495,7 +1508,7 @@ const GRAPHICS: [Switch; 5] = [
 ];
 
 /// The refining page's switches (no line above them).
-const REFINE: [Switch; 2] = [
+const REFINE: [Switch; 3] = [
     Switch {
         key: KEY_SMOOTH_TEXTURES,
         name: "smooth_textures",
@@ -1513,6 +1526,18 @@ const REFINE: [Switch; 2] = [
         name: "smooth_fonts",
         get: || u8::from(rc_platform::render::smooth_fonts()),
         set: |v| rc_platform::render::set_smooth_fonts(v != 0),
+        levels: 2,
+        count: None,
+        values: &[],
+        act: None,
+        changed: None,
+        text: None,
+    },
+    Switch {
+        key: KEY_STEADY,
+        name: "steady_polygons",
+        get: || u8::from(rc_platform::render::steady()),
+        set: |v| rc_platform::render::set_steady(v != 0),
         levels: 2,
         count: None,
         values: &[],
@@ -2542,7 +2567,7 @@ fn draw_ot(c: &mut Cpu) {
     rc_platform::cursor::set_hold(playing && !rc_platform::touch::in_use());
     let m = c.mem();
     crate::controls::note_key_pictures(m, arg(c, 0), rc_hle::ddraw::margin() as i32);
-    draw_split(c);
+    crate::steady::draw(m, || draw_split(c));
     let Some((prims, x, y)) = POINTER.lock().expect("pointer").take() else {
         return;
     };
@@ -4209,6 +4234,8 @@ pub fn register() {
     );
     hook(crate::fans::FAN, crate::fans::fan);
     hook(crate::race::HERO_TURN, crate::race::hero_turn);
+    hook(crate::steady::PROJECT_ONE, crate::steady::project_one);
+    hook(crate::steady::PROJECT_THREE, crate::steady::project_three);
     hook(crate::saves::SAVE_GAME, crate::saves::save_game);
     hook(crate::saves::BOOK_PAGES, crate::saves::book_pages);
     crate::saves::register();

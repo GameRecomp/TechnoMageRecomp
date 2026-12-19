@@ -1446,6 +1446,7 @@ pub fn gpu_draw(
         mark_texel_for_pixel(&mut out, t.width as f32 / n, t.height as f32 / n)
     });
     Some(gpu::Draw {
+        fill: 0.0,
         pixel_exact,
         enlarged,
         target_alpha: ddraw::info(m, st.target).is_some_and(|i| i.masks[3] != 0),

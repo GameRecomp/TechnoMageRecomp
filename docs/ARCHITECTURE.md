@@ -138,7 +138,7 @@ A thin Rust API between the HLE layer and the host; nothing above it names Bevy 
   vertex and table fog), pipelines per blend and depth setting, the render resolution and multisampling; in the
   browser the same batches go to `web/gl.js` (WebGL2, a GLSL port).
 - **`render`**, **`overlay`**, **`touch`**, **`pad`**, **`rumble`**, **`cursor`**, **`fps`**: the options (resolution,
-  widescreen margins, smooth textures, frame limit), the pictures laid over the frame (touch buttons, key
+  widescreen margins, smooth textures, steady polygons, frame limit), the pictures laid over the frame (touch buttons, key
   pictures, the frame rate), the touch layout, the gamepads and their vibration, the hardware cursor.
 - **`android`**, **`ios`**: what the two need beside Bevy (Android's input queue for gamepads and mice, the
   system bars, the display mode; iOS's gamepads through the GameController framework).

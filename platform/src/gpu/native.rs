@@ -1128,7 +1128,7 @@ impl Renderer {
             // Opaque 3D gets rims that close the gaps between meshes (`super::rims`).
             let before = rims.len();
             if d.blend.is_none() && d.depth.is_some_and(|(_, write)| write) {
-                super::rims(&d.vertices, 0.5, &mut rims);
+                super::rims(&d.vertices, super::RIM, d.fill, &mut rims);
             }
             vertices = end + (rims.len() - before) as u32;
             ranges.push((start..end, end..vertices));

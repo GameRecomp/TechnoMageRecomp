@@ -202,7 +202,7 @@ impl Renderer {
         // Opaque 3D gets rims that close the gaps between meshes, as natively.
         let mut rims = Vec::new();
         if d.blend.is_none() && d.depth.is_some_and(|(_, write)| write) {
-            super::rims(&d.vertices, 0.5, &mut rims);
+            super::rims(&d.vertices, super::RIM, d.fill, &mut rims);
         }
         w.push(rims.len() as u32);
         w.extend_from_slice(bytemuck::cast_slice::<Vertex, u32>(&rims));

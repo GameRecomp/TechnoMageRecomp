@@ -295,7 +295,16 @@ pub struct Draw {
     /// TechnoMage's footprints in the snow, left it at 0), and the window shows the target's
     /// alpha (black where it is 0).
     pub target_alpha: bool,
+    /// The depth of a second, wider rim around its opaque triangles ([`FILL`]): just in front of
+    /// the background, so that it covers nothing but that. For corners drawn where they are
+    /// rather than on whole pixels: two objects that only seemed to touch, each up to a pixel
+    /// off, may lie open between them. 0: none.
+    pub fill: f32,
 }
+
+/// The rims' width, in the game's pixels, and that of the second ones ([`Draw::fill`]).
+pub(crate) const RIM: f32 = 0.5;
+const FILL: f32 = 1.0;
 
 /// Fog: the colour and, for linear table fog, (start, end); vertex fog without.
 pub type Fog = ([f32; 4], Option<(f32, f32)>);
@@ -424,7 +433,7 @@ fn covered(rects: &[[f32; 4]], area: [f32; 4]) -> bool {
 /// planes, within the triangle's own ranges), drawn after it with its depth pushed back: it
 /// fills a gap, but loses against any surface drawn there itself, the triangle too.
 /// Put behind what `out` holds (a list kept between batches).
-pub(crate) fn rims(tris: &[Vertex], d: f32, out: &mut Vec<Vertex>) {
+pub(crate) fn rims(tris: &[Vertex], d: f32, fill: f32, out: &mut Vec<Vertex>) {
     let cross = |a: [f32; 2], b: [f32; 2]| a[0] * b[1] - a[1] * b[0];
     let sub = |a: [f32; 2], b: [f32; 2]| [a[0] - b[0], a[1] - b[1]];
     out.reserve(tris.len());
@@ -486,6 +495,7 @@ pub(crate) fn rims(tris: &[Vertex], d: f32, out: &mut Vec<Vertex>) {
             normal(p[2], p[0], p[1]),
         ];
         let mut grown = [t[0]; 3];
+        let mut filling = *t;
         for i in 0..3 {
             let (j, k) = ((i + 1) % 3, (i + 2) % 3);
             let (n1, n2) = (normals[i], normals[k]);
@@ -509,6 +519,12 @@ pub(crate) fn rims(tris: &[Vertex], d: f32, out: &mut Vec<Vertex>) {
                     continue 'tri;
                 }
                 o = [dir[0] / ld * 2.0 * d, dir[1] / ld * 2.0 * d];
+            }
+            if fill > 0.0 {
+                let by = FILL / d;
+                filling[i].pos[0] += o[0] * by;
+                filling[i].pos[1] += o[1] * by;
+                filling[i].pos[2] = fill;
             }
             let q = [p[i][0] + o[0], p[i][1] + o[1]];
             // The point's weights of the three corners (screen space, may be negative).
@@ -550,6 +566,10 @@ pub(crate) fn rims(tris: &[Vertex], d: f32, out: &mut Vec<Vertex>) {
         // The grown triangle (drawn after, its depth pushed back: where the triangle itself is
         // it loses, so only its rim shows; a band along each edge was six times the vertices).
         out.extend(grown);
+        // Its attributes are the triangle's own, stretched with it: only its edge is ever seen.
+        if fill > 0.0 {
+            out.extend(filling);
+        }
     }
 }
 

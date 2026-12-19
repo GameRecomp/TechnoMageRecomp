@@ -1043,6 +1043,42 @@ pub fn on_whole_width<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// Where a pre-transformed vertex (x, y and depth) is drawn instead, if elsewhere.
+pub type Place = Box<dyn Fn([f32; 3]) -> Option<[f32; 2]> + Send>;
+
+/// Where vertices go, and the depth at which is filled what lies open beside the draws one of
+/// them is in (`rc_platform::gpu::Draw::fill`).
+static PLACE: Mutex<Option<(Place, f32)>> = Mutex::new(None);
+
+/// Run `f` with the pre-transformed vertices of its draws put where `by` puts them: for a game
+/// patched to draw with places finer than its own (whole pixels).
+pub fn placed<R>(by: Place, fill: f32, f: impl FnOnce() -> R) -> R {
+    let before = PLACE.lock().expect("place").replace((by, fill));
+    let r = f();
+    *PLACE.lock().expect("place") = before;
+    r
+}
+
+/// Put a draw's vertices where `placed` says; if one of them went elsewhere, the depth to fill at.
+fn place(fvf: u32, vertices: &mut [u8]) -> Option<f32> {
+    // D3DFVF_XYZRHW: x, y and z are the first floats.
+    if fvf & 0xe != 0x4 {
+        return None;
+    }
+    let placed = PLACE.lock().expect("place");
+    let (by, fill) = placed.as_ref()?;
+    let mut any = false;
+    for v in vertices.chunks_exact_mut(fvf_stride(fvf) as usize) {
+        let at = [0, 4, 8].map(|o| f32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]));
+        if let Some([x, y]) = by(at) {
+            v[..4].copy_from_slice(&x.to_le_bytes());
+            v[4..8].copy_from_slice(&y.to_le_bytes());
+            any = true;
+        }
+    }
+    any.then_some(*fill)
+}
+
 /// Move a draw into a widescreen target's middle (`ddraw::margin`): pre-transformed vertices by
 /// their screen position, others by the viewport.
 fn widen(m: Mem, state: Arc<State>, fvf: u32, vertices: &mut [u8]) -> Arc<State> {
@@ -1078,6 +1114,12 @@ fn record_draw(c: &Cpu, primitive: u32, fvf: u32, mut vertices: Vec<u8>, indices
         return;
     };
     let mut state = snapshot(d);
+    #[cfg_attr(not(feature = "gpu"), allow(unused_variables))]
+    let fill = if s.captured.is_none() {
+        place(fvf, &mut vertices)
+    } else {
+        None
+    };
     if s.captured.is_none() {
         state = widen(m, state, fvf, &mut vertices);
     }
@@ -1096,7 +1138,9 @@ fn record_draw(c: &Cpu, primitive: u32, fvf: u32, mut vertices: Vec<u8>, indices
     if batch::available() {
         let target = state.target;
         drop(s);
-        if let Some(d) = crate::raster::gpu_draw(m, &state, primitive, fvf, &vertices, &indices) {
+        if let Some(mut d) = crate::raster::gpu_draw(m, &state, primitive, fvf, &vertices, &indices)
+        {
+            d.fill = fill.unwrap_or(0.0);
             batch::push(m, target, rc_platform::gpu::Command::Draw(d));
         }
         crate::RASTER_NS.fetch_add(t.elapsed_ns(), std::sync::atomic::Ordering::Relaxed);

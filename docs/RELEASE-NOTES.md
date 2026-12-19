@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Convert your game again with the new converter (the converter page's player does so by itself); saved games and settings
+stay where they are.
+
+### New
+
+- **Steady polygons** (#12; "Refine graphics", on by default): floors, walls and things no longer jitter as the camera
+  moves. The original puts every corner on a whole pixel of its 640 × 480 picture, each jumping at its own moment;
+  they are drawn where they are now. Most of the thin gaps between a level's tiles are gone with it. People, who are
+  flat pictures, and the interface stay on their pixels.
+
 ### Fixed
 
 - **Jerky with the mouse while the frame rate stayed high**: each new shape of the pointer was compared with all the

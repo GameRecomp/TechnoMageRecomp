@@ -16,6 +16,7 @@ mod manual;
 mod patches;
 mod race;
 mod saves;
+mod steady;
 #[cfg(all(target_os = "horizon", feature = "window"))]
 mod switch;
 
