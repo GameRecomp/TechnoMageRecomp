@@ -237,6 +237,34 @@
   </branding>
 
   <releases>
+    <release version="1.0.8" date="2026-12-19" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.8</url>
+      <description>
+        <p>Floors and walls no longer jitter as the camera moves, and playing with the mouse is smooth.</p>
+        <p xml:lang="de">Böden und Wände zittern nicht mehr, wenn sich die Kamera bewegt, und mit der Maus läuft das Spiel flüssig.</p>
+        <p xml:lang="fr">Les sols et les murs ne tremblent plus quand la caméra bouge, et le jeu est fluide à la souris.</p>
+        <p xml:lang="it">Pavimenti e pareti non tremano più quando la telecamera si muove, e con il mouse il gioco è fluido.</p>
+        <p xml:lang="es">Los suelos y las paredes ya no tiemblan cuando se mueve la cámara, y con el ratón el juego va fluido.</p>
+        <p xml:lang="nl">Vloeren en muren trillen niet meer als de camera beweegt, en met de muis speelt het spel vloeiend.</p>
+        <p xml:lang="cs">Podlahy a stěny se při pohybu kamery už nechvějí a s myší běží hra plynule.</p>
+        <ul>
+          <li>Steady polygons: the world is drawn without the jitter of whole pixels, with fewer gaps between tiles; a switch on "Refine graphics"</li>
+          <li xml:lang="de">Ruhige Polygone: die Welt wird ohne das Zittern ganzer Pixel gezeichnet, mit weniger Lücken zwischen den Kacheln; ein Schalter unter „Grafik verfeinern“</li>
+          <li xml:lang="fr">Polygones stables : le monde est dessiné sans le tremblement des pixels entiers, avec moins de fentes entre les dalles ; une option dans « Affiner les graphismes »</li>
+          <li xml:lang="it">Poligoni stabili: il mondo è disegnato senza il tremolio dei pixel interi, con meno fessure tra le piastrelle; un'opzione in "Affina la grafica"</li>
+          <li xml:lang="es">Polígonos estables: el mundo se dibuja sin el temblor de los píxeles enteros, con menos huecos entre las baldosas; una opción en «Refinar gráficos»</li>
+          <li xml:lang="nl">Stabiele polygonen: de wereld wordt getekend zonder het trillen van hele pixels, met minder kieren tussen de tegels; een schakelaar bij "Graphics verfijnen"</li>
+          <li xml:lang="cs">Stabilní polygony: svět se kreslí bez chvění celých pixelů a s menším počtem mezer mezi dlaždicemi; přepínač ve „Vylepšení grafiky“</li>
+          <li>Mouse: the pointer no longer makes the window leave out frames</li>
+          <li xml:lang="de">Maus: der Zeiger lässt das Fenster keine Bilder mehr auslassen</li>
+          <li xml:lang="fr">Souris : le pointeur ne fait plus sauter d'images à la fenêtre</li>
+          <li xml:lang="it">Mouse: il puntatore non fa più saltare fotogrammi alla finestra</li>
+          <li xml:lang="es">Ratón: el puntero ya no hace que la ventana se salte fotogramas</li>
+          <li xml:lang="nl">Muis: de aanwijzer laat het venster geen beelden meer overslaan</li>
+          <li xml:lang="cs">Myš: kvůli ukazateli už okno nevynechává snímky</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.7" date="2026-12-13" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.7</url>
       <description>

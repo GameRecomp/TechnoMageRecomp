@@ -1,7 +1,8 @@
 # Release notes
 
-## Unreleased
+## v1.0.8 (2026-12-19)
 
+Floors and walls stand still when the camera moves, and the game no longer feels jerky while it is played with the mouse.
 Convert your game again with the new converter (the converter page's player does so by itself); saved games and settings
 stay where they are.
 
@@ -10,7 +11,8 @@ stay where they are.
 - **Steady polygons** (#12; "Refine graphics", on by default): floors, walls and things no longer jitter as the camera
   moves. The original puts every corner on a whole pixel of its 640 × 480 picture, each jumping at its own moment;
   they are drawn where they are now. Most of the thin gaps between a level's tiles are gone with it. People, who are
-  flat pictures, and the interface stay on their pixels.
+  flat pictures, and the interface stay on their pixels. It takes some of the processor's time in each frame: switch
+  it off if a slower device loses frames.
 
 ### Fixed
 
