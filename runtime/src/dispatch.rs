@@ -60,6 +60,8 @@ type Cache = (u64, Vec<(u32, Option<Callable>)>);
 
 thread_local! {
     static LOOKUP: RefCell<Cache> = RefCell::new((u64::MAX, vec![(0, None); CACHE]));
+    /// The functions behind hooks (`call_original`).
+    static ORIGINALS: RefCell<Cache> = RefCell::new((u64::MAX, vec![(0, None); CACHE]));
 }
 
 fn changed(r: &mut Registry) {
@@ -133,7 +135,9 @@ pub fn point(c: &mut Cpu, addr: u32) {
 /// Run the game's own function at `addr` (lifted or compiled), past any hook: how a hook
 /// calls the function it wraps. The CPU state is as at the call (return address on the stack).
 pub fn call_original(c: &mut Cpu, addr: u32) {
-    let f = unhooked(&REGISTRY.read().expect("registry"), addr);
+    let f = cached(&ORIGINALS, addr, |addr| {
+        unhooked(&REGISTRY.read().expect("registry"), addr)
+    });
     match f {
         Some(f) => f.call(c),
         None => fatal(&format!(
@@ -177,8 +181,17 @@ fn lookup(addr: u32) -> Option<Callable> {
     if addr >= crate::imports::IMPORT_BASE {
         return resolve(addr);
     }
+    cached(&LOOKUP, addr, resolve)
+}
+
+/// What `find` finds at `addr`, kept in a cache of the thread's.
+fn cached(
+    cache: &'static std::thread::LocalKey<RefCell<Cache>>,
+    addr: u32,
+    find: fn(u32) -> Option<Callable>,
+) -> Option<Callable> {
     let generation = REGISTRY.read().expect("registry").generation;
-    LOOKUP.with(|cache| {
+    cache.with(|cache| {
         let mut cache = cache.borrow_mut();
         if cache.0 != generation {
             cache.0 = generation;
@@ -190,7 +203,7 @@ fn lookup(addr: u32) -> Option<Callable> {
                 return Some(f);
             }
         }
-        let f = resolve(addr);
+        let f = find(addr);
         if f.is_some() {
             cache.1[slot] = (addr, f);
         }
