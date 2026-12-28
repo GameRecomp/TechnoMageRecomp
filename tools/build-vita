@@ -74,6 +74,8 @@ fi
 # The program keeps its relocations (-Wl,-q, for vita-elf-create), which the linker cannot do
 # while it strips all symbols (the dist profile's `strip = true`): only the debug information goes.
 [ "$profile" = dist ] && export CARGO_PROFILE_DIST_STRIP=debuginfo
+# The shell (small, without the lifted code) optimised as a whole: the console needs every bit.
+[ -n "$shell" ] && export CARGO_PROFILE_DIST_LTO=fat CARGO_PROFILE_DIST_CODEGEN_UNITS=1
 cargo_vita build --profile "$profile"
 cd "$root"
 vita-elf-create "target/vita/$target/$profile/technomage.elf" "$work/technomage.velf" > /dev/null

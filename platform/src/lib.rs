@@ -836,14 +836,16 @@ pub mod render {
 
     /// Textures enlarged and smoothed before the GPU draws them (an edge-directed scaler).
     pub fn set_smooth_textures(on: bool) {
-        SMOOTH_TEXTURES.store(on, Ordering::Relaxed);
+        // (Sixteen times a texture's memory: more than the Vita has.)
+        SMOOTH_TEXTURES.store(on && !cfg!(target_os = "vita"), Ordering::Relaxed);
     }
 
     pub fn smooth_textures() -> bool {
         SMOOTH_TEXTURES.load(Ordering::Relaxed)
     }
 
-    static STEADY: AtomicBool = AtomicBool::new(true);
+    /// (Off on the Vita: a third of a frame's time there.)
+    static STEADY: AtomicBool = AtomicBool::new(!cfg!(target_os = "vita"));
 
     /// The world's corners drawn where they are rather than on whole pixels of the game's screen.
     pub fn set_steady(on: bool) {
@@ -858,7 +860,7 @@ pub mod render {
 
     /// The game's bitmap fonts redrawn from outline fonts, sharp at any size.
     pub fn set_smooth_fonts(on: bool) {
-        SMOOTH_FONTS.store(on, Ordering::Relaxed);
+        SMOOTH_FONTS.store(on && !cfg!(target_os = "vita"), Ordering::Relaxed);
     }
 
     pub fn smooth_fonts() -> bool {
@@ -1443,6 +1445,76 @@ fn pixels(f: &Frame) -> std::borrow::Cow<'_, [u8]> {
         return std::borrow::Cow::Owned(gpu::read_present(p.width, p.height));
     }
     std::borrow::Cow::Borrowed(&f.rgba)
+}
+
+/// Pictures the screen's thread makes itself (the Vita's videos): the game's thread hands over the
+/// work, which runs on another core while it decodes the next one.
+#[cfg(target_os = "vita")]
+pub mod later {
+    use std::sync::{Condvar, Mutex};
+
+    /// Makes the picture's pixels (RGBA8, as many as were announced).
+    pub type Work = Box<dyn FnOnce(&mut [u8]) + Send>;
+
+    struct State {
+        /// The picture waiting: its size and its work.
+        next: Option<(u32, u32, Work)>,
+        /// Whether one is being made.
+        busy: bool,
+    }
+
+    static STATE: Mutex<State> = Mutex::new(State {
+        next: None,
+        busy: false,
+    });
+    static DONE: Condvar = Condvar::new();
+
+    /// Wait until every picture handed over is made.
+    pub fn settle() {
+        let mut s = STATE.lock().expect("picture");
+        while s.busy || s.next.is_some() {
+            s = DONE.wait(s).expect("picture");
+        }
+    }
+
+    /// Hand over a picture (once the one before is made): a frame like any other.
+    pub fn submit(width: u32, height: u32, work: Work) {
+        settle();
+        STATE.lock().expect("picture").next = Some((width, height, work));
+        let mut f = super::FRAME.lock().expect("frame");
+        (f.width, f.height) = (width, height);
+        f.game = (width, height);
+        f.rgba = Vec::new();
+        #[cfg(feature = "gpu")]
+        {
+            f.gpu = None;
+        }
+        f.number += 1;
+        drop(f);
+        super::NEW_FRAME.notify_all();
+    }
+
+    /// The picture waiting made into `out` (its memory used again): its size. By the screen's thread.
+    pub(crate) fn make(out: &mut Vec<u8>) -> Option<(u32, u32)> {
+        let (width, height, work) = {
+            let mut s = STATE.lock().expect("picture");
+            let next = s.next.take()?;
+            s.busy = true;
+            next
+        };
+        out.resize((4 * width * height) as usize, 0);
+        work(out);
+        super::fps::overlay(out, width, height);
+        STATE.lock().expect("picture").busy = false;
+        DONE.notify_all();
+        Some((width, height))
+    }
+}
+
+/// The game's screen as last shown (margins included).
+#[cfg(target_os = "vita")]
+pub(crate) fn latest_game_size() -> (u32, u32) {
+    FRAME.lock().expect("frame").game
 }
 
 /// How many frames were submitted.

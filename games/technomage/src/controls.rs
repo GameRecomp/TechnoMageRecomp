@@ -524,6 +524,8 @@ pub fn touch_bar(c: &mut Cpu) {
     let m = c.mem();
     let state = m.ld32(PAUSE_STATE);
     let mode = touch_mode(m);
+    #[cfg(target_os = "vita")]
+    rc_platform::touch::set_mode(mode);
     if !rc_platform::touch::in_use() || crate::patches::video_playing() {
         rc_platform::touch::set_buttons(Vec::new());
         TOUCH_SHOWN.lock().expect("touch buttons").clear();
@@ -861,10 +863,11 @@ const PS_NAMES: [Text; 12] = [
     T_TRIANGLE,
     T_CROSS,
     T_CIRCLE,
-    ["L2"; 7],
-    ["L1"; 7],
-    ["R2"; 7],
-    ["R1"; 7],
+    // (The Vita's: `rc_platform::vita::pad`.)
+    [if cfg!(target_os = "vita") { "L" } else { "L2" }; 7],
+    [if cfg!(target_os = "vita") { "R+" } else { "L1" }; 7],
+    [if cfg!(target_os = "vita") { "R" } else { "R2" }; 7],
+    [if cfg!(target_os = "vita") { "R-" } else { "R1" }; 7],
     ["Select"; 7],
     ["Start"; 7],
     ["L3"; 7],

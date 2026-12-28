@@ -40,7 +40,7 @@ pub use web::{read_present, Renderer};
 #[cfg(target_os = "vita")]
 mod vita;
 #[cfg(target_os = "vita")]
-pub use vita::{read_present, Renderer};
+pub use vita::{holds_texture, read_present, Renderer};
 
 /// The GPU the window draws with (Bevy's device), shared with the renderer so the frame it draws
 /// is shown without leaving the GPU.
@@ -270,6 +270,10 @@ pub struct Stage {
 #[derive(Debug, Clone)]
 pub struct Draw {
     pub vertices: Vec<Vertex>,
+    /// On the Vita instead: the vertices as the game gave them (place, 1/w, colour, texture
+    /// coordinates: 28 bytes each), for a draw that needs nothing else worked out.
+    #[cfg(target_os = "vita")]
+    pub raw: Vec<u8>,
     pub textures: [Option<Texture>; 2],
     pub stages: Vec<Stage>,
     pub factor: [f32; 4],

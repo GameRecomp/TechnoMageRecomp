@@ -73,10 +73,13 @@ pub(crate) fn place(w: u32, h: u32) -> (u32, u32, u32, u32) {
 }
 
 /// The frame's pixels on the screen's `out` (nearest neighbour; the sides stay black).
-fn draw(f: &crate::Frame, out: &mut [u32]) {
-    let (x, y, w, h) = place(f.width, f.height);
-    let src = f.rgba.as_chunks::<4>().0;
-    let columns: Vec<u32> = (0..w).map(|i| (2 * i + 1) * f.width / (2 * w)).collect();
+fn draw(rgba: &[u8], (width, height): (u32, u32), out: &mut [u32]) {
+    let (x, y, w, h) = place(width, height);
+    let src = rgba.as_chunks::<4>().0;
+    let columns: Vec<u32> = (0..w).map(|i| (2 * i + 1) * width / (2 * w)).collect();
+    // A line is made in the processor's cache and written at once: the screen's memory has none.
+    let mut made = vec![0xff00_0000u32; SIZE.0 as usize];
+    let mut made_of = None;
     let stride = SIZE.0 as usize;
     for (row, line) in out.chunks_exact_mut(stride).enumerate() {
         let row = row as u32;
@@ -84,15 +87,15 @@ fn draw(f: &crate::Frame, out: &mut [u32]) {
             line.fill(0xff00_0000);
             continue;
         }
-        let from = ((2 * (row - y) + 1) * f.height / (2 * h) * f.width) as usize;
-        let from = &src[from..from + f.width as usize];
-        let (left, rest) = line.split_at_mut(x as usize);
-        let (middle, right) = rest.split_at_mut(w as usize);
-        left.fill(0xff00_0000);
-        right.fill(0xff00_0000);
-        for (o, &c) in middle.iter_mut().zip(&columns) {
-            *o = u32::from_le_bytes(from[c as usize]) | 0xff00_0000;
+        let from = ((2 * (row - y) + 1) * height / (2 * h) * width) as usize;
+        if made_of != Some(from) {
+            made_of = Some(from);
+            let from = &src[from..from + width as usize];
+            for (o, &c) in made[x as usize..].iter_mut().zip(&columns) {
+                *o = u32::from_le_bytes(from[c as usize]) | 0xff00_0000;
+            }
         }
+        line.copy_from_slice(&made);
     }
 }
 
@@ -122,18 +125,25 @@ pub fn run() -> ! {
         }
     };
     let (mut shown, mut next) = (0, 0);
+    let mut video = Vec::new();
     loop {
         if !crate::wait_for_frame(shown, std::time::Duration::from_secs(1)) {
             continue;
         }
+        // (The number first: a picture handed over after it is seen as a new one.)
         let f = crate::latest_frame();
         shown = f.number;
-        if f.width == 0 || f.height == 0 || f.rgba.len() < (4 * f.width * f.height) as usize {
+        let made = crate::later::make(&mut video);
+        let (rgba, size) = match made {
+            Some(size) => (&video, size),
+            None => (&f.rgba, (f.width, f.height)),
+        };
+        if size.0 == 0 || size.1 == 0 || rgba.len() < (4 * size.0 * size.1) as usize {
             continue;
         }
         let pixels = buffers[next];
         // SAFETY: a buffer the screen does not show now (the other one was set, and waited for).
-        draw(&f, unsafe {
+        draw(rgba, size, unsafe {
             std::slice::from_raw_parts_mut(pixels, (SIZE.0 * SIZE.1) as usize)
         });
         show(pixels.cast());

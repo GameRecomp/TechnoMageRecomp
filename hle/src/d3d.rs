@@ -216,7 +216,7 @@ mod batch {
         use crate::profile::{time, Section as S};
         let (w, h) = super::shadow::render_size(&info);
         if resident_on() {
-            draw_resident(m, target, &info, (w, h), &commands);
+            draw_resident(m, target, &info, (w, h), commands);
             return;
         }
         let mut r = RENDERER.lock().expect("renderer");
@@ -238,6 +238,9 @@ mod batch {
         super::shadow::drop(info.buf);
         let rgba = time(S::FlushRead, || crate::raster::to_rgba8(m, &info));
         let out = time(S::FlushRender, || {
+            #[cfg(target_os = "vita")]
+            return r.render(info.width, info.height, &rgba, commands);
+            #[cfg(not(target_os = "vita"))]
             r.render(info.width, info.height, &rgba, &commands)
         });
         split_render();
@@ -317,7 +320,7 @@ mod batch {
         target: u32,
         info: &crate::ddraw::SurfaceInfo,
         size: (u32, u32),
-        commands: &[Command],
+        commands: Vec<Command>,
     ) {
         use crate::profile::{time, Section as S};
         let guest = guest_of(m, target, info);
@@ -356,7 +359,7 @@ mod batch {
                 .as_ref()
                 .is_some_and(|r| r.fresh);
             // Not when the batch draws over all of it first (the game's background).
-            if !fresh && !rc_platform::gpu::covers(commands, (info.width, info.height)) {
+            if !fresh && !rc_platform::gpu::covers(&commands, (info.width, info.height)) {
                 time(S::FlushRender, || r.reduce(&guest));
             }
         }
@@ -365,8 +368,14 @@ mod batch {
                 size,
                 (info.width, info.height),
                 &guest,
-                background.as_deref(),
+                #[cfg(target_os = "vita")]
+                background,
+                #[cfg(target_os = "vita")]
                 commands,
+                #[cfg(not(target_os = "vita"))]
+                background.as_deref(),
+                #[cfg(not(target_os = "vita"))]
+                &commands,
             )
         });
         split_render();
@@ -761,6 +770,12 @@ pub fn forget_surface(buf: u32) {
     let _ = buf;
 }
 
+/// The size a render target is drawn at.
+#[cfg(all(feature = "gpu", target_os = "vita"))]
+pub(crate) fn render_size(info: &ddraw::SurfaceInfo) -> (u32, u32) {
+    shadow::render_size(info)
+}
+
 /// A flip of `back` to `front` shown from the GPU (see `batch::flip`); false when the back
 /// surface's pixels are not there.
 pub fn flip_on_gpu(
@@ -1143,6 +1158,11 @@ fn record_draw(c: &Cpu, primitive: u32, fvf: u32, mut vertices: Vec<u8>, indices
         if let Some(mut d) = crate::raster::gpu_draw(m, &state, primitive, fvf, &vertices, &indices)
         {
             d.fill = fill.unwrap_or(0.0);
+            // (None worked out: they go as the game gave them, `raster::as_given`.)
+            #[cfg(target_os = "vita")]
+            if d.vertices.is_empty() {
+                d.raw = vertices;
+            }
             batch::push(m, target, rc_platform::gpu::Command::Draw(d));
         }
         crate::RASTER_NS.fetch_add(t.elapsed_ns(), std::sync::atomic::Ordering::Relaxed);
@@ -1161,6 +1181,10 @@ fn record_draw(c: &Cpu, primitive: u32, fvf: u32, mut vertices: Vec<u8>, indices
 }
 
 fn read_bytes(m: Mem, a: u32, n: u32) -> Vec<u8> {
+    #[cfg(target_os = "vita")]
+    if let Some(v) = m.copied(a, n as usize) {
+        return v;
+    }
     let mut v = vec![0u8; n as usize];
     m.read(a, &mut v);
     v

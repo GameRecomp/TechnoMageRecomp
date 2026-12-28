@@ -89,7 +89,7 @@ struct Shown {
     pixels: *mut c_void,
 }
 
-pub struct Renderer {
+struct Drawer {
     context: *mut Context,
     patcher: *mut Patcher,
     plain: (*mut VertexProgram, *const c_void),
@@ -119,13 +119,12 @@ pub struct Renderer {
     screen_target: *mut RenderTarget,
     now: usize,
     full: bool,
-    /// What the log has said of the GPU's first work ([`Renderer::note`]).
+    /// What the log has said of the GPU's first work ([`Drawer::note`]).
     noted: Vec<&'static str>,
 }
 
-// SAFETY: the library's objects are used by one thread at a time (the renderer's lock in the HLE
-// layer).
-unsafe impl Send for Renderer {}
+// SAFETY: the library's objects are made and used by one thread (the drawing's).
+unsafe impl Send for Drawer {}
 
 fn check(r: i32, what: &str) -> Result<(), String> {
     if r < 0 {
@@ -156,12 +155,33 @@ extern "C" fn show(data: *const c_void) {
     crate::vita::show(unsafe { (*data.cast::<Shown>()).pixels });
 }
 
+/// The textures on the GPU, by their keys: the game's side need not bring their pixels again.
+static HELD: std::sync::Mutex<Option<std::collections::HashSet<(u32, u32, u32)>>> =
+    std::sync::Mutex::new(None);
+
+/// Whether the GPU has the texture `key`.
+pub fn holds_texture(key: (u32, u32, u32)) -> bool {
+    let held = HELD.lock().expect("textures held");
+    held.as_ref().is_some_and(|h| h.contains(&key))
+}
+
+fn note_texture(key: (u32, u32, u32), there: bool) {
+    let mut held = HELD.lock().expect("textures held");
+    let held = held.get_or_insert_with(Default::default);
+    if there {
+        held.insert(key);
+    } else {
+        held.remove(&key);
+    }
+}
+
 /// Where the frame last shown is: the screen's buffer, its place there (x, y, width, height).
 type Last = (usize, [u32; 4]);
 static LAST: std::sync::Mutex<Option<Last>> = std::sync::Mutex::new(None);
 
 /// The frame last shown into RGBA8 (screenshots).
 pub fn read_present(width: u32, height: u32) -> Vec<u8> {
+    settle();
     let mut out = Vec::with_capacity((4 * width * height) as usize);
     if let Some((pixels, [x, y, w, h])) = *LAST.lock().expect("last frame") {
         for row in 0..height.min(h) {
@@ -316,26 +336,8 @@ fn twiddled(width: u32, height: u32) -> (Vec<u32>, Vec<u32>) {
     )
 }
 
-impl Renderer {
-    /// The renderer, or `None` when it cannot be (`RC_RENDERER=soft` asks for none).
-    pub fn new(soft: bool) -> Option<Renderer> {
-        if soft {
-            return None;
-        }
-        match Renderer::start() {
-            Ok(r) => {
-                // (The resolution chosen stays within this, too.)
-                crate::render::set_max_texture(LARGEST.0);
-                Some(r)
-            }
-            Err(e) => {
-                eprintln!("vita: no GPU: {e}");
-                None
-            }
-        }
-    }
-
-    fn start() -> Result<Renderer, String> {
+impl Drawer {
+    fn start() -> Result<Drawer, String> {
         let params = InitializeParams {
             flags: 0,
             max_pending: FRAMES as u32 - 1,
@@ -498,7 +500,7 @@ impl Renderer {
         let done = unsafe { sceGxmGetNotificationRegion() };
         // SAFETY: as above.
         unsafe { done.write_volatile(0) };
-        Ok(Renderer {
+        Ok(Drawer {
             context,
             patcher,
             plain,
@@ -607,6 +609,9 @@ impl Renderer {
                 .min_by_key(|(_, h)| h.used)
                 .map(|(k, _)| *k);
             if let Some(h) = old.and_then(|k| self.textures.remove(&k)) {
+                if let Some(k) = old {
+                    note_texture(k, false);
+                }
                 self.given.push((h.used, h.at, h.bytes));
             } else if self.given.is_empty() {
                 return None;
@@ -700,9 +705,27 @@ impl Renderer {
             h.used = self.frame;
             return Some(h.texture);
         }
+        if t.rgba.is_empty() {
+            // Given up since the game's side asked: it brings the pixels again with the next frame.
+            return None;
+        }
+        // Its older versions (an animated texture's pictures before) are not drawn again.
+        let old: Vec<_> = self
+            .textures
+            .keys()
+            .filter(|k| k.0 == t.key.0 && k.1 != t.key.1)
+            .copied()
+            .collect();
+        for k in old {
+            if let Some(h) = self.textures.remove(&k) {
+                note_texture(k, false);
+                self.given.push((h.used, h.at, h.bytes));
+            }
+        }
         let h = self.upload(t.width, t.height, t.rgba.as_flattened())?;
         let out = h.texture;
         self.textures.insert(t.key, h);
+        note_texture(t.key, true);
         Some(out)
     }
 
@@ -850,7 +873,7 @@ impl Renderer {
     }
 
     fn draw(&mut self, d: &Draw, size: (u32, u32), view: (u32, u32)) {
-        if d.vertices.is_empty() {
+        if d.vertices.is_empty() && d.raw.is_empty() {
             return;
         }
         let look = Look::of(d);
@@ -893,6 +916,10 @@ impl Renderer {
         };
         let Some((t, mut g)) = texture else {
             self.state(Paint::Colored, blend, d.depth, 0.0);
+            if !d.raw.is_empty() {
+                self.given_corners(&d.raw, &look, view);
+                return;
+            }
             self.corners(vertices, &look, view);
             self.corners(&rims, &look, view);
             return;
@@ -911,6 +938,13 @@ impl Renderer {
         } else {
             Paint::Textured
         };
+        if !d.raw.is_empty() {
+            let g = filtered(&g, t.bilinear);
+            self.state(paint, blend, d.depth, least);
+            self.bind(0, &g);
+            self.given_corners(&d.raw, &look, view);
+            return;
+        }
         // Runs of triangles alike: texel for pixel on a larger target (the nearest texel; an
         // enlarged texture keeps its detail), or as the draw says.
         let near = |v: &[Vertex; 3]| !t.bilinear || (scaled && v[0].exact > 0.5 && d.enlarged <= 1);
@@ -939,6 +973,40 @@ impl Renderer {
         self.triangles(p.cast(), std::mem::size_of::<Corner>(), v.len());
     }
 
+    /// Vertices as the game gave them ([`Draw::raw`]): their places in the GPU's coordinates, their
+    /// colours in its order, all else as it is.
+    fn given_corners(&mut self, raw: &[u8], look: &Look, view: (u32, u32)) {
+        let given = raw.as_chunks::<28>().0;
+        let Some(to) = self.room::<Corner>(given.len()) else {
+            return;
+        };
+        let (sx, sy) = (2.0 / view.0 as f32, 2.0 / view.1 as f32);
+        let plain =
+            look.color == Source::Diffuse && look.alpha == Source::Diffuse && look.bright == 1.0;
+        for (i, v) in given.iter().enumerate() {
+            let f = |k: usize| f32::from_le_bytes([v[k], v[k + 1], v[k + 2], v[k + 3]]);
+            let rhw = f(12);
+            let w = if rhw > 1e-9 { 1.0 / rhw } else { 1.0 };
+            // (Half a pixel: `Look::corner`.)
+            let x = (f(0) + 0.5) * sx - 1.0;
+            let y = 1.0 - (f(4) + 0.5) * sy;
+            let z = f(8).clamp(0.0, 1.0) * 2.0 - 1.0;
+            let bgra = [v[16], v[17], v[18], v[19]];
+            let c = Corner {
+                position: [x * w, y * w, z * w, w],
+                color: if plain {
+                    [bgra[2], bgra[1], bgra[0], bgra[3]]
+                } else {
+                    look.color_of(bgra)
+                },
+                uv: [f(20), f(24)],
+            };
+            // SAFETY: room for as many.
+            unsafe { to.add(i).write(c) };
+        }
+        self.triangles(to.cast(), std::mem::size_of::<Corner>(), given.len());
+    }
+
     /// The target at `size`, its render target with it.
     fn make_target(&mut self, size: (u32, u32)) -> Result<(), String> {
         if self.target.size == size && !self.surface.0.is_null() {
@@ -961,13 +1029,7 @@ impl Renderer {
     }
 
     /// Render `commands` over the target's pixels `rgba` and return the result.
-    pub fn render(
-        &mut self,
-        width: u32,
-        height: u32,
-        rgba: &[u8],
-        commands: &[Command],
-    ) -> Vec<u8> {
+    fn render(&mut self, width: u32, height: u32, rgba: &[u8], commands: &[Command]) -> Vec<u8> {
         let size = (width, height);
         if size.0 > LARGEST.0 || size.1 > LARGEST.1 {
             return rgba.to_vec();
@@ -975,11 +1037,6 @@ impl Renderer {
         self.batch(size, size, Some(rgba), commands);
         self.holds = false;
         self.pixels(false).unwrap_or_else(|| rgba.to_vec())
-    }
-
-    /// Whether the target is `size` (it holds a picture to draw on).
-    pub fn target_is(&self, size: (u32, u32)) -> bool {
-        self.holds && self.target.size == size
     }
 
     fn batch(
@@ -1029,11 +1086,10 @@ impl Renderer {
 
     /// Draw `commands` on the target (uploading `background` first if given). Its colours keep
     /// their eight bits; what guest memory takes of them is rounded when it is read.
-    pub fn draw_resident(
+    fn draw_resident(
         &mut self,
         size: (u32, u32),
         view: (u32, u32),
-        _guest: &Guest,
         background: Option<&[u8]>,
         commands: &[Command],
     ) {
@@ -1045,7 +1101,7 @@ impl Renderer {
     }
 
     /// After a flip: the margins black, as the HLE clears them in guest memory.
-    pub fn clear_margins(&mut self, guest: &Guest) {
+    fn clear_margins(&mut self, guest: &Guest) {
         if !self.holds || guest.margin == 0 || !self.begin(None) {
             return;
         }
@@ -1059,15 +1115,8 @@ impl Renderer {
         self.end(false);
     }
 
-    /// Drawn larger, before a new frame's first draws: elsewhere the target is brought down to
-    /// what guest memory holds. Here it stays as sharp as it was drawn.
-    pub fn reduce(&mut self, _guest: &Guest) {}
-
-    /// Hand the work recorded to the GPU (each scene goes by itself).
-    pub fn submit(&mut self) {}
-
     /// Wait until the GPU has done all that was handed to it.
-    pub fn wait(&self) {
+    fn wait(&self) {
         // SAFETY: no scene is open.
         unsafe { sceGxmFinish(self.context) };
     }
@@ -1092,7 +1141,7 @@ impl Renderer {
     }
 
     /// The target read back whole (RGBA8 at its size).
-    pub fn read_target(&mut self) -> Option<Vec<u8>> {
+    fn read_target(&mut self) -> Option<Vec<u8>> {
         if self.holds {
             self.pixels(false)
         } else {
@@ -1102,7 +1151,7 @@ impl Renderer {
 
     /// What guest memory holds of the target (or of the picture flipped to the front): RGBA8 at
     /// the guest's size, each pixel the one at its centre.
-    pub fn read_guest(&mut self, guest: &Guest, front: bool) -> Option<Vec<u8>> {
+    fn read_guest(&mut self, guest: &Guest, front: bool) -> Option<Vec<u8>> {
         if !(if front { self.front_holds } else { self.holds }) {
             return None;
         }
@@ -1125,7 +1174,7 @@ impl Renderer {
 
     /// At a flip: the target kept as the picture of the front surface (read on demand); the next
     /// frame goes on in the other one, over a copy.
-    pub fn keep_front(&mut self) {
+    fn keep_front(&mut self) {
         if !self.holds {
             return;
         }
@@ -1146,15 +1195,9 @@ impl Renderer {
 
     /// The frame shown: the target enlarged to the screen (through `gamma`) with the `overlays`
     /// over it, handed to the display.
-    pub fn present(
-        &mut self,
-        guest: &Guest,
-        gamma: Option<&[u16]>,
-        overlays: &[OverlayImage],
-        game: (u32, u32),
-    ) -> Option<GpuPicture> {
+    fn present(&mut self, guest: &Guest, shade: [u8; 4], overlays: &[OverlayImage]) {
         if !self.holds {
-            return None;
+            return;
         }
         // The overlays' pictures first: their memory may have to be waited for.
         let frame = self.frame;
@@ -1198,12 +1241,11 @@ impl Renderer {
                 let all = [0.0, 0.0, SCREEN.0 as f32, SCREEN.1 as f32];
                 self.rectangle(SCREEN, all, [0.0; 4], 0.0, [[0, 0, 0, 255]; 2]);
             }
-            let show = |r: &mut Renderer, blend, picture: &gxm::Texture| {
+            let show = |r: &mut Drawer, blend, picture: &gxm::Texture| {
                 r.state(Paint::Textured, blend, None, 0.0);
                 r.bind(0, picture);
             };
             show(self, whole, &picture);
-            let shade = brightness(gamma);
             let white = [shade; 2];
             self.rectangle(SCREEN, on(0.0, 0.0, w, h), of(0.0, 0.0, w, h), 0.0, white);
             // What is drawn from the screen's edge on begins at the first pixel's centre: the
@@ -1282,9 +1324,234 @@ impl Renderer {
             }
         }
         self.collect();
+    }
+}
+
+// --- The drawing's thread ------------------------------------------------------------------------
+
+type Job = Box<dyn FnOnce(&mut Drawer) + Send>;
+
+/// The drawing's work, in order.
+struct Queue {
+    jobs: std::collections::VecDeque<Job>,
+    /// Frames to show among them (the one worked on included), and whether one is worked on.
+    frames: usize,
+    busy: bool,
+}
+
+static QUEUE: std::sync::Mutex<Queue> = std::sync::Mutex::new(Queue {
+    jobs: std::collections::VecDeque::new(),
+    frames: 0,
+    busy: false,
+});
+/// Work came, work is done.
+static CAME: std::sync::Condvar = std::sync::Condvar::new();
+static DONE: std::sync::Condvar = std::sync::Condvar::new();
+
+/// Wait until all the drawing's work is done.
+fn settle() {
+    let mut q = QUEUE.lock().expect("drawing");
+    while q.busy || !q.jobs.is_empty() {
+        q = DONE.wait(q).expect("drawing");
+    }
+}
+
+fn work(mut drawer: Drawer) {
+    loop {
+        let job = {
+            let mut q = QUEUE.lock().expect("drawing");
+            loop {
+                if let Some(j) = q.jobs.pop_front() {
+                    q.busy = true;
+                    break j;
+                }
+                q.busy = false;
+                DONE.notify_all();
+                q = CAME.wait(q).expect("drawing");
+            }
+        };
+        job(&mut drawer);
+    }
+}
+
+/// The renderer as the HLE layer sees it: what it is asked goes to a thread of the drawing's own, on
+/// another of the Vita's cores, while the game makes its next frame; only what the game reads back is
+/// waited for.
+pub struct Renderer {
+    /// The size of the target when it holds a picture, as it is once the work so far is done; whether
+    /// the front's picture is kept.
+    holds: Option<(u32, u32)>,
+    front_holds: bool,
+}
+
+impl Renderer {
+    /// The renderer, or `None` when it cannot be (`RC_RENDERER=soft` asks for none).
+    pub fn new(soft: bool) -> Option<Renderer> {
+        if soft {
+            return None;
+        }
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("draw".into())
+            .stack_size(1 << 20)
+            .spawn(move || {
+                crate::vita::priority(4);
+                match Drawer::start() {
+                    Ok(d) => {
+                        let _ = tell.send(Ok(()));
+                        work(d);
+                    }
+                    Err(e) => {
+                        let _ = tell.send(Err(e));
+                    }
+                }
+            })
+            .ok()?;
+        match told.recv() {
+            Ok(Ok(())) => {
+                // (The resolution chosen stays within this, too.)
+                crate::render::set_max_texture(LARGEST.0);
+                Some(Renderer {
+                    holds: None,
+                    front_holds: false,
+                })
+            }
+            e => {
+                eprintln!("vita: no GPU: {e:?}");
+                None
+            }
+        }
+    }
+
+    fn later(&self, job: impl FnOnce(&mut Drawer) + Send + 'static) {
+        let mut q = QUEUE.lock().expect("drawing");
+        q.jobs.push_back(Box::new(job));
+        CAME.notify_one();
+    }
+
+    /// Done now, after all before it.
+    fn now<R: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Drawer) -> R + Send + 'static,
+    ) -> Option<R> {
+        let (tell, told) = std::sync::mpsc::channel();
+        self.later(move |d| {
+            let _ = tell.send(f(d));
+        });
+        told.recv().ok()
+    }
+
+    /// Render `commands` over the target's pixels `rgba` and return the result.
+    pub fn render(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+        commands: Vec<Command>,
+    ) -> Vec<u8> {
+        self.holds = None;
+        let from = rgba.to_vec();
+        self.now(move |d| d.render(width, height, &from, &commands))
+            .unwrap_or_else(|| rgba.to_vec())
+    }
+
+    /// Whether the target is `size` (it holds a picture to draw on).
+    pub fn target_is(&self, size: (u32, u32)) -> bool {
+        self.holds == Some(size)
+    }
+
+    /// Draw `commands` on the target (uploading `background` first if given). Its colours keep
+    /// their eight bits; what guest memory takes of them is rounded when it is read.
+    pub fn draw_resident(
+        &mut self,
+        size: (u32, u32),
+        view: (u32, u32),
+        _guest: &Guest,
+        background: Option<Vec<u8>>,
+        commands: Vec<Command>,
+    ) {
+        if size.0 > LARGEST.0 || size.1 > LARGEST.1 {
+            return;
+        }
+        if self.holds != Some(size) {
+            self.front_holds = false;
+        }
+        self.holds = Some(size);
+        self.later(move |d| d.draw_resident(size, view, background.as_deref(), &commands));
+    }
+
+    /// After a flip: the margins black, as the HLE clears them in guest memory.
+    pub fn clear_margins(&mut self, guest: &Guest) {
+        let guest = *guest;
+        self.later(move |d| d.clear_margins(&guest));
+    }
+
+    /// Drawn larger, before a new frame's first draws: elsewhere the target is brought down to
+    /// what guest memory holds. Here it stays as sharp as it was drawn.
+    pub fn reduce(&mut self, _guest: &Guest) {}
+
+    /// Hand the work recorded to the GPU (each scene goes by itself).
+    pub fn submit(&mut self) {}
+
+    /// Wait until the GPU has done all that was handed to it.
+    pub fn wait(&self) {
+        self.now(|d| d.wait());
+    }
+
+    /// The target read back whole (RGBA8 at its size).
+    pub fn read_target(&mut self) -> Option<Vec<u8>> {
+        self.now(Drawer::read_target)?
+    }
+
+    /// What guest memory holds of the target (or of the picture flipped to the front).
+    pub fn read_guest(&mut self, guest: &Guest, front: bool) -> Option<Vec<u8>> {
+        if !(if front {
+            self.front_holds
+        } else {
+            self.holds.is_some()
+        }) {
+            return None;
+        }
+        let guest = *guest;
+        self.now(move |d| d.read_guest(&guest, front))?
+    }
+
+    /// At a flip: the target kept as the picture of the front surface.
+    pub fn keep_front(&mut self) {
+        if self.holds.is_some() {
+            self.front_holds = true;
+            self.later(Drawer::keep_front);
+        }
+    }
+
+    /// The frame shown, when its turn comes: at most one waits behind the one being drawn.
+    pub fn present(
+        &mut self,
+        guest: &Guest,
+        gamma: Option<&[u16]>,
+        overlays: &[OverlayImage],
+        game: (u32, u32),
+    ) -> Option<GpuPicture> {
+        let size = self.holds?;
+        {
+            let mut q = QUEUE.lock().expect("drawing");
+            while q.frames >= 2 {
+                q = DONE.wait(q).expect("drawing");
+            }
+            q.frames += 1;
+        }
+        let guest = *guest;
+        let shade = brightness(gamma);
+        let overlays = overlays.to_vec();
+        self.later(move |d| {
+            d.present(&guest, shade, &overlays);
+            QUEUE.lock().expect("drawing").frames -= 1;
+            DONE.notify_all();
+        });
+        let (_, _, width, height) = crate::vita::place(size.0, size.1);
         Some(GpuPicture {
-            width: pw,
-            height: ph,
+            width,
+            height,
             game,
         })
     }
@@ -1427,6 +1694,18 @@ impl Look {
             factor: d.factor,
             specular: d.specular_add,
         }
+    }
+
+    /// A vertex's colour for the shaders of the game's (`D3DCOLOR`, blue first).
+    fn color_of(&self, bgra: [u8; 4]) -> [u8; 4] {
+        let pick = |s: Source, k: usize| match s {
+            Source::One => 1.0,
+            Source::Diffuse => f32::from(bgra[[2, 1, 0, 3][k]]) / 255.0,
+            Source::Factor => self.factor[k],
+        };
+        let byte = |f: f32| (f * 255.0 + 0.5) as u8;
+        let c = [0, 1, 2].map(|k| byte(pick(self.color, k) * self.bright));
+        [c[0], c[1], c[2], byte(pick(self.alpha, 3))]
     }
 
     fn corner(&self, v: &Vertex, view: (u32, u32)) -> Corner {

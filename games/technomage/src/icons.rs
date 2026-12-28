@@ -71,6 +71,15 @@ enum Small {
 
 fn face(button: usize, style: Style) -> Face {
     use Style::{Nintendo, PlayStation, Xbox};
+    // The Vita has L and R alone, which turn the camera; its right stick up and down are L1 and R1.
+    if cfg!(target_os = "vita") {
+        match button {
+            L2 => return Face::Shoulder("L"),
+            R2 => return Face::Shoulder("R"),
+            L1 | R1 => return Face::Stick("R"),
+            _ => {}
+        }
+    }
     match (style, button) {
         (PlayStation, SQUARE) => Face::Symbol(Symbol::Square, rgb(0xe0_8ad0)),
         (PlayStation, TRIANGLE) => Face::Symbol(Symbol::Triangle, rgb(0x3c_d0a0)),

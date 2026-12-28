@@ -127,7 +127,7 @@ fn full_speed() {
 /// (negative: higher). The Vita's scheduler leaves a core to the thread of the highest priority
 /// until it waits, and the game polls its clock in loops that never wait: its thread runs below
 /// the picture's, the buttons' and the sound's.
-fn priority(below: i32) {
+pub(crate) fn priority(below: i32) {
     #[link(name = "SceKernelThreadMgr_stub")]
     unsafe extern "C" {
         fn sceKernelChangeThreadPriority(thid: i32, priority: i32) -> i32;

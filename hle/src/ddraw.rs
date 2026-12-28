@@ -280,6 +280,8 @@ fn apply_margin(m: Mem) {
         return;
     }
     s.margin = want;
+    #[cfg(target_os = "vita")]
+    settle_late();
     rc_runtime::log!("[ddraw] widescreen: a margin of {want} pixels on each side");
     let mut moved = Vec::new();
     for x in s.surfaces.values_mut().filter(|x| x.ox != want) {
@@ -887,6 +889,8 @@ fn whole(s: &Surface) -> Rect {
 }
 
 fn s_Lock(c: &mut Cpu) {
+    #[cfg(target_os = "vita")]
+    settle_late();
     let m = c.mem();
     let (rect, d) = (c.arg(1), c.arg(2));
     crate::d3d::flush_if_target(m, c.arg(0));
@@ -980,6 +984,106 @@ fn fill_screen(x: u32, y: u32, w: u32, h: u32, sw: u32, sh: u32) -> (u32, u32, u
     }
 }
 
+/// What a game patch has still to write into the primary surface (the Vita's videos, `bink.rs` of
+/// the game's crate): taken when the surface is shown, and done by the screen's thread.
+#[cfg(target_os = "vita")]
+pub static LATE: std::sync::OnceLock<fn() -> Option<Box<dyn FnOnce() + Send>>> =
+    std::sync::OnceLock::new();
+
+/// What is still to be written, written now, before anything else touches a surface.
+#[cfg(target_os = "vita")]
+fn settle_late() {
+    rc_platform::later::settle();
+    if let Some(write) = LATE.get().and_then(|f| f()) {
+        write();
+    }
+}
+
+/// The primary surface `s` shown with what is still to be written into it, by the screen's thread:
+/// the picture `p` of it. False when there is nothing left to write.
+#[cfg(target_os = "vita")]
+fn present_late(m: Mem, s: &Surface, p: (u32, u32, u32, u32)) -> bool {
+    let Some(write) = LATE.get().and_then(|f| f()) else {
+        return false;
+    };
+    let (x, y, w, h) = p;
+    let colors = Colors::new();
+    let (from, pitch) = (s.buf + y * s.pitch + 2 * (s.ox + x), s.pitch);
+    rc_platform::later::submit(
+        w,
+        h,
+        Box::new(move |out| {
+            write();
+            let (top, low) = out.split_at_mut((4 * w * (h / 2)) as usize);
+            let rows = |from: u32, out: &mut [u8]| {
+                let mut row = vec![0u8; 2 * w as usize];
+                for (y, line) in out.chunks_exact_mut(4 * w as usize).enumerate() {
+                    m.read(from + y as u32 * pitch, &mut row);
+                    colors.convert(&row, line);
+                }
+            };
+            crate::raster::join(|| rows(from, top), || rows(from + h / 2 * pitch, low));
+        }),
+    );
+    true
+}
+
+/// The conversion of a 16-bit surface's pixels to RGBA8 through the gamma ramp: a small table for each
+/// colour, which stays in the processor's cache.
+#[cfg(target_os = "vita")]
+struct Colors {
+    red: [u32; 32],
+    green: [u32; 64],
+    blue: [u32; 32],
+    /// Whether the ramp changes nothing: worked out then, several pixels at a time.
+    plain: bool,
+}
+
+#[cfg(target_os = "vita")]
+impl Colors {
+    fn new() -> Colors {
+        let gamma = crate::small::gamma_ramp();
+        let g = |i: usize, v: u32| match &gamma {
+            Some(r) => u32::from(r[i * 256 + v as usize] >> 8),
+            None => v,
+        };
+        let five = |v: usize| (v << 3 | v >> 2) as u32;
+        let six = |v: usize| (v << 2 | v >> 4) as u32;
+        let c = Colors {
+            red: std::array::from_fn(|v| g(0, five(v))),
+            green: std::array::from_fn(|v| g(1, six(v)) << 8),
+            blue: std::array::from_fn(|v| g(2, five(v)) << 16),
+            plain: false,
+        };
+        let plain = (0..32).all(|v| c.red[v] == five(v) && c.blue[v] >> 16 == five(v))
+            && (0..64).all(|v| c.green[v] >> 8 == six(v));
+        Colors { plain, ..c }
+    }
+
+    /// A row of pixels.
+    fn convert(&self, from: &[u8], to: &mut [u8]) {
+        let pixels = to.as_chunks_mut::<4>().0.iter_mut();
+        let pixels = pixels.zip(from.as_chunks::<2>().0);
+        if self.plain {
+            for (p, v) in pixels {
+                let v = u32::from(u16::from_le_bytes(*v));
+                let (r, g, b) = (v >> 11, v >> 5 & 63, v & 31);
+                let c = (r << 3 | r >> 2)
+                    | (g << 2 | g >> 4) << 8
+                    | (b << 3 | b >> 2) << 16
+                    | 0xff00_0000;
+                *p = c.to_le_bytes();
+            }
+        } else {
+            for (p, v) in pixels {
+                let v = usize::from(u16::from_le_bytes(*v));
+                let c = self.red[v >> 11] | self.green[v >> 5 & 63] | self.blue[v & 31];
+                *p = (c | 0xff00_0000).to_le_bytes();
+            }
+        }
+    }
+}
+
 /// The primary surface is what the screen shows: a change to it (a video written by `Lock`,
 /// a `Blt` onto it) is a frame.
 fn present_if_primary(c: &mut Cpu, id: u32) {
@@ -990,7 +1094,6 @@ fn present_if_primary(c: &mut Cpu, id: u32) {
         return;
     }
     let m = c.mem();
-    let rgba = crate::profile::time(crate::profile::Section::ToRgba, || to_rgba(m, &s));
     let picture = PICTURE
         .get()
         .filter(|_| rc_platform::render::widescreen())
@@ -1002,6 +1105,13 @@ fn present_if_primary(c: &mut Cpu, id: u32) {
         } else {
             (p.x, p.y, p.w, p.h)
         };
+        #[cfg(target_os = "vita")]
+        if s.bpp == 16 && present_late(m, &s, (x, y, w, h)) {
+            apply_margin(m);
+            crate::frame_done(c);
+            return;
+        }
+        let rgba = crate::profile::time(crate::profile::Section::ToRgba, || to_rgba(m, &s));
         let mut out = Vec::with_capacity((w * h * 4) as usize);
         for r in y..y + h {
             let at = ((r * s.width + s.ox + x) * 4) as usize;
@@ -1012,6 +1122,13 @@ fn present_if_primary(c: &mut Cpu, id: u32) {
         crate::frame_done(c);
         return;
     }
+    #[cfg(target_os = "vita")]
+    if s.bpp == 16 && s.ox == 0 && present_late(m, &s, (0, 0, s.width, s.height)) {
+        apply_margin(m);
+        crate::frame_done(c);
+        return;
+    }
+    let rgba = crate::profile::time(crate::profile::Section::ToRgba, || to_rgba(m, &s));
     rc_platform::submit_frame(s.width, s.height, rgba);
     apply_margin(c.mem());
     crate::frame_done(c);
@@ -1103,6 +1220,8 @@ const DDBLT_KEYSRCOVERRIDE: u32 = 0x10000;
 const DDBLT_DEPTHFILL: u32 = 0x0200_0000;
 
 fn s_Blt(c: &mut Cpu) {
+    #[cfg(target_os = "vita")]
+    settle_late();
     let m = c.mem();
     let (drect, src_obj, srect, flags, fx) = (c.arg(1), c.arg(2), c.arg(3), c.arg(4), c.arg(5));
     crate::d3d::flush_if_target(m, c.arg(0));
@@ -1143,6 +1262,8 @@ fn s_Blt(c: &mut Cpu) {
 }
 
 fn s_BltFast(c: &mut Cpu) {
+    #[cfg(target_os = "vita")]
+    settle_late();
     let m = c.mem();
     crate::d3d::flush_if_target(m, c.arg(0));
     crate::d3d::flush_if_target(m, c.arg(3));
@@ -1210,6 +1331,15 @@ fn to_rgba(m: Mem, s: &Surface) -> Vec<u8> {
         }
     };
     let mut row = vec![0u8; s.pitch as usize];
+    #[cfg(target_os = "vita")]
+    if s.bpp == 16 {
+        let colors = Colors::new();
+        for (y, line) in out.chunks_exact_mut(4 * s.width as usize).enumerate() {
+            m.read(s.buf + y as u32 * s.pitch, &mut row);
+            colors.convert(&row, line);
+        }
+        return out;
+    }
     if s.bpp == 16 {
         let table = rgb565_table(gamma.as_deref());
         for (y, line) in out.chunks_exact_mut(4 * s.width as usize).enumerate() {
@@ -1275,6 +1405,8 @@ fn rgb565_table(gamma: Option<&[u16]>) -> std::sync::Arc<Vec<[u8; 4]>> {
 }
 
 fn s_Flip(c: &mut Cpu) {
+    #[cfg(target_os = "vita")]
+    settle_late();
     let m = c.mem();
     // The frame rate's limit (the settings).
     crate::profile::time(crate::profile::Section::Sleep, rc_platform::pace);
@@ -1454,6 +1586,7 @@ static DDRAW1: Interface = Interface {
 /// bytes, stays, so that what still names it finds no surface.
 #[cfg(target_os = "vita")]
 fn s_Release(c: &mut Cpu) {
+    settle_late();
     static RELEASED: Mutex<Vec<(u32, u32)>> = Mutex::new(Vec::new());
     let (m, this) = (c.mem(), c.arg(0));
     com::release(c);

@@ -493,8 +493,50 @@ fn decoded(
         map.clear();
     }
     let d = std::sync::Arc::new(decode(m, info, key));
+    #[cfg(target_os = "vita")]
+    make_room(map, k, d.texels.len());
     map.insert(k, d.clone());
     d
+}
+
+/// On the Vita the textures decoded may take no more than this (bytes): a level's.
+#[cfg(target_os = "vita")]
+const DECODED_BYTES: usize = 40 << 20;
+
+/// Before a texture of `texels` comes to those decoded: its older versions go (an animated one, a
+/// fire's, is a new version each time and would fill the memory in a minute), and all of them when
+/// there is no room.
+#[cfg(target_os = "vita")]
+fn make_room(
+    map: &mut std::collections::HashMap<CacheKey, std::sync::Arc<Decoded>>,
+    new: CacheKey,
+    texels: usize,
+) {
+    // What the GPU has by now goes too: its pixels are not asked for again.
+    map.retain(|k, _| {
+        (k.0 != new.0 || k.1 == new.1)
+            && !rc_platform::gpu::holds_texture((k.0, k.1, u32::from(k.2)))
+    });
+    let held: usize = map.values().map(|d| d.texels.len()).sum();
+    if 4 * (held + texels) > DECODED_BYTES {
+        map.clear();
+    }
+}
+
+/// Whether a draw's vertices can go to the GPU as the game gave them (the Vita: working them out
+/// one by one was most of a frame's drawing): a list of triangles already on the screen with a
+/// colour and texture coordinates, nothing culled, drawn at the game's size on whole pixels. All
+/// the game draws is, counted in three worlds.
+#[cfg(all(feature = "gpu", target_os = "vita"))]
+fn as_given(m: Mem, st: &State, primitive: u32, fvf: u32, indices: &[u16]) -> bool {
+    primitive == 4
+        && fvf == 0x144
+        && indices.is_empty()
+        && rs(st, RS_CULLMODE, 3) == 1
+        && rs(st, RS_SHADEMODE, 2) != 1
+        && !rc_platform::render::steady()
+        && ddraw::info(m, st.target)
+            .is_some_and(|i| crate::d3d::render_size(&i) == (i.width, i.height))
 }
 
 /// The texture enlarged for the GPU: smoothed four times (`smooth`, "smooth textures",
@@ -605,9 +647,6 @@ fn texel_box(uv: [[f32; 2]; 3]) -> [f32; 4] {
     [lo[0], lo[1], hi[0], hi[1]]
 }
 
-/// The texel rectangles that 2D quads among `tris` show of a `width × height` texture, one texel
-/// to one pixel (as `mark_texel_for_pixel` finds them), for `glyphs`.
-#[cfg(feature = "gpu")]
 /// `a` and `b` at once where there are threads (rayon's pool), one after the other otherwise.
 pub fn join<A: FnOnce() -> RA + Send, B: FnOnce() -> RB + Send, RA: Send, RB: Send>(
     a: A,
@@ -632,6 +671,9 @@ fn texel_hash(d: &Decoded, [x, y, w, h]: [u16; 4]) -> u64 {
     hasher.finish()
 }
 
+/// The texel rectangles that 2D quads among `tris` show of a `width × height` texture, one texel
+/// to one pixel (as `mark_texel_for_pixel` finds them), for `glyphs`.
+#[cfg(feature = "gpu")]
 fn exact_rects(tris: &[rc_platform::gpu::Vertex], width: f32, height: f32) -> Vec<[u16; 4]> {
     let mut out = Vec::new();
     for t in tris.as_chunks::<3>().0 {
@@ -1277,8 +1319,16 @@ pub fn gpu_draw(
     indices: &[u16],
 ) -> Option<rc_platform::gpu::Draw> {
     use rc_platform::gpu;
-    let mut verts = vertices(m, st, fvf, data);
-    if verts.is_empty() {
+    #[cfg(target_os = "vita")]
+    let raw = as_given(m, st, primitive, fvf, indices);
+    #[cfg(not(target_os = "vita"))]
+    let raw = false;
+    let mut verts = if raw {
+        Vec::new()
+    } else {
+        vertices(m, st, fvf, data)
+    };
+    if verts.is_empty() && !raw {
         return None;
     }
     let (mut primitive, mut indices) = (primitive, indices);
@@ -1360,7 +1410,7 @@ pub fn gpu_draw(
             out.extend([gv(&va, box0), gv(&vb, box0), gv(&vc, box0)]);
         }
     }
-    if out.is_empty() {
+    if out.is_empty() && !raw {
         return None;
     }
     let mut textures: [Option<gpu::Texture>; 2] = [None, None];
@@ -1393,6 +1443,24 @@ pub fn gpu_draw(
                 // which showed the letters under them.
                 let tied = (fonts && !adds).then(|| crate::glyphs::tied(tex)).flatten();
                 let smooth = rc_platform::render::smooth_textures();
+                #[cfg(target_os = "vita")]
+                {
+                    // The GPU has it: its pixels are not brought again.
+                    let key = (obj, version, u32::from(key.is_some()));
+                    if gpu::holds_texture(key) {
+                        static NONE: std::sync::OnceLock<std::sync::Arc<Vec<[u8; 4]>>> =
+                            std::sync::OnceLock::new();
+                        *slot = Some(gpu::Texture {
+                            key,
+                            width: info.width,
+                            height: info.height,
+                            rgba: NONE.get_or_init(Default::default).clone(),
+                            bilinear: tss(st, s, TSS_MAGFILTER) >= 2,
+                            clamp: (tss(st, s, TSS_ADDRESSU) == 3, tss(st, s, TSS_ADDRESSV) == 3),
+                        });
+                        continue;
+                    }
+                }
                 let (d, variant) = enlarge(m, (obj, version), &info, key, smooth, tied)
                     .unwrap_or_else(|| (decoded(m, obj, version, &info, key), 0));
                 if s == 0 && variant != 0 {
@@ -1451,6 +1519,8 @@ pub fn gpu_draw(
         enlarged,
         target_alpha: ddraw::info(m, st.target).is_some_and(|i| i.masks[3] != 0),
         vertices: out,
+        #[cfg(target_os = "vita")]
+        raw: Vec::new(),
         textures,
         stages,
         factor: argb(rs(st, RS_TEXTUREFACTOR, 0xffff_ffff)),
