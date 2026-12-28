@@ -10,7 +10,7 @@
 //! | 1 | flags: 1 adds to what is there, 2 has a depth of its own |
 //! | 1 | how many pieces of triangles `n` (0: the whole picture) |
 //! | 4 n | each: its texture's id and flags (as in `web.rs`), its first corner, how many |
-//! | 176 | the uniforms (`effects::Uniforms`) |
+//! | 224 | the uniforms (`effects::Uniforms`) |
 
 use super::effects::{Corner, Effects, Slot, Uniforms, DRAWING};
 use super::web::Renderer;

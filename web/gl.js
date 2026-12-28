@@ -650,7 +650,7 @@ export function createGL(memory) {
     }
     gl.useProgram(prog);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, extend.ubuf);
-    gl.bufferData(gl.UNIFORM_BUFFER, words.subarray(uniforms, uniforms + 176), gl.STREAM_DRAW);
+    gl.bufferData(gl.UNIFORM_BUFFER, words.subarray(uniforms, uniforms + 224), gl.STREAM_DRAW);
     for (let i = 0; i < 6; i += 1) {
       const slot = from[i];
       gl.activeTexture(gl.TEXTURE0 + i);
@@ -670,7 +670,7 @@ export function createGL(memory) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.bindVertexArray(null);
-    return uniforms + 176;
+    return uniforms + 224;
   }
 
   const imports = {

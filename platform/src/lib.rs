@@ -895,6 +895,8 @@ pub mod render {
         pub shrink: f32,
         pub away: [f32; 3],
         pub camera: [f32; 3],
+        /// How much wind there is (1: a breeze).
+        pub wind: f32,
     }
 
     pub(crate) static SCENE: std::sync::Mutex<Option<Scene>> = std::sync::Mutex::new(None);

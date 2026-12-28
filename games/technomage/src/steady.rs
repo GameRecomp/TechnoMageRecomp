@@ -51,6 +51,14 @@ const DISTANCE_DEPTH: [u32; 2] = [0x0058_16a4, 0x0080_5590];
 /// The world the game is in, from 1 on.
 const WORLD_NUMBER: u32 = 0x0056_3c6c;
 
+/// The level of that world, from 1 on.
+const STAGE: u32 = 0x0056_3c70;
+/// Dreamertown at night: a storm.
+const STORM: (u32, u32) = (1, 12);
+
+/// What the game's textures show (made from all its levels: docs/RESEARCH.md).
+const MATERIALS: &str = include_str!("../materials.txt");
+
 /// Where the camera is, in the world's units by 256 (three `i32`).
 const CAMERA_AT: u32 = 0x0059_8ac0;
 
@@ -98,6 +106,8 @@ pub fn tell_scene(m: Mem) {
     let Some((lens, turned)) = LEVEL_LENS.lock().expect("lens").take() else {
         return;
     };
+    static TOLD: std::sync::Once = std::sync::Once::new();
+    TOLD.call_once(|| rc_platform::gpu::materials::set_materials(MATERIALS));
     // (Not known: as the camera stands most of the time.)
     const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
     let (turn, shrink, away) = turned.unwrap_or((
@@ -122,6 +132,11 @@ pub fn tell_scene(m: Mem) {
         shrink,
         away,
         camera: [0, 4, 8].map(|o| m.ld32(CAMERA_AT + o) as i32 as f32 / 256.0),
+        wind: if (m.ld32(WORLD_NUMBER), m.ld32(STAGE)) == STORM {
+            3.0
+        } else {
+            1.0
+        },
     });
 }
 

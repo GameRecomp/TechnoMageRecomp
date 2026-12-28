@@ -1461,6 +1461,11 @@ pub fn gpu_draw(
                         continue;
                     }
                 }
+                if rc_platform::render::extended() > 0 && s == 0 {
+                    gpu::materials::note_page(obj, version, || {
+                        gpu::materials::page_hash(&decoded(m, obj, version, &info, key).texels)
+                    });
+                }
                 let (d, variant) = enlarge(m, (obj, version), &info, key, smooth, tied)
                     .unwrap_or_else(|| (decoded(m, obj, version, &info, key), 0));
                 if s == 0 && variant != 0 {

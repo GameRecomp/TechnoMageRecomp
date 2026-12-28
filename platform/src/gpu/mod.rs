@@ -35,6 +35,7 @@ mod effects_native;
 #[cfg(target_family = "wasm")]
 mod effects_web;
 mod guest;
+pub mod materials;
 pub use guest::Guest;
 #[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 mod native;

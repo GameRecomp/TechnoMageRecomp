@@ -92,6 +92,8 @@ const GLOSSY: f32 = 1.0;
 
 /// The most lights a frame has.
 const LIGHTS: usize = 16;
+/// The most places a frame has where something touched water.
+const DROPS: usize = 12;
 
 /// `Fx` of the shaders.
 #[repr(C)]
@@ -110,6 +112,8 @@ pub(crate) struct Uniforms {
     /// How much of the grass's blades and of the stones' relief.
     grass: [f32; 4],
     lights: [[f32; 4]; 2 * LIGHTS],
+    /// Where water was touched (x and z), how long ago and how much.
+    drops: [[f32; 4]; DROPS],
 }
 
 /// Some triangles of the plan's with their texture.
@@ -185,9 +189,11 @@ struct Look {
     water: bool,
     /// Leaves: a plant's colour with holes between.
     leaves: bool,
-    /// Grass or stone, without holes.
+    /// Ground with grass; stone.
     grass: bool,
     stone: bool,
+    /// It shines itself.
+    lamp: bool,
 }
 
 /// A light as a frame shows it: where the camera sees it, its colour, how much of it there is.
@@ -210,8 +216,8 @@ struct Lamp {
     /// The frame it was last seen in, and for how many it has stood still (a spell flies).
     seen: u64,
     still: u32,
-    /// The ground around it as the game lights it: farther off, and how many times brighter by
-    /// it, for each colour.
+    /// The ground around it as the game lights it: farther off, and how much brighter by it, for
+    /// each colour.
     ground: Option<([f32; 3], [f32; 3])>,
 }
 
@@ -226,6 +232,11 @@ pub(crate) struct Effects {
     frame: u64,
     /// The camera's place in the frame before.
     camera: [f32; 3],
+    /// Where something touched water: the place, when, how much, and the frame the game's ring there
+    /// was last seen in.
+    drops: Vec<([f32; 3], f32, f32, u64)>,
+    /// How low plants reach, by place (they are not always drawn whole).
+    lowest: HashMap<[i32; 2], f32>,
     /// Floors that shine: the game puts mirror pictures of people on them.
     glossy: std::collections::HashSet<PieceKey>,
 }
@@ -301,14 +312,19 @@ impl Effects {
                 let shines = |tex| self.glossy.contains(&piece(tex, t));
                 let of = if d.textures[0].as_ref().is_some_and(shines) && level(t, s) {
                     GLOSSY
-                } else if look.grass && level(t, s) {
+                } else if look.grass {
                     GRASS
                 } else if look.stone {
                     STONE
                 } else {
                     0.0
                 };
-                corners.extend(t.iter().map(|v| corner(v, [kind, of, 0.0, 1.0])));
+                // (With how bright the game lights it, for a solid one: what a lamp adds to that.)
+                corners.extend(t.iter().map(|v| {
+                    let lit = bright(&[v.diffuse[0], v.diffuse[1], v.diffuse[2]]).min(1.0);
+                    let kind = if kind == 1.0 { 0.5 + 0.5 * lit } else { kind };
+                    corner(v, [kind, of, 0.0, 1.0])
+                }));
             }
             push(&mut pieces, d.textures[0].clone(), start, corners.len());
         }
@@ -359,6 +375,7 @@ impl Effects {
                     },
                 };
                 if no_light(t, look.mean, &waters, s) {
+                    self.touched(t, &waters, s);
                     continue;
                 }
                 let by = |v: &Vertex| {
@@ -374,6 +391,28 @@ impl Effects {
             }
             push(&mut pieces, d.textures[0].clone(), start, corners.len());
         }
+        // And lamps and flames the game draws as anything else.
+        for d in draws().filter(|d| !adds(d)) {
+            let Some(tex) = &d.textures[0] else { continue };
+            let start = corners.len() as u32;
+            for t in d.vertices.as_chunks::<3>().0.iter().filter(|t| inside(t)) {
+                let look = self.look(tex, t);
+                if look.lamp {
+                    // (It shines also where the game draws it dark, but not out of the black beyond.)
+                    let by = |v: &Vertex| {
+                        let c = [v.diffuse[0], v.diffuse[1], v.diffuse[2]];
+                        0.8 * (4.0 * bright(&c)).min(1.0)
+                    };
+                    corners.extend(t.iter().map(|v| {
+                        let c = 0.7 * by(v);
+                        corner(v, [c, c, c, 1.0])
+                    }));
+                    let hot = [1.2 * by(&t[0]); 4];
+                    gather(&mut found, t, look.mean, hot, s);
+                }
+            }
+            push(&mut pieces, Some(tex.clone()), start, corners.len());
+        }
         let light = first..pieces.len();
         self.settle(found, s, view);
 
@@ -384,11 +423,16 @@ impl Effects {
         let (tint, saturation, contrast) =
             MOODS[(s.number.clamp(1, MOODS.len() as u32) - 1) as usize];
         let toward = |v: f32| 1.0 + (v - 1.0) * much;
+        let mut drops = [[0.0; 4]; DROPS];
+        let rings = self.drops.len().min(DROPS);
+        for (to, (at, when, much, _)) in drops.iter_mut().zip(self.drops.iter().rev()) {
+            *to = [at[0], at[2], s.time - when, *much];
+        }
         let mut lights = [[0.0; 4]; 2 * LIGHTS];
         let mut n = 0;
         for l in &self.lamps {
             // As far as there is light: a lamp two tiles (some 208 each), a column of it four.
-            let reach = (400.0 + 0.8 * l.much.sqrt()).min(900.0);
+            let reach = (800.0 + 1.2 * l.much.sqrt()).min(1200.0);
             let at = to_camera(&l.place, s);
             let x = at[0] * s.scale / at[2].max(1.0) + s.centre[0];
             let y = at[1] * s.scale / at[2].max(1.0) + s.centre[1];
@@ -401,16 +445,10 @@ impl Effects {
             if out || n == LIGHTS {
                 continue;
             }
-            // On the ground as bright and of that colour as the game made it, where it did.
-            let color = match l.ground {
-                Some((_, times)) if times.iter().any(|t| *t > 0.5) => {
-                    times.map(|t| (t * 2.6).clamp(0.3, 16.0) * l.strength)
-                }
-                _ => {
-                    let bright = 3.2 * l.strength * l.much / (l.much + 2500.0);
-                    l.color.map(|c| c * bright)
-                }
-            };
+            // At least as bright as the game has the ground there, of that colour; and as any lamp is.
+            let own = 1.5 * l.much / (l.much + 1500.0);
+            let game = l.ground.map_or([0.0; 3], |g| g.1);
+            let color = [0, 1, 2].map(|c| (1.9 * game[c]).max(own * l.color[c]) * l.strength);
             lights[2 * n] = [at[0], at[1], at[2], reach];
             lights[2 * n + 1] = [color[0], color[1], color[2], 0.0];
             n += 1;
@@ -446,9 +484,10 @@ impl Effects {
                 on(2, contrast),
                 if only(3) || only(4) { n as f32 } else { 0.0 },
                 f32::from(u8::from(!water.is_empty())),
-                0.0,
+                rings as f32,
             ],
             lights,
+            drops,
         };
         let by = |n: u32| ((size.0 / n).max(1), (size.1 / n).max(1));
         // A phone's GPU and memory: what is where at half the size.
@@ -563,6 +602,7 @@ impl Effects {
             }
         }
         stones.smooth();
+        let plants = self.plants(world, s);
         let mut made = 0;
         for c in world.iter_mut() {
             let Command::Draw(d) = c else { continue };
@@ -582,7 +622,8 @@ impl Effects {
                 let flat = t[0].pos[2] == t[1].pos[2] && t[1].pos[2] == t[2].pos[2];
                 let round = look.stone && d.blend.is_none() && made < 24_000;
                 let new = if look.leaves && !flat {
-                    Some(t.map(|v| swayed(&v, s, much)).to_vec())
+                    let low = |v: &Vertex| plants.get(&Stones::key(v)).copied();
+                    Some(t.map(|v| swayed(&v, low(&v), s, much)).to_vec())
                 } else if round {
                     stones.divided(t, s, much)
                 } else {
@@ -689,6 +730,8 @@ impl Effects {
         if self.looks.len() > 8192 {
             self.looks.clear();
         }
+        let mid = |k: usize| (t[0].uv0[k] + t[1].uv0[k] + t[2].uv0[k]) / 3.0;
+        let known = || super::materials::material(tex.key.0, tex.key.1, [mid(0), mid(1)]);
         *self.looks.entry(key).or_insert_with(|| {
             let mut sum = [0u64; 3];
             let (mut n, mut blue, mut there, mut grey) = (0u64, 0u64, 0u64, 0u64);
@@ -717,12 +760,25 @@ impl Effects {
             let green = g > r * 1.12 && g > b * 1.25;
             let blossom = r > g * 1.45 && b > g * 1.1;
             let bright = r + g + b;
+            if let Some(m) = known() {
+                use super::materials::Material;
+                return Look {
+                    mean,
+                    water: m == Material::Water,
+                    leaves: m == Material::Plant,
+                    grass: m == Material::Grass,
+                    stone: m == Material::Stone,
+                    lamp: m == Material::Lamp,
+                };
+            }
+            // A page the table does not have (another edition's, a changed one).
             Look {
                 mean,
                 water: blue * 100 >= n * 92 && b > r * 1.2 && n > 64,
                 leaves: there * 100 < n * 92 && there * 100 > n * 15 && (green || blossom),
                 grass: whole && green && n > 256,
                 stone: whole && grey * 100 >= there * 60 && (0.4..2.3).contains(&bright) && n > 256,
+                lamp: false,
             }
         })
     }
@@ -734,7 +790,10 @@ impl Effects {
         // Another level, or another place in it.
         if far(&self.camera, &s.camera) > 16_000.0 {
             self.lamps.clear();
+            self.drops.clear();
+            self.lowest.clear();
         }
+        self.drops.retain(|d| (0.0..4.0).contains(&(s.time - d.1)));
         self.camera = s.camera;
         for l in found {
             let place = to_world(&l.at, s);
@@ -791,6 +850,95 @@ impl Effects {
         self.lamps.truncate(4 * LIGHTS);
     }
 
+    /// The game shows a ring or a splash on water: something touched it there.
+    fn touched(&mut self, t: &[Vertex; 3], waters: &[[Vertex; 3]], s: &Scene) {
+        let mid = [0, 1, 2].map(|k| (t[0].pos[k] + t[1].pos[k] + t[2].pos[k]) / 3.0);
+        if !waters.iter().any(|w| over(&mid, w, 0.04)) {
+            return;
+        }
+        // (A ring is a square of two triangles: its middle is that of their longest side.)
+        let p = t.map(|v| to_world(&seen(&v, s), s));
+        let sides = [(0, 1), (1, 2), (2, 0)];
+        let long = |&(a, b): &(usize, usize)| far(&p[a], &p[b]);
+        let Some((a, b)) = sides.into_iter().max_by(|x, y| long(x).total_cmp(&long(y))) else {
+            return;
+        };
+        let at = [0, 1, 2].map(|k| (p[a][k] + p[b][k]) / 2.0);
+        let away = |d: &[f32; 3]| ((d[0] - at[0]).powi(2) + (d[2] - at[2]).powi(2)).sqrt();
+        let frame = self.frame;
+        if let Some(d) = (self.drops.iter_mut())
+            .find(|d| away(&d.0) < 380.0 && (d.3 + 8 > frame || s.time - d.1 < 0.3))
+        {
+            d.3 = frame;
+            return;
+        }
+        // The first touch, a leap into it, makes more of a wave than a step in it.
+        let calm = !(self.drops.iter()).any(|d| away(&d.0) < 5000.0 && s.time - d.1 < 1.5);
+        self.drops
+            .push((at, s.time, if calm { 2.4 } else { 1.0 }, frame));
+        if self.drops.len() > 4 * DROPS {
+            self.drops.remove(0);
+        }
+    }
+
+    /// How low each of the plants reaches that the leaves of `world` belong to, by their corners.
+    fn plants(&mut self, world: &[Command], s: &Scene) -> HashMap<Place, f32> {
+        let mut at: HashMap<Place, usize> = HashMap::new();
+        let mut up: Vec<usize> = Vec::new();
+        let mut low: Vec<f32> = Vec::new();
+        let mut cells: Vec<([i32; 2], usize)> = Vec::new();
+        fn root(up: &mut [usize], mut i: usize) -> usize {
+            while up[i] != i {
+                up[i] = up[up[i]];
+                i = up[i];
+            }
+            i
+        }
+        for c in world {
+            let Command::Draw(d) = c else { continue };
+            let Some(tex) = &d.textures[0] else { continue };
+            for t in d.vertices.as_chunks::<3>().0 {
+                if !in_world_depth(t, s) || !self.look(tex, t).leaves {
+                    continue;
+                }
+                let mut one = None;
+                for v in t {
+                    let w = to_world(&seen(v, s), s);
+                    let i = *at.entry(Stones::key(v)).or_insert_with(|| {
+                        up.push(up.len());
+                        low.push(w[1]);
+                        up.len() - 1
+                    });
+                    let i = root(&mut up, i);
+                    let cell = [w[0], w[2]].map(|v| (v / 512.0).floor() as i32);
+                    if let Some(one) = one {
+                        let one = root(&mut up, one);
+                        low[one] = low[one].min(low[i]);
+                        up[i] = one;
+                    } else {
+                        cells.push((cell, i));
+                    }
+                    one = Some(i);
+                }
+            }
+        }
+        // As low as it was once seen to reach there.
+        for (cell, i) in &cells {
+            let i = root(&mut up, *i);
+            if let Some(l) = self.lowest.get(cell) {
+                low[i] = low[i].min(*l);
+            }
+        }
+        for (cell, i) in &cells {
+            let l = low[root(&mut up, *i)];
+            let e = self.lowest.entry(*cell).or_insert(l);
+            *e = e.min(l);
+        }
+        at.into_iter()
+            .map(|(k, i)| (k, low[root(&mut up, i)]))
+            .collect()
+    }
+
     /// How the game lights the ground around each lamp: by whole tiles, in squares.
     fn look_at_ground(&mut self, world: &[Command], s: &Scene) {
         let lamps: Vec<[f32; 3]> = self.lamps.iter().map(|k| to_camera(&k.place, s)).collect();
@@ -829,8 +977,8 @@ impl Effects {
             // (The darker half's middle: other lamps may stand there.)
             away.sort_by(|a, b| bright(a).total_cmp(&bright(b)));
             let base = away[away.len() * 3 / 10];
-            let times = [0, 1, 2].map(|c| (most[c] / base[c].max(0.05) - 1.0).max(0.0));
-            let new = (base, times);
+            let more = [0, 1, 2].map(|c| (most[c] - base[c]).max(0.0));
+            let new = (base, more);
             k.ground = Some(match k.ground {
                 Some((b, t)) => (
                     [0, 1, 2].map(|c| b[c] + (new.0[c] - b[c]) * 0.08),
@@ -847,19 +995,21 @@ fn in_world_depth(t: &[Vertex; 3], s: &Scene) -> bool {
         .all(|v| (s.world[0]..s.world[1]).contains(&v.pos[2]))
 }
 
-/// A corner of leaves in the wind: farther the higher it is above the ground the hero stands on, and
-/// all corners at one place alike, so that nothing tears.
-fn swayed(v: &Vertex, s: &Scene, much: f32) -> Vertex {
+/// A corner of leaves in the wind: farther the higher it is above the plant's foot (`low`), and all corners at one place alike, so that nothing tears.
+fn swayed(v: &Vertex, low: Option<f32>, s: &Scene, much: f32) -> Vertex {
     let p = seen(v, s);
     let world = to_world(&p, s);
-    let high = (world[1] - s.camera[1]).clamp(0.0, 2600.0);
+    let high = (world[1] - low.unwrap_or(s.camera[1])).clamp(0.0, 2600.0);
     let (x, z) = (world[0], world[2]);
-    let t = s.time;
+    // A storm bends more than it hastens (and leans the plant away from it).
+    let t = s.time * s.wind.sqrt();
     // Gusts that go over the land, and a flutter of each twig.
     let gust = (t * 0.9 + x * 0.0009 + z * 0.0006).sin() * 0.5 + 0.7;
     let wave = (t * 1.9 + x * 0.0021 + z * 0.0017).sin() * gust
         + 0.35 * (t * 4.7 + x * 0.013 + world[1] * 0.011).sin();
-    let wide = (6.0 + 0.055 * high) * much * wave;
+    let lean = 0.35 * (s.wind - 1.0) * gust;
+    // (Its foot stands still.)
+    let wide = 0.06 * high * much * (wave * s.wind.sqrt() + lean);
     let d = [wide, 0.12 * wide * (t * 2.6 + z * 0.01).cos(), wide * 0.45];
     let by = [0, 1, 2].map(|r| (0..3).map(|c| s.turn[r][c] * d[c]).sum::<f32>() * s.shrink);
     put([p[0] + by[0], p[1] + by[1], p[2] + by[2]], v, s)
@@ -1199,6 +1349,7 @@ mod tests {
             shrink: 0.1,
             away: [0.0, 0.0, 2000.0],
             camera: [0.0; 3],
+            wind: 1.0,
         }
     }
 

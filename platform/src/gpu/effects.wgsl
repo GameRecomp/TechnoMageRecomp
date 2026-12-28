@@ -26,6 +26,8 @@ struct Fx {
     grass: vec4<f32>,
     // Each light: where the camera sees it and how far it reaches; its colour.
     lights: array<vec4<f32>, 32>,
+    // Where water was touched (x and z in the world), how long ago and how much; `more.w` of them.
+    drops: array<vec4<f32>, 12>,
 };
 @group(0) @binding(0) var<uniform> fx: Fx;
 @group(0) @binding(1) var t1: texture_2d<f32>;
@@ -67,8 +69,8 @@ fn vs_draw(
 }
 
 // --- What is where: the depth in 16 bits, what it is made of (a quarter grass, a half stone, 1
-// a shining floor), and the kind (0
-// nothing, a third a flat picture, 1 solid) ---
+// a shining floor), and the kind (0 nothing, a third a flat picture, from a half on solid: a half, and a
+// half of how bright the game lights it) ---
 
 @fragment
 fn fs_info(i: Drawn) -> @location(0) vec4<f32> {
@@ -169,7 +171,7 @@ const REACH: f32 = 90.0;
 fn fs_shade(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
     let at = f.xy / fx.size.xy;
     let i = place(t1, at);
-    if i.w < 0.9 {
+    if i.w < 0.45 {
         return vec4<f32>(1.0);
     }
     let p = i.xyz;
@@ -183,7 +185,7 @@ fn fs_shade(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
         let a = turn + f32(k) * 2.3999632;
         let there = at + vec2<f32>(cos(a), sin(a)) * r * wide;
         let j = place(t1, there);
-        if j.w < 0.9 || there.x < 0.0 || there.y < 0.0 || there.x > 1.0 || there.y > 1.0 {
+        if j.w < 0.45 || there.x < 0.0 || there.y < 0.0 || there.x > 1.0 || there.y > 1.0 {
             continue;
         }
         let v = j.xyz - p;
@@ -244,7 +246,7 @@ fn fs_lit(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
         return vec4<f32>(0.0);
     }
     let p = i.xyz;
-    let solid = i.w > 0.9;
+    let solid = i.w > 0.45;
     var dir = vec3<f32>(0.0);
     if solid {
         dir = facing(t1, at, 5.0 / fx.view.xy);
@@ -261,15 +263,18 @@ fn fs_lit(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
         // As light falls off, and gently to nothing at its reach.
         let e = far / l.w;
         let ends = (1.0 - e * e) * (1.0 - e * e);
-        let near = ends / (1.0 + 5.0 * e * e);
+        let near = ends / (1.0 + 4.5 * e * e);
         // (A flat picture has no direction: lit from all sides. And light comes round a little.)
         let faces = select(0.6, 0.35 + 0.65 * max(dot(dir, to) / (far + 1.0), 0.0), solid);
         var open = 1.0;
-        if k < 6 && near > 0.03 {
+        if k < 10 && near > 0.03 {
             open = lit_from(p, to, n);
         }
         sum += fx.lights[2 * k + 1].rgb * near * faces * open;
     }
+    // (Many lamps beside each other are not as bright as all of them together.)
+    let most = max(sum.r, max(sum.g, sum.b));
+    sum /= 1.0 + 0.35 * max(most - 0.6, 0.0);
     return vec4<f32>(sum / 8.0, 1.0);
 }
 
@@ -333,6 +338,23 @@ fn slope(at: vec2<f32>, t: f32) -> vec2<f32> {
         p = p * 1.62 + d.yx * c * 0.55;
         high *= 0.86;
         a += 2.17;
+    }
+    return sum;
+}
+
+// The slope of the rings that spread from where the water was touched.
+fn rings(at: vec2<f32>) -> vec2<f32> {
+    var sum = vec2<f32>(0.0);
+    for (var k = 0; k < i32(fx.more.w); k++) {
+        let d = fx.drops[k];
+        let to = at - d.xy;
+        let far = length(to);
+        let age = d.z;
+        // Three waves behind each other that run outward, wider and flatter with time.
+        let wide = 210.0 + 110.0 * age;
+        let off = (far - 1700.0 * age) / wide;
+        let there = exp(-off * off * 0.5) * exp(-1.1 * age) * smoothstep(0.0, 160.0, far);
+        sum += to / max(far, 1.0) * cos(off * 3.6) * there * d.w * 0.42;
     }
     return sum;
 }
@@ -416,7 +438,8 @@ fn water(at: vec2<f32>, surface: f32, ground: vec3<f32>, known: bool, alone: boo
     let t = fx.lens.w;
     let p = seen(at, surface);
     let w = in_world(p).xz;
-    let s = slope(w, t);
+    let touch = rings(w);
+    let s = slope(w, t) + touch;
     let up = normalize(vec3<f32>(-s.x, 1.0, -s.y));
     let dir = as_seen(up);
     let deep = select(450.0, max(ground.z - p.z, 0.0), known);
@@ -465,6 +488,9 @@ fn water(at: vec2<f32>, surface: f32, ground: vec3<f32>, known: bool, alone: boo
     let glint = pow(max(dot(spark, half_), 0.0), 700.0);
     c += vec3<f32>(1.0, 0.97, 0.88) * glint * min(light * light * 2.5, 0.8);
 
+    // The rings' crests.
+    c += (vec3<f32>(0.75, 0.90, 1.0) * light + 0.03) * min(length(touch) * 1.3, 0.8);
+
     // Foam where it meets the shore (what borders it lies as near), lapping.
     var shore = 0.0;
     for (var k = 0; k < 8; k++) {
@@ -473,7 +499,7 @@ fn water(at: vec2<f32>, surface: f32, ground: vec3<f32>, known: bool, alone: boo
         let there = at + vec2<f32>(cos(a), sin(a)) * r / fx.view.xy;
         if texel(t5, there).a < 0.5 {
             let b = place(t2, there);
-            shore += select(0.0, 1.0, b.w > 0.9 && abs(b.z - p.z) < 45.0);
+            shore += select(0.0, 1.0, b.w > 0.45 && abs(b.z - p.z) < 45.0);
         }
     }
     let lap = 0.5 + 0.5 * sin(t * 1.1 + w.x * 0.004 + w.y * 0.003);
@@ -495,39 +521,82 @@ fn green(c: vec3<f32>) -> f32 {
     return smoothstep(0.02, 0.12, (c.g - max(c.r * 1.05, c.b * 1.2)) / (c.g + 0.02));
 }
 
+// Two numbers of 0..1 for a blade.
+fn blade(c: vec2<f32>) -> vec2<f32> {
+    var p = fract(c.xyx * vec3<f32>(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.xx + p.yz) * p.zy);
+}
+
 // Grass on the ground at `at` (`p`): blades that stand on it. The look goes down through heights above the
 // ground; where it meets a blade, that has the colour of the ground it grows from, darker at its foot,
-// lighter at its tip, and the wind bends it.
+// lighter at its tip, and the wind bends it. They stand in no rows, their edges are as soft as a pixel is
+// wide, and where a pixel holds a whole blade only the ground's colour is left: else they make a moire.
 fn blades(at: vec2<f32>, p: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
     let w = in_world(p);
     let look = normalize(w - in_world(vec3<f32>(0.0)));
     let down = max(-look.y, 0.25);
     let t = fx.lens.w;
     let wind = sin(t * 1.3 + w.x * 0.0016 + w.z * 0.0011) + 0.4 * sin(t * 3.1 + w.x * 0.006);
-    let tall = 210.0;
-    var out = c * 0.80;
+    let tall = 270.0;
+    let wide = 118.0;
+    // How much of a blade's room a pixel covers (more along the look, which meets the ground aslant).
+    let pixel = p.z / fx.lens.x * fx.away.w * max(fx.view.x / fx.size.x, 1.0) / wide / sqrt(down);
+    let fine = 1.0 - smoothstep(0.22, 0.60, pixel);
+    // Tufts: broad and soft, so that the ground is not even where the blades are not seen.
+    let tuft = sin(w.x * 0.0083 + 1.7 * sin(w.z * 0.0061)) * sin(w.z * 0.0097 + 1.3 * sin(w.x * 0.0047));
+    let g0 = green(c);
+    let plain = c * (1.0 + 0.07 * tuft * g0);
+    if fine <= 0.0 {
+        return plain;
+    }
+    var sum = vec3<f32>(0.0);
+    var open = 1.0;
     for (var k = 0; k < 7; k++) {
         let h = 1.0 - (f32(k) + 0.5) / 7.0;
-        let q = w.xz - look.xz / down * h * tall + vec2<f32>(34.0, 16.0) * wind * h * h;
-        let n = floor(q / 42.0);
-        let own = cell(n);
-        // As high as its number says, thinner to the tip.
-        let off = length(q / 42.0 - n - 0.5 - (own - 0.5) * 0.4);
-        if own.x * 0.6 + 0.4 > h && off < 0.55 * (1.15 - h) {
-            let root = (n + own) * 42.0;
+        let g = w.xz - look.xz / down * h * tall + vec2<f32>(34.0, 16.0) * wind * h * h;
+        // Turned and bent: no row lies along the tiles or the screen.
+        let b = g + 31.0 * sin(g.yx * vec2<f32>(0.0131, 0.0113) + vec2<f32>(0.0, 2.1));
+        let q = vec2<f32>(b.x * 0.829 - b.y * 0.559, b.x * 0.559 + b.y * 0.829) / wide;
+        let corner = floor(q - 0.5);
+        var most = 0.0;
+        var own = vec2<f32>(0.0);
+        var foot = vec2<f32>(0.0);
+        for (var j = 0; j < 4; j++) {
+            let n = corner + vec2<f32>(f32(j & 1), f32(j >> 1u));
+            let r = blade(n);
+            let to = n + 0.5 + (r - 0.5) * 0.8 - q;
+            // As high as its number says, thinner to the tip.
+            let there = smoothstep(-0.10, 0.10, fract(r.x * 7.0 + r.y) * 0.7 + 0.3 - h);
+            let soft = 0.10 + pixel * 0.7;
+            let cover = there * (1.0 - smoothstep(-soft, soft, length(to) - 0.46 * (1.15 - h)));
+            if cover > most {
+                most = cover;
+                own = r;
+                foot = to * wide;
+            }
+        }
+        if most > 0.02 {
+            // The ground it grows from (`foot` turned back).
+            let root = g + vec2<f32>(foot.x * 0.829 + foot.y * 0.559, foot.y * 0.829 - foot.x * 0.559);
             let r = as_seen(vec3<f32>(root.x, w.y, root.y) - vec3<f32>(fx.turn[0].w, fx.turn[1].w, fx.turn[2].w));
             let v = r / fx.away.w + fx.away.xyz;
             let there = (v.xy * fx.lens.x / max(v.z, 1.0) + fx.lens.yz + 0.5) / fx.view.xy;
             let ground = texel(t1, there).rgb;
-            if green(ground) > 0.3 {
-                // Velvet: the tips catch the light, more where one looks along them.
-                let sheen = h * h * (0.35 + 0.25 * own.y + 0.18 * wind) * (1.6 - down);
-                out = ground * (0.62 + 0.80 * h) + vec3<f32>(0.75, 1.0, 0.45) * ground.g * sheen * 0.6;
+            let stuff = texel(t2, there).b;
+            let grows = most * smoothstep(0.15, 0.45, green(ground)) * select(0.0, 1.0, stuff > 0.15 && stuff < 0.4);
+            // Velvet: the tips catch the light, more where one looks along them.
+            let sheen = h * h * (0.30 + 0.20 * own.y + 0.15 * wind) * (1.6 - down);
+            let color = ground * (0.72 + 0.56 * h) + vec3<f32>(0.75, 1.0, 0.45) * ground.g * sheen * 0.5;
+            sum += color * grows * open;
+            open *= 1.0 - grows;
+            if open < 0.04 {
                 break;
             }
         }
     }
-    return out;
+    let grass = sum * (1.0 + 0.07 * tuft) + c * mix(1.0, 0.82, g0) * open;
+    return mix(plain, grass, fine);
 }
 
 // The relief of a stone's own pattern: what is light stands out, lit from above.
@@ -607,15 +676,22 @@ fn fs_whole(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
         }
     }
     // Grass and stone: `i.b` is what the surface is made of.
-    if i.a > 0.9 && !wet {
+    if i.a > 0.45 && !wet {
         if i.b > 0.75 && fx.grass.y > 0.0 {
             c = floor_(at, p, c, n);
         } else if i.b > 0.4 {
             c *= 1.0 + relief(at) * fx.grass.y;
         } else if i.b > 0.15 && fx.grass.x > 0.0 {
+            // Stones between it as stones, and its blades lean over a path's border.
             let g = green(c);
-            if g > 0.0 {
-                c = mix(c, blades(at, p, c), g * fx.grass.x);
+            var near = g;
+            for (var k = 0; k < 4 && near <= 0.0; k++) {
+                let o = vec2<f32>(f32(k - 1) * 5.0 * f32(k & 1), 7.0 + 7.0 * f32(k >> 1u));
+                near = green(texel(t1, at + o / fx.view.xy * fx.view.y / 1080.0).rgb);
+            }
+            c *= 1.0 + relief(at) * fx.grass.y * (1.0 - g);
+            if near > 0.0 {
+                c = mix(c, blades(at, p, c), fx.grass.x);
             }
         }
     }
@@ -625,18 +701,21 @@ fn fs_whole(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
 
     // The shade, not where light lies over it.
     let shade = textureSampleLevel(t4, smooth_, at, 0.0).r;
-    if i.a > 0.9 && !wet {
+    if i.a > 0.45 && !wet {
         c *= mix(1.0, shade, fx.amount.y * (1.0 - min(glows * 1.5, 1.0)));
     }
 
-    // What the lamps throw on it: more of its own colour, in theirs.
+    // What the lamps throw on it: its own colour, in theirs.
     if i.a > 0.1 && fx.more.y > 0.5 {
         // (Water takes little of it: it mirrors the lamp.)
         let lit = textureSampleLevel(t6, smooth_, at, 0.0).rgb * 8.0 * fx.amount.z * select(1.0, 0.18, wet);
         let bright = dot(c, vec3<f32>(0.3, 0.6, 0.1));
-        let much = lit * (c + 0.012 + bright * 0.10);
+        // What it would be in full light: the game's own light taken out.
+        let game = select(0.7, max(i.a * 2.0 - 1.0, 0.10), i.a > 0.45);
+        let full = min(c / game + 0.01, vec3<f32>(1.0));
+        let much = lit * full;
         // (What is bright already takes less.)
-        c += much / (1.0 + max(much.r, max(much.g, much.b)) * 0.7) * (1.0 - 0.6 * bright);
+        c += much / (1.0 + max(much.r, max(much.g, much.b)) * 0.55) * (1.0 - 0.7 * bright);
         if wet || i.b > 0.75 {
             // Their path on waves and shining floors.
             if !wet {
