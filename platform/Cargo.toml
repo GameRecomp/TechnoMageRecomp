@@ -12,6 +12,8 @@ publish.workspace = true
 default = []
 # The GPU renderer (wgpu, offscreen): Direct3D's pixel pipeline.
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
+# The browser's renderer (WebGL2, `web/gl.js`): the extended graphics' shaders made GLSL (`build.rs`).
+webgl = ["gpu", "dep:naga"]
 # The game's backend: a Bevy window with the frames, input and audio.
 # (wgpu and pollster: it picks the window's graphics backend before Bevy starts.)
 bevy = ["dep:bevy", "dep:blake3", "dep:wgpu", "dep:pollster", "dep:libloading", "dep:winit"]
@@ -38,6 +40,10 @@ bevy = { version = "0.20.1", optional = true, default-features = false, features
 # Bevy's asset hashing: the portable Rust implementation, not the C and assembly one that
 # blake3 builds with cc otherwise (Rust only, docs/PLAN.md).
 blake3 = { version = "1", optional = true, default-features = false, features = ["pure", "std"] }
+
+# wgpu's own shader translator, when this is built: WGSL to WebGL2's GLSL.
+[build-dependencies]
+naga = { version = "30.0.2", optional = true, features = ["wgsl-in", "glsl-out"] }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

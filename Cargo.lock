@@ -4616,6 +4616,7 @@ dependencies = [
  "jni 0.21.1",
  "libc",
  "libloading",
+ "naga",
  "objc2-avf-audio",
  "objc2-game-controller",
  "pollster",

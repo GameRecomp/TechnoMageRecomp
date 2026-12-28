@@ -504,6 +504,8 @@ pub struct Renderer {
     binds: HashMap<BindKey, (wgpu::BindGroup, u64)>,
     /// The target kept on the GPU (see `resident`).
     resident: Option<resident::Resident>,
+    /// The extended graphics, once they were on.
+    pub(super) extended: Option<Box<super::effects_native::Extended>>,
 }
 
 impl Renderer {
@@ -661,6 +663,7 @@ impl Renderer {
             belt: None,
             rims: Vec::new(),
             binds: HashMap::new(),
+            extended: None,
             samplers: HashMap::new(),
             white,
             target: None,
@@ -747,6 +750,30 @@ impl Renderer {
                 cache: None,
             })
         })
+    }
+
+    /// For the extended graphics (`effects_native`): the device and its queue, the target's picture
+    /// and another in its place, a texture of the game's with its sampler, a white one.
+    pub(super) fn gpu(&self) -> (wgpu::Device, wgpu::Queue) {
+        (self.device.clone(), self.queue.clone())
+    }
+
+    pub(super) fn target_color(&self) -> Option<wgpu::Texture> {
+        self.target.as_ref().map(|t| t.color.clone())
+    }
+
+    pub(super) fn set_target_color(&mut self, color: wgpu::Texture) {
+        if let Some(t) = self.target.as_mut() {
+            t.color = color;
+        }
+    }
+
+    pub(super) fn game_texture(&mut self, t: &Texture) -> (wgpu::TextureView, wgpu::Sampler) {
+        (self.texture_view(t), self.sampler(t.bilinear, t.clamp))
+    }
+
+    pub(super) fn white_view(&self) -> wgpu::TextureView {
+        self.white.clone()
     }
 
     /// Work to hand to the GPU with the next `submit`.

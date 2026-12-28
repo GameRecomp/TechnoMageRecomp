@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 [target.'cfg(target_family = "wasm")'.dependencies]
 rc-runtime.workspace = true
 rc-hle = { workspace = true, features = ["gpu"] }
-rc-platform = { workspace = true, features = ["gpu"] }
+rc-platform = { workspace = true, features = ["gpu", "webgl"] }
 rc-viewer.workspace = true
 technomage-save = { path = "../technomage-save", default-features = false }
 

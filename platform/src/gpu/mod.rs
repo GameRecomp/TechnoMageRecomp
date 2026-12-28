@@ -27,6 +27,13 @@ pub static LAST_RENDER: std::sync::Mutex<[u64; 4]> = std::sync::Mutex::new([0; 4
 /// the GPU's share of a frame).
 pub static LAST_PRESENT_WAIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+#[cfg(not(target_os = "vita"))]
+#[cfg_attr(target_os = "horizon", allow(dead_code))]
+pub mod effects;
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
+mod effects_native;
+#[cfg(target_family = "wasm")]
+mod effects_web;
 mod guest;
 pub use guest::Guest;
 #[cfg(not(any(target_family = "wasm", target_os = "vita")))]
@@ -579,6 +586,27 @@ pub(crate) fn rims(tris: &[Vertex], d: f32, fill: f32, out: &mut Vec<Vertex>) {
         if fill > 0.0 {
             out.extend(filling);
         }
+    }
+}
+
+/// A draw of nothing, for tests to fill.
+#[cfg(test)]
+fn empty_draw() -> Draw {
+    Draw {
+        vertices: Vec::new(),
+        textures: [None, None],
+        stages: Vec::new(),
+        factor: [1.0; 4],
+        specular_add: false,
+        keyed: false,
+        alpha_test: None,
+        blend: None,
+        depth: None,
+        fog: None,
+        pixel_exact: false,
+        enlarged: 1,
+        target_alpha: false,
+        fill: 0.0,
     }
 }
 

@@ -593,7 +593,19 @@ impl Renderer {
         background: Option<&[u8]>,
         commands: &[crate::gpu::Command],
     ) {
-        let _ = self.render_inner(size.0, size.1, view, background, commands, false);
+        match crate::gpu::effects::wanted(commands) {
+            // The world, the extended graphics over it, then the interface over that.
+            Some((world, front, scene)) => {
+                let _ = self.render_inner(size.0, size.1, view, background, &world, false);
+                self.extend(&world, view, &scene);
+                if !front.is_empty() {
+                    let _ = self.render_inner(size.0, size.1, view, None, &front, false);
+                }
+            }
+            None => {
+                let _ = self.render_inner(size.0, size.1, view, background, commands, false);
+            }
+        }
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());

@@ -591,7 +591,132 @@ export function createGL(memory) {
     gl.colorMask(true, true, true, true);
   }
 
+  // The extended graphics (platform/src/gpu/effects_web.rs has the words' format): programs made of
+  // the runtime's shaders, pictures by number, the triangles in a vertex array of their own.
+  const extend = { programs: [], slots: [], depth: null, vao: null, vbuf: null, ubuf: null, smooth: null };
+  const WORLD = 1;
+  const WHOLE = 2;
+
+  function extendInit() {
+    extend.vao = gl.createVertexArray();
+    extend.vbuf = gl.createBuffer();
+    extend.ubuf = gl.createBuffer();
+    gl.bindVertexArray(extend.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, extend.vbuf);
+    [[3, 0], [2, 12], [4, 20]].forEach(([n, at], i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, n, gl.FLOAT, false, 36, at);
+    });
+    gl.bindVertexArray(null);
+    extend.smooth = gl.createSampler();
+    for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.samplerParameteri(extend.smooth, f, gl.LINEAR);
+    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.samplerParameteri(extend.smooth, w, gl.CLAMP_TO_EDGE);
+  }
+
+  function extendPass(words, p) {
+    const [entry, to, w, h] = words.subarray(p, p + 4);
+    const from = words.subarray(p + 4, p + 9);
+    const flags = words[p + 9];
+    const n = words[p + 10];
+    const pieces = p + 11;
+    const uniforms = pieces + 4 * n;
+    const prog = extend.programs[entry];
+    const out = extend.slots[to] = picture(extend.slots[to], w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo);
+    if (flags & 2) {
+      const d = extend.depth;
+      if (!d || d.w !== w || d.h !== h) {
+        if (d) gl.deleteRenderbuffer(d.buf);
+        extend.depth = { buf: gl.createRenderbuffer(), w, h };
+        gl.bindRenderbuffer(gl.RENDERBUFFER, extend.depth.buf);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      }
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, extend.depth.buf);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+    } else {
+      gl.disable(gl.DEPTH_TEST);
+    }
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1);
+    gl.clear(gl.COLOR_BUFFER_BIT | (flags & 2 ? gl.DEPTH_BUFFER_BIT : 0));
+    if (flags & 1) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+    } else {
+      gl.disable(gl.BLEND);
+    }
+    gl.useProgram(prog);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, extend.ubuf);
+    gl.bufferData(gl.UNIFORM_BUFFER, words.subarray(uniforms, uniforms + 156), gl.STREAM_DRAW);
+    for (let i = 0; i < 5; i += 1) {
+      const slot = from[i];
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, slot === WORLD ? color : (extend.slots[slot] && slot ? extend.slots[slot].tex : white));
+      gl.bindSampler(i, extend.smooth);
+    }
+    if (n) {
+      gl.bindVertexArray(extend.vao);
+      gl.bindSampler(0, null);
+      for (let i = 0; i < n; i += 1) {
+        const [id, tf, first, count] = words.subarray(pieces + 4 * i, pieces + 4 * i + 4);
+        bindTexture(0, id, tf);
+        gl.drawArrays(gl.TRIANGLES, first, count);
+      }
+    } else if (entry > 2) {
+      gl.bindVertexArray(pvao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.bindVertexArray(null);
+    return uniforms + 156;
+  }
+
   const imports = {
+    gl_extend_program(i, vs, vsLen, fs, fsLen, names, namesLen) {
+      const text = (at, len) => new TextDecoder().decode(new Uint8Array(memory().buffer, at, len).slice());
+      try {
+        if (!extend.vao) extendInit();
+        const p = gl.createProgram();
+        gl.attachShader(p, compile(gl.VERTEX_SHADER, text(vs, vsLen)));
+        gl.attachShader(p, compile(gl.FRAGMENT_SHADER, text(fs, fsLen)));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+        const [vb, fb, ...textures] = text(names, namesLen).split(',');
+        for (const b of [vb, fb]) {
+          const at = b ? gl.getUniformBlockIndex(p, b) : gl.INVALID_INDEX;
+          if (at !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, at, 0);
+        }
+        gl.useProgram(p);
+        textures.forEach((name, unit) => {
+          if (name) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+        });
+        extend.programs[i] = p;
+        return 1;
+      } catch (e) {
+        console.warn('extended graphics:', e);
+        return 0;
+      }
+    },
+    gl_extend(corners, len, at, passes) {
+      const buf = memory().buffer;
+      gl.bindBuffer(gl.ARRAY_BUFFER, extend.vbuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf, corners, len), gl.STREAM_DRAW);
+      const words = new Uint32Array(buf, at);
+      gl.colorMask(true, true, true, true);
+      let p = 0;
+      for (let i = 0; i < passes; i += 1) p = extendPass(words, p);
+      for (let i = 0; i < 5; i += 1) gl.bindSampler(i, null);
+      gl.disable(gl.BLEND);
+      // The whole picture is the target now, the old one its picture for the next time.
+      const whole = extend.slots[WHOLE];
+      [whole.tex, color] = [color, whole.tex];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, whole.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, whole.tex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
+    },
     gl_init: () => (gl ? 1 : init()),
     gl_max_texture: () => (gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 2048),
     gl_texture(id, w, h, ptr) {

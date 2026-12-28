@@ -268,6 +268,10 @@ const KEY_REFINE: &str = "RC_REFINE";
 const KEY_SMOOTH_TEXTURES: &str = "RC_SMOOTH_TEX";
 const KEY_SMOOTH_FONTS: &str = "RC_SMOOTH_FONT";
 const KEY_STEADY: &str = "RC_STEADY";
+const KEY_MORE_GRAPHICS: &str = "RC_MORE_GRAPHICS";
+const KEY_OFF: &str = "RC_OFF";
+const KEY_SUBTLE: &str = "RC_SUBTLE";
+const KEY_FULL: &str = "RC_FULL";
 const KEY_VERSION: &str = "RC_VERSION";
 const KEY_BUILT: &str = "RC_BUILT";
 const KEY_COMMIT: &str = "RC_COMMIT";
@@ -564,6 +568,37 @@ const TEXTS: &[(&str, [&str; 7])] = &[
             "Polígonos estables",
             "Stabiele polygonen",
             "Stabilni polygony",
+        ],
+    ),
+    (
+        KEY_MORE_GRAPHICS,
+        [
+            "Erweiterte Grafik",
+            "Extended graphics",
+            "Graphismes étendus",
+            "Grafica estesa",
+            "Gráficos ampliados",
+            "Uitgebreide graphics",
+            "Rozsirena grafika",
+        ],
+    ),
+    (KEY_OFF, ["Aus", "Off", "Non", "No", "No", "Uit", "Ne"]),
+    (
+        KEY_SUBTLE,
+        [
+            "Dezent", "Subtle", "Discrets", "Leggera", "Sutiles", "Subtiel", "Jemna",
+        ],
+    ),
+    (
+        KEY_FULL,
+        [
+            "Voll",
+            "Full",
+            "Complets",
+            "Completa",
+            "Completos",
+            "Volledig",
+            "Plna",
         ],
     ),
     (
@@ -1512,8 +1547,14 @@ const GRAPHICS: [Switch; 5] = [
     },
 ];
 
-/// The refining page's switches (no line above them).
-const REFINE: [Switch; 3] = [
+/// The refining page's switches (no line above them); the last one not where there are no extended
+/// graphics.
+const REFINE: &[Switch] = if rc_platform::render::HAS_EXTENDED {
+    &REFINING
+} else {
+    REFINING.split_at(REFINING.len() - 1).0
+};
+const REFINING: [Switch; 4] = [
     Switch {
         key: KEY_SMOOTH_TEXTURES,
         name: "smooth_textures",
@@ -1546,6 +1587,18 @@ const REFINE: [Switch; 3] = [
         levels: 2,
         count: None,
         values: &[],
+        act: None,
+        changed: None,
+        text: None,
+    },
+    Switch {
+        key: KEY_MORE_GRAPHICS,
+        name: "extended_graphics",
+        get: rc_platform::render::extended,
+        set: rc_platform::render::set_extended,
+        levels: 3,
+        count: None,
+        values: &[KEY_OFF, KEY_SUBTLE, KEY_FULL],
         act: None,
         changed: None,
         text: None,
@@ -1768,7 +1821,7 @@ const SWITCHES_MAX: usize = 5;
 fn switches(page: Page) -> &'static [Switch] {
     match page {
         Page::Graphics => &GRAPHICS,
-        Page::Refine => &REFINE,
+        Page::Refine => REFINE,
         Page::Info => &INFO,
         Page::Dev => &DEV,
     }
@@ -2573,6 +2626,7 @@ fn draw_ot(c: &mut Cpu) {
     let m = c.mem();
     crate::controls::note_key_pictures(m, arg(c, 0), rc_hle::ddraw::margin() as i32);
     let last = arg(c, 0);
+    crate::steady::tell_scene(m);
     crate::steady::draw(m, |spans| corners_in(m, last, spans), || draw_split(c));
     let Some((prims, x, y)) = POINTER.lock().expect("pointer").take() else {
         return;
@@ -3133,6 +3187,7 @@ macro_rules! world_fns {
                     });
                 } else if WORLD[$i] == GEOMETRY {
                     crate::steady::level(|| call_original(c, GEOMETRY));
+                    crate::steady::note_lens(c.mem());
                 } else {
                     call_original(c, WORLD[$i]);
                 }
@@ -3859,7 +3914,7 @@ const COMPASS_BOTTOM: i32 = 130;
 
 /// The radar's (a tool, in the bottom right corner): a model as the compass, in the world's
 /// first buckets and the one after the compass's (its disc), and the top of its corner.
-const RADAR_LAST_BUCKET: u32 = 0x90;
+pub(crate) const RADAR_LAST_BUCKET: u32 = 0x90;
 const RADAR_TOP: i32 = 330;
 
 /// Whether the background (bucket 0x3ff, from the ordering table's last node) is the title

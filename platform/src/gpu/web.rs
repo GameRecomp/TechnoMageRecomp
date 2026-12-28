@@ -92,6 +92,8 @@ pub struct Renderer {
     images: HashMap<u64, (u32, u64)>,
     shown: u64,
     lut: Option<(u32, Vec<u16>)>,
+    /// The extended graphics, once they were on.
+    pub(super) extended: Option<Box<super::effects_web::Extended>>,
 }
 
 impl Renderer {
@@ -113,7 +115,15 @@ impl Renderer {
             images: HashMap::new(),
             shown: 0,
             lut: None,
+            extended: None,
         })
+    }
+
+    /// A texture's id and its flags (bilinear, clamped).
+    pub(super) fn game_texture(&mut self, t: &Texture) -> (u32, u32) {
+        let flags =
+            u32::from(t.bilinear) | (u32::from(t.clamp.0) << 1) | (u32::from(t.clamp.1) << 2);
+        (self.texture(t), flags)
     }
 
     fn texture(&mut self, t: &Texture) -> u32 {
@@ -152,10 +162,7 @@ impl Renderer {
         let mut tex = [(0u32, 0u32); 2];
         for (k, t) in d.textures.iter().enumerate() {
             if let Some(t) = t {
-                let flags = u32::from(t.bilinear)
-                    | (u32::from(t.clamp.0) << 1)
-                    | (u32::from(t.clamp.1) << 2);
-                tex[k] = (self.texture(t), flags);
+                tex[k] = self.game_texture(t);
             }
         }
         let w = &mut self.words;
@@ -279,6 +286,36 @@ impl Renderer {
         background: Option<&[u8]>,
         commands: &[Command],
     ) {
+        match super::effects::wanted(commands) {
+            // The world, the extended graphics over it, then the interface over that.
+            Some((world, front, scene)) => {
+                self.draw_commands(size, view, background, &world);
+                self.extend(&world, view, size, &scene);
+                if !front.is_empty() {
+                    self.draw_commands(size, view, None, &front);
+                }
+            }
+            None => self.draw_commands(size, view, background, commands),
+        }
+        if size == (guest.width, guest.height) {
+            if guest.bits.iter().any(|&b| b != 8 && b != 0) {
+                self.pass(1, uniforms(size, guest, 0, (0, 0)));
+            }
+        } else {
+            let st = (strip(size.0, view.0, 1), strip(size.1, view.1, 1));
+            if st != (0, 0) {
+                self.pass(0, uniforms(size, guest, 0, st));
+            }
+        }
+    }
+
+    fn draw_commands(
+        &mut self,
+        size: (u32, u32),
+        view: (u32, u32),
+        background: Option<&[u8]>,
+        commands: &[Command],
+    ) {
         self.encode(commands);
         let bg = background.map_or(std::ptr::null(), <[u8]>::as_ptr);
         // SAFETY: the words and the pixels (`size` RGBA8 if given) are valid for the call.
@@ -294,16 +331,6 @@ impl Renderer {
             )
         };
         self.target = Some(size);
-        if size == (guest.width, guest.height) {
-            if guest.bits.iter().any(|&b| b != 8 && b != 0) {
-                self.pass(1, uniforms(size, guest, 0, (0, 0)));
-            }
-        } else {
-            let st = (strip(size.0, view.0, 1), strip(size.1, view.1, 1));
-            if st != (0, 0) {
-                self.pass(0, uniforms(size, guest, 0, st));
-            }
-        }
     }
 
     /// After a flip: the margins black, as the HLE clears them in guest memory.

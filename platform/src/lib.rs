@@ -856,6 +856,48 @@ pub mod render {
         STEADY.load(Ordering::Relaxed)
     }
 
+    static EXTENDED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+    /// Whether there are extended graphics here (`gpu::effects`): not on the Switch and the Vita.
+    pub const HAS_EXTENDED: bool = !cfg!(any(target_os = "horizon", target_os = "vita"));
+
+    /// The extended graphics: 0 off, 1 subtle, 2 full.
+    pub fn set_extended(level: u8) {
+        EXTENDED.store(
+            if HAS_EXTENDED { level.min(2) } else { 0 },
+            Ordering::Relaxed,
+        );
+    }
+
+    pub fn extended() -> u8 {
+        EXTENDED.load(Ordering::Relaxed)
+    }
+
+    /// What the game says of the frame it is about to have drawn, for the extended graphics.
+    #[derive(Debug, Clone, Copy, Default)]
+    pub struct Scene {
+        /// The projection's scale and its centre on the screen.
+        pub scale: f32,
+        pub centre: [f32; 2],
+        /// A vertex's depth: its distance / `per` + `least`.
+        pub per: f32,
+        pub least: f32,
+        /// The world begins at this depth (nearer is the interface) and ends at that (the
+        /// background).
+        pub world: [f32; 2],
+        /// Which of the game's worlds it is (from 1 on).
+        pub number: u32,
+        /// The game's time in seconds.
+        pub time: f32,
+    }
+
+    pub(crate) static SCENE: std::sync::Mutex<Option<Scene>> = std::sync::Mutex::new(None);
+
+    /// The next frame shows the world, like this.
+    pub fn set_scene(s: Scene) {
+        *SCENE.lock().expect("scene") = Some(s);
+    }
+
     static SMOOTH_FONTS: AtomicBool = AtomicBool::new(false);
 
     /// The game's bitmap fonts redrawn from outline fonts, sharp at any size.

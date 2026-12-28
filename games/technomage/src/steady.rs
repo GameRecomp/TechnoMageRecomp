@@ -48,6 +48,48 @@ const FARTHEST: f32 = 65536.0;
 const BUCKET_DEPTH: [u32; 2] = [0x0058_16a0, 0x0080_558c];
 const DISTANCE_DEPTH: [u32; 2] = [0x0058_16a4, 0x0080_5590];
 
+/// The world the game is in, from 1 on.
+const WORLD_NUMBER: u32 = 0x0056_3c6c;
+
+/// The level's lens as it was drawn with this frame, for the extended graphics.
+static LEVEL_LENS: Mutex<Option<Lens>> = Mutex::new(None);
+
+/// After the level's geometry was projected: with what.
+pub fn note_lens(m: Mem) {
+    if rc_platform::render::extended() == 0 {
+        return;
+    }
+    let at = |a: u32| m.ld32(a) as i32 as f32;
+    *LEVEL_LENS.lock().expect("lens") = Some(Lens {
+        scale: 2.0 * at(SCALE),
+        centre: CENTER.map(at),
+    });
+}
+
+/// Before the frame's table is drawn: what it shows, if it shows a level.
+pub fn tell_scene(m: Mem) {
+    if rc_platform::render::extended() == 0 {
+        return;
+    }
+    let Some(lens) = LEVEL_LENS.lock().expect("lens").take() else {
+        return;
+    };
+    let f = |a: u32| f32::from_bits(m.ld32(a));
+    let depth = |bucket: f32| bucket / f(BUCKET_DEPTH[0]) + f(BUCKET_DEPTH[1]);
+    rc_platform::render::set_scene(rc_platform::render::Scene {
+        scale: lens.scale,
+        centre: lens.centre,
+        per: 4.0 * f(DISTANCE_DEPTH[0]),
+        least: f(DISTANCE_DEPTH[1]),
+        world: [
+            depth(crate::patches::RADAR_LAST_BUCKET as f32 + 1.0),
+            depth(BACKGROUND_BUCKET - 0.5),
+        ],
+        number: m.ld32(WORLD_NUMBER),
+        time: (rc_runtime::clock::ticks_ms() % 1_000_000) as f32 / 1000.0,
+    });
+}
+
 /// Points at most this far from each other in space are one. Counted in four worlds: the same
 /// corner in two meshes is up to some 8 units apart, different corners from 16 on.
 const WELD: f32 = 12.0;
