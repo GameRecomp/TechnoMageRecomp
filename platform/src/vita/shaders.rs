@@ -33,8 +33,15 @@ const MULTIPLY_XY: u64 = 0x08a4_4182_a004_0002;
 const MULTIPLY_ZW: u64 = 0x08a4_4182_a044_0043;
 /// p1 = pa3 >= sa0.
 const TEST_ALPHA: u64 = 0x4888_c915_b003_8080;
-/// The fragment is left out unless p1.
-const KILL_UNLESS: u64 = 0xf930_0406_f000_0810;
+/// The fragment is left out unless p1. The console takes a control word of the depth test's from a
+/// register here: the one named by the last bits (twice: its number, and half of it from bit 8 on),
+/// [`CONTROL`], where the program's file has a constant for it.
+const KILL_UNLESS: u64 = 0xf930_0406_f000_0000 | (CONTROL | CONTROL / 2 << 8) as u64;
+/// The register behind the uniforms' ([`UNIFORMS`]) and what the console wants in it.
+const CONTROL: u32 = UNIFORMS;
+const CONTROL_WORD: u32 = 0xe000;
+/// The registers of the uniforms' buffer.
+const UNIFORMS: u32 = 2;
 /// Ends a phase.
 const END: u64 = 0xf804_0140_0000_0000;
 /// pa0..1 = pa0..3 as half floats.
@@ -62,7 +69,7 @@ struct Shape {
     /// Its phases, and the registers it is given.
     phases: u32,
     given: u32,
-    /// Whether it has a uniform buffer, whether it reads a texture (unit 0, at the vertices'
+    /// Whether it has a uniform buffer (and leaves out fragments), whether it reads a texture (unit 0, at the vertices'
     /// coordinates: read before the program begins).
     uniforms: bool,
     texture: bool,
@@ -73,23 +80,29 @@ struct Shape {
 
 /// The file of a program.
 fn assemble(s: &Shape, code: &[u64]) -> Vec<u32> {
-    // The header's 39 words, the varyings, the code (at a multiple of eight bytes less four, as
-    // Sony's compiler has it, the padding before it an empty second program), the uniforms'
-    // buffer, the parameters, their names.
+    // The header's 39 words, the varyings, a word for an empty second program, where the second
+    // phase begins if there is one (a console runs from there: without the word from the start
+    // again, without end), the code, the constants, the buffers of the uniforms and of the
+    // constants, the parameters, their names. All of it as Sony's compiler lays it out.
     const HEADER: usize = 39;
     let mut w = vec![0u32; HEADER];
     w.extend(&s.varyings);
-    if w.len().is_multiple_of(2) {
-        w.push(0);
-    }
     let second = w.len();
-    w.extend([0; 2]);
+    w.push(0);
+    if s.phases > 1 {
+        let next = code.iter().rposition(|c| *c == PHASE);
+        w.push(next.expect("a last phase") as u32);
+    }
     let first = w.len();
     w.extend(code.iter().flat_map(|c| [*c as u32, (*c >> 32) as u32]));
+    let constants = w.len();
+    if s.uniforms {
+        w.extend([0, CONTROL_WORD]);
+    }
     let containers = w.len();
     if s.uniforms {
-        // Buffer 14, the default one: four registers from sa0 on.
-        w.extend([14, 4 << 16]);
+        // Buffer 14, the default one, from sa0 on; 19, the constants, behind it.
+        w.extend([14, UNIFORMS << 16, 19, CONTROL | 1 << 16]);
     }
     let parameters = w.len();
     let mut names = Vec::new();
@@ -128,20 +141,27 @@ fn assemble(s: &Shape, code: &[u64]) -> Vec<u32> {
     set(9, s.parameters.len() as u32);
     set(10, offset(10, parameters));
     set(11, offset(11, HEADER));
-    set(12, s.given | if s.uniforms { 4 << 16 } else { 0 });
+    set(
+        12,
+        s.given | if s.uniforms { (UNIFORMS + 1) << 16 } else { 0 },
+    );
     set(14, s.phases << 16);
     set(15, code.len() as u32);
     set(16, offset(16, first));
     set(18, offset(18, second));
     // The empty second program ends where it begins.
     set(19, offset(19, second));
-    set(25, if s.uniforms { 4 } else { 0 });
+    // The constants' buffer, the uniforms' size.
+    set(23, u32::from(s.uniforms));
+    set(25, if s.uniforms { UNIFORMS } else { 0 });
     set(27, 0x33dc0);
-    for at in [26, 29, 33, 35] {
+    set(28, u32::from(s.uniforms));
+    set(29, offset(29, constants));
+    for at in [26, 33, 35] {
         set(at, offset(at, containers));
     }
     set(31, offset(31, parameters));
-    set(36, u32::from(s.uniforms));
+    set(36, if s.uniforms { 2 } else { 0 });
     set(37, offset(37, containers));
     set(38, if s.texture { offset(38, texts - 8) } else { 0 });
     w
@@ -169,23 +189,21 @@ pub fn vertex() -> Vec<u32> {
     )
 }
 
-/// A fragment's inputs: the texel of unit 0 at the first coordinates, the colour.
-const TEXEL: [u32; 4] = [0xf900, 0, 0xc0, 0x30];
+/// A fragment's inputs: the colour alone, or the texel of unit 0 at the first coordinates and the
+/// colour.
 const TINT: [u32; 4] = [0x0ed0_a00f, 0, 0x30, 0];
+const TEXEL_AND_TINT: [u32; 4] = [0x0ed0_a900, 0, 0xf0, 0x30];
 
-fn fragment(
-    flags: u32,
-    phases: u32,
-    inputs: &[[u32; 4]],
-    uniforms: bool,
-    code: &[u64],
-) -> Vec<u32> {
-    let texture = inputs.len() == 2;
-    let given = 4 * inputs.len() as u32;
+fn fragment(flags: u32, phases: u32, texture: bool, uniforms: bool, code: &[u64]) -> Vec<u32> {
+    let (input, given) = if texture {
+        (TEXEL_AND_TINT, 8)
+    } else {
+        (TINT, 4)
+    };
     // Four half floats out of pa0; the inputs, their list right behind.
     let read = if texture { 1 << 16 } else { 0 };
-    let mut varyings = vec![0, 0, 0x0401_0000, inputs.len() as u32 | read, 4];
-    varyings.extend(inputs.as_flattened());
+    let mut varyings = vec![0, 0, 0x0401_0000, 1 | read, 4];
+    varyings.extend(input);
     let mut parameters = Vec::new();
     if uniforms {
         parameters.push(LEAST);
@@ -209,7 +227,7 @@ fn fragment(
 
 /// The vertices' colour alone.
 pub fn colored() -> Vec<u32> {
-    fragment(0x18_1001, 1, &[TINT], false, &[PHASE, PACK])
+    fragment(0x18_1001, 1, false, false, &[PHASE, PACK])
 }
 
 /// A texture times the vertices' colour.
@@ -217,7 +235,7 @@ pub fn textured() -> Vec<u32> {
     fragment(
         0x18_1801,
         1,
-        &[TEXEL, TINT],
+        true,
         false,
         &[PHASE, MULTIPLY_XY, MULTIPLY_ZW, PACK],
     )
@@ -228,7 +246,7 @@ pub fn tested() -> Vec<u32> {
     fragment(
         0x18_1809,
         2,
-        &[TEXEL, TINT],
+        true,
         true,
         &[
             PHASE_BEFORE,

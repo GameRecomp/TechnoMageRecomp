@@ -119,6 +119,8 @@ pub struct Renderer {
     screen_target: *mut RenderTarget,
     now: usize,
     full: bool,
+    /// What the log has said of the GPU's first work ([`Renderer::note`]).
+    noted: Vec<&'static str>,
 }
 
 // SAFETY: the library's objects are used by one thread at a time (the renderer's lock in the HLE
@@ -523,6 +525,7 @@ impl Renderer {
             screen_target: render_target(SCREEN, 1)?,
             now: 0,
             full: false,
+            noted: Vec::new(),
         })
     }
 
@@ -749,11 +752,26 @@ impl Renderer {
         }
     }
 
+    /// The GPU's first work of a kind, in the log on the memory card before it is handed over: a
+    /// fault there can take the whole console down, and the log then has the last line.
+    fn note(&mut self, what: &'static str) {
+        if !self.noted.contains(&what) {
+            self.noted.push(what);
+            eprintln!("vita: the GPU: {what}");
+            crate::vita::keep_log();
+        }
+    }
+
     fn state(&mut self, paint: Paint, blend: BlendInfo, depth: Option<(u32, bool)>, least: f32) {
         let program = self.fragment(paint, blend);
         let vertex = self.plain.0;
         let (func, write) = depth.map_or((DEPTH_ALWAYS, DEPTH_KEEP), |(f, w)| {
             (compare(f), if w { DEPTH_WRITE } else { DEPTH_KEEP })
+        });
+        self.note(match paint {
+            Paint::Colored => "colours",
+            Paint::Textured => "textures",
+            Paint::Tested => "textures with holes",
         });
         let uniform = self.programs[&paint].uniform;
         // SAFETY: inside a scene, with programs of this patcher.
@@ -1232,6 +1250,10 @@ impl Renderer {
                 self.rectangle(SCREEN, r, [0.0, 0.0, 1.0, 1.0], 0.0, [[255; 4]; 2]);
             }
             self.end(true);
+            self.note("a frame");
+        }
+        if self.frame == 60 {
+            self.note("60 frames");
         }
         let shown = Shown {
             pixels: self.screen[k].0.pixels.cast(),
@@ -1428,8 +1450,13 @@ impl Look {
         let y = 1.0 - (v.pos[1] + 0.5) / view.1 as f32 * 2.0;
         let z = v.pos[2].clamp(0.0, 1.0) * 2.0 - 1.0;
         let w = if v.pos[3] > 0.0 { 1.0 / v.pos[3] } else { 1.0 };
+        // (No infinite corner: what the GPU makes of one is not known.)
+        let mut position = [x * w, y * w, z * w, w];
+        if position.iter().any(|p| !p.is_finite()) {
+            position = [0.0, 0.0, 0.0, 1.0];
+        }
         Corner {
-            position: [x * w, y * w, z * w, w],
+            position,
             color,
             uv: v.uv0,
         }

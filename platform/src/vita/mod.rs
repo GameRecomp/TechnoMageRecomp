@@ -73,6 +73,17 @@ fn log_to_file() {
     }
 }
 
+/// What the log has so far, onto the memory card for good (it survives the console going off).
+#[cfg(feature = "gpu")]
+pub(crate) fn keep_log() {
+    #[link(name = "SceIofilemgr_stub")]
+    unsafe extern "C" {
+        fn sceIoSync(device: *const std::ffi::c_char, unknown: u32) -> i32;
+    }
+    // SAFETY: a plain call with a C string.
+    unsafe { sceIoSync(c"ux0:".as_ptr(), 0) };
+}
+
 /// The options where there is no environment to set them in: `env.txt` in [`data_dir`], a
 /// `NAME=value` a line (`#` starts a comment).
 fn env_from_file() {
@@ -120,12 +131,17 @@ fn priority(below: i32) {
     #[link(name = "SceKernelThreadMgr_stub")]
     unsafe extern "C" {
         fn sceKernelChangeThreadPriority(thid: i32, priority: i32) -> i32;
+        fn sceKernelChangeThreadCpuAffinityMask(thid: i32, mask: i32) -> i32;
     }
     /// The process's default user priority (`SCE_KERNEL_DEFAULT_PRIORITY_USER`, relative);
     /// larger numbers are lower priorities.
     const DEFAULT: i32 = 0x1000_0100;
     // SAFETY: a plain call on the calling thread (0).
-    let r = unsafe { sceKernelChangeThreadPriority(0, DEFAULT + below) };
+    // It may run on any of the three cores a program has (`SCE_KERNEL_CPU_MASK_USER_ALL`).
+    let r = unsafe {
+        sceKernelChangeThreadCpuAffinityMask(0, 0x7_0000);
+        sceKernelChangeThreadPriority(0, DEFAULT + below)
+    };
     if r < 0 {
         eprintln!("vita: a thread's priority not set ({r:#x})");
     }

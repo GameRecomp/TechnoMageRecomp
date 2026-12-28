@@ -970,8 +970,16 @@ until it waits: the game's thread runs below the picture's, the buttons' and the
 - **Programs for the GPU without a compiler.** Homebrew compiles shaders with `libshacccg.suprx`, a file of Sony's that
   each user has to get. The four programs are written as instructions instead (`platform/src/vita/shaders.rs`) and put
   into the library's file format at the start. The encodings and the header's fields were read off compiled programs
-  with a disassembler (gxputils). `KILL` with a predicate leaves the fragment out unless the predicate holds. A program
-  without a second part has that end where it begins: four bytes off, its length was -1.
+  with a disassembler (gxputils). A program without a second part has that end where it begins: four bytes off, its
+  length was -1.
+- **The first run on a console** (2026-12-28, the maintainer's): both intro videos, which the processor draws, then the
+  whole system went off at the first picture of the GPU's. The program that leaves out fragments lacked two things that
+  a console needs: the word before a program's code that says where its second phase begins (without it that is the
+  first instruction again), and the register `KILL` names, which has to hold a control word of the depth test (`0xe000`,
+  a constant behind the uniforms, in a buffer of its own, 19). Both are as Sony's compiler has them now, compared field
+  by field with programs known to run on consoles; so is the texture's and the colour's common input. To be confirmed
+  on the console **(open)**. The log names the GPU's first work of each kind before it is handed over and is put onto
+  the memory card for good each time.
 - **Condition variables lose wake-ups.** Two threads handing a turn to each other with VitaSDK's `pthread_cond_*` stood
   still after 420 to 2500 turns; the game's logo video did not get past its first picture, as the game's threads run by
   such turns. The program has these functions itself, on the kernel's semaphores, one for each waiting thread
@@ -979,7 +987,8 @@ until it waits: the game's thread runs below the picture's, the buttons' and the
   rayon alike.
 - **Memory.** A program gets 365 MiB at most (`ATTRIBUTE2=12`) and the GPU's own memory beside it. newlib's heap is 288
   MiB, 128 of them the guest's. `binkw32.dll` is lifted for `0x10000000`, beyond them: it has a window of its own
-  behind the region (`mem::FAR`).
+  behind the region (`mem::FAR`). In the converter's packages it is lifted for `0x01c00000` instead (its relocations
+  allow it), between the executable's image and the heaps.
 - **Released textures stayed** (the question left open under "Heap growth over `binkw32.dll`"): our `Release` only
   counts, and a level's 120 or so textures, 14 to 15 MiB, stayed with each change of level, besides one of
   DirectSound's buffers of 128 KiB. The game itself gives its memory back. On the Vita a texture's pixels go with its
@@ -988,6 +997,8 @@ until it waits: the game's thread runs below the picture's, the buttons' and the
 - **Music** is decoded whole, up to 34 MB a track: with its room taken at once, not doubled as it grows.
 - **The end.** `exit` takes the C library's memory from the threads that still run: the game ends the process with the
   kernel's call.
+- **The converter's code** (`rc-emit-native`'s `arm32`) is 9.0 MiB for the 3,615 functions, rustc's about 11 with the
+  program around it.
 - **Compared** with the desktop's software renderer at the same frame of a scripted run (virtual clock): worlds 2, 4
   and 7 differ by 0.4 to 0.8 % of the brightness on average (PSNR 34 to 42 dB), nowhere in shape.
 - **(open)** On a console: everything about speed (the lifted code's checked memory accesses, the steady polygons, a
