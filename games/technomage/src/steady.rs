@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32};
 use std::sync::{Arc, Mutex};
 
 use rc_runtime::cpu::{Cpu, ESP};
+#[cfg(not(target_arch = "arm"))]
 use rc_runtime::dispatch::call_original;
 use rc_runtime::mem::Mem;
 
@@ -29,16 +30,16 @@ pub const PROJECT_ONE: u32 = 0x0053_bb70;
 pub const PROJECT_THREE: u32 = 0x0053_bcf0;
 
 /// Pointers to the three points (3 × `i16` each) and to the matrix (3 × 3 `i16`, 4096 is one).
-const POINTS: [u32; 3] = [0x014f_c688, 0x014f_c690, 0x014f_c68c];
-const MATRIX: u32 = 0x014f_c67c;
-const TRANSLATION: [u32; 3] = [0x014f_c754, 0x014f_c758, 0x014f_c75c];
+pub(crate) const POINTS: [u32; 3] = [0x014f_c688, 0x014f_c690, 0x014f_c68c];
+pub(crate) const MATRIX: u32 = 0x014f_c67c;
+pub(crate) const TRANSLATION: [u32; 3] = [0x014f_c754, 0x014f_c758, 0x014f_c75c];
 /// The projection's centre on the screen and half its scale.
-const CENTER: [u32; 2] = [0x014f_c7a0, 0x014f_c7a4];
-const SCALE: u32 = 0x014f_c7a8;
+pub(crate) const CENTER: [u32; 2] = [0x014f_c7a0, 0x014f_c7a4];
+pub(crate) const SCALE: u32 = 0x014f_c7a8;
 /// Pointers to the results: where on the screen (2 × `i16`).
-const PLACES: [u32; 3] = [0x014f_c660, 0x014f_c658, 0x014f_c65c];
+pub(crate) const PLACES: [u32; 3] = [0x014f_c660, 0x014f_c658, 0x014f_c65c];
 /// And to the distances, a quarter of them (`i32`).
-const DISTANCES: [u32; 3] = [0x014f_c638, 0x014f_c640, 0x014f_c63c];
+pub(crate) const DISTANCES: [u32; 3] = [0x014f_c638, 0x014f_c640, 0x014f_c63c];
 /// Farther away the game takes this distance.
 const FARTHEST: f32 = 65536.0;
 
@@ -180,11 +181,20 @@ impl Frame {
 }
 
 /// The points about to be projected.
+#[inline(always)]
+#[allow(clippy::needless_return)]
 fn points<const N: usize>(m: Mem) -> [[i32; 3]; N] {
-    std::array::from_fn(|i| {
-        let p = m.ld32(POINTS[i]);
-        [0, 2, 4].map(|o| i32::from(m.ld16(p + o) as i16))
-    })
+    #[cfg(target_arch = "arm")]
+    if true {
+        return crate::project::given(m);
+    }
+    let mut out = [[0; 3]; N];
+    for (out, from) in out.iter_mut().zip(POINTS) {
+        let p = m.ld32(from);
+        let of = |o: u32| i32::from(m.ld16(p + o) as i16);
+        *out = [of(0), of(2), of(4)];
+    }
+    out
 }
 
 fn registers(m: Mem) -> Registers {
@@ -195,10 +205,14 @@ fn registers(m: Mem) -> Registers {
     (matrix, rest)
 }
 
+#[inline(always)]
 fn note(m: Mem, points: &[[i32; 3]]) {
-    if !rc_platform::render::steady() {
-        return;
+    if rc_platform::render::steady() {
+        note_places(m, points);
     }
+}
+
+fn note_places(m: Mem, points: &[[i32; 3]]) {
     let mut frame = FRAME.lock().expect("places");
     let frame = frame.get_or_insert_with(Frame::default);
     frame.set(registers(m));
@@ -208,16 +222,32 @@ fn note(m: Mem, points: &[[i32; 3]]) {
     }
 }
 
+/// The game's projection of its points (as `points` read them).
+#[inline(always)]
+fn original<const N: usize>(c: &mut Cpu, function: u32, game: &[[i32; 3]; N]) {
+    #[cfg(target_arch = "arm")]
+    {
+        let _ = function;
+        crate::project::points(c, game);
+    }
+    #[cfg(not(target_arch = "arm"))]
+    {
+        let _ = game;
+        call_original(c, function);
+    }
+}
+
 pub fn project_one(c: &mut Cpu) {
     let m = c.mem();
     let mut p = points::<1>(m);
+    let game = p;
     let fourth = m.ld32(c.r[ESP]) == FOURTH_RETURN;
     let far = fourth && IN_LEVEL.load(Relaxed) && {
         let before = p;
         p[0] = beside(p[0], LAST.each_ref().map(|v| v.load(Relaxed)));
         p != before
     };
-    call_original(c, PROJECT_ONE);
+    original(c, PROJECT_ONE, &game);
     if far {
         put(m, &p);
     }
@@ -227,6 +257,7 @@ pub fn project_one(c: &mut Cpu) {
 pub fn project_three(c: &mut Cpu) {
     let m = c.mem();
     let mut p = points::<3>(m);
+    let game = p;
     let far = IN_LEVEL.load(Relaxed) && {
         let far = together(&mut p);
         for (last, v) in LAST.iter().zip(p[0]) {
@@ -234,7 +265,7 @@ pub fn project_three(c: &mut Cpu) {
         }
         far
     };
-    call_original(c, PROJECT_THREE);
+    original(c, PROJECT_THREE, &game);
     if far {
         put(m, &p);
     }
@@ -279,10 +310,11 @@ fn beside(mut p: [i32; 3], to: [i32; 3]) -> [i32; 3] {
 
 /// A triangle's corners as they are meant, if one came out on the other side: no piece of a level
 /// is half as wide as that. Of the two sides it can be on, the one nearer to the camera.
+#[inline(always)]
 fn together(p: &mut [[i32; 3]; 3]) -> bool {
     let mut far = false;
     for k in [0, 2] {
-        let v = p.map(|p| p[k]);
+        let v = [p[0][k], p[1][k], p[2][k]];
         let (low, high) = (v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2]));
         if high - low < ROUND / 2 {
             continue;

@@ -14,6 +14,8 @@ mod fans;
 mod icons;
 mod manual;
 mod patches;
+#[cfg(target_arch = "arm")]
+mod project;
 mod race;
 mod saves;
 mod steady;
