@@ -20,7 +20,9 @@ in `platform/src/horizon/`, built by `tools/build-switch` in devkitPro's image; 
 from the PlayStation disc (`ps1-nl`, `rc_convert::technomage_psx`); since 2026-12-12 Czech, from a fan translation's
 installer (`fan-cs`, `rc_convert::technomage_cs`; its files stay unchanged, `games/technomage/src/czech.rs` mends them
 in memory). Since 2026-12-13 saved games are JSON (`Saves/TMN_NN.json`, `games/technomage-save/src/json.rs`; the original's
-`.TSG` is still read). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
+`.TSG` is still read). Since 2026-12-28 also the PlayStation Vita, built from source with the lifted code compiled in
+(`tools/build-vita`; `platform/src/vita/`, its renderer `platform/src/gpu/vita.rs` on SceGxm; no Bevy, no wgpu; not tried
+on a console). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
 `docs/RELEASE-NOTES.md`.
 
 ```sh

@@ -237,6 +237,27 @@
   </branding>
 
   <releases>
+    <release version="1.1.0" date="2026-12-28" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.1.0</url>
+      <description>
+        <p>The hero stands still when he walks against a wall.</p>
+        <p xml:lang="de">Der Held steht still, wenn er gegen eine Wand läuft.</p>
+        <p xml:lang="fr">Le héros ne tremble plus quand il marche contre un mur.</p>
+        <p xml:lang="it">L'eroe sta fermo quando cammina contro una parete.</p>
+        <p xml:lang="es">El héroe se queda quieto cuando camina contra una pared.</p>
+        <p xml:lang="nl">De held staat stil als hij tegen een muur loopt.</p>
+        <p xml:lang="cs">Hrdina stojí klidně, když jde proti zdi.</p>
+        <ul>
+          <li>Walls: the hero and the camera no longer jitter when he walks against a wall or a thing; where he can go is as before</li>
+          <li xml:lang="de">Wände: der Held und die Kamera zittern nicht mehr, wenn er gegen eine Wand oder einen Gegenstand läuft; wohin er gehen kann, bleibt wie es war</li>
+          <li xml:lang="fr">Murs : le héros et la caméra ne tremblent plus quand il marche contre un mur ou un objet ; il peut aller aux mêmes endroits qu'avant</li>
+          <li xml:lang="it">Pareti: l'eroe e la telecamera non tremano più quando cammina contro una parete o un oggetto; può andare dove andava prima</li>
+          <li xml:lang="es">Paredes: el héroe y la cámara ya no tiemblan cuando camina contra una pared o un objeto; puede ir a los mismos sitios que antes</li>
+          <li xml:lang="nl">Muren: de held en de camera trillen niet meer als hij tegen een muur of een voorwerp loopt; waar hij kan komen, blijft zoals het was</li>
+          <li xml:lang="cs">Zdi: hrdina a kamera se už nechvějí, když jde proti zdi nebo předmětu; dostane se na stejná místa jako dřív</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.8" date="2026-12-19" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.0.8</url>
       <description>

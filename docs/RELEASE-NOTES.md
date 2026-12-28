@@ -1,5 +1,26 @@
 # Release notes
 
+## v1.1.0 (2026-12-28)
+
+The hero stands still at walls, and there is a first version for the PlayStation Vita.
+Convert your game again with the new converter (the converter page's player does so by itself); saved games and settings
+stay where they are.
+
+### New
+
+- **PlayStation Vita** (homebrew, **experimental**): the whole game with its videos, music and saved games, drawn by a
+  renderer of its own on the Vita's GPU, at the game's resolution or the screen's 960 × 544, in 4:3 or widescreen. Its
+  buttons play it as the PlayStation pad's; the right stick or the back touch pad turns the camera. There is no
+  download and no package from the converter yet: it is built from source with VitaSDK (docs/DEVELOPMENT.md,
+  "PlayStation Vita"). It has not been tried on a console; reports are welcome.
+
+### Fixed
+
+- **The hero and the camera jittered when he walked against a wall or a thing** (#12). The original lets him walk in a
+  little and puts him back too far, again and again. He stands still there now, or goes along the wall, and the camera
+  with him. Where he can go, and what he sets off there, is exactly as before. It goes with "Steady polygons" ("Refine
+  graphics", on by default).
+
 ## v1.0.8 (2026-12-19)
 
 Floors and walls stand still when the camera moves, and the game no longer feels jerky while it is played with the mouse.

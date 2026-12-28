@@ -3,7 +3,8 @@
 <p align="center"><img src="tools/icons/technomage.svg" width="128" height="128" alt=""></p>
 
 **Play *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*) natively on Windows,
-Linux (x86-64 and ARM64), macOS, Android, iOS and the Nintendo Switch (homebrew), or right in your browser.** The game by Sunflowers is abandonware and archived on archive.org; the
+Linux (x86-64 and ARM64), macOS, Android, iOS and the Nintendo Switch (homebrew), or right in your browser**
+(and, built from source, on the PlayStation Vita). The game by Sunflowers is abandonware and archived on archive.org; the
 converter downloads the release in the language you choose (German, English, French, Italian, Spanish, Czech, or Dutch
 from the PlayStation version), or all of them for one game whose language you choose in the game, and builds the
 game from it, on your machine.
