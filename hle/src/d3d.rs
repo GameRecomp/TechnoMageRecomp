@@ -223,7 +223,7 @@ mod batch {
         let Some(Some(r)) = r.as_mut() else {
             return;
         };
-        #[cfg(not(target_family = "wasm"))]
+        #[cfg(not(any(target_family = "wasm", target_os = "vita")))]
         if (w, h) != (info.width, info.height) {
             let background = time(S::FlushRead, || super::shadow::compose(m, &info, (w, h)));
             let out = time(S::FlushRender, || {
@@ -483,7 +483,7 @@ mod batch {
             return false;
         };
         // Its wait for the frame before on the GPU is the GPU's time.
-        #[cfg(not(target_family = "wasm"))]
+        #[cfg(not(any(target_family = "wasm", target_os = "vita")))]
         crate::profile::shift(
             S::Picture,
             S::GpuWait,
@@ -519,7 +519,7 @@ mod batch {
 /// still as written shows the shadow's pixels; one the game has written since (2D) shows its
 /// own, enlarged. A colour clear drops the shadow.
 #[cfg(feature = "gpu")]
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[cfg_attr(any(target_family = "wasm", target_os = "vita"), allow(dead_code))]
 mod shadow {
     use crate::ddraw::SurfaceInfo;
     use rc_runtime::mem::Mem;
@@ -545,7 +545,7 @@ mod shadow {
     pub fn render_size(info: &SurfaceInfo) -> (u32, u32) {
         let (w, h) = crate::ddraw::screen_size();
         // In a browser only on the GPU's own target (the read-back path draws at the game's size).
-        if (cfg!(target_family = "wasm") && !super::batch::resident())
+        if (cfg!(any(target_family = "wasm", target_os = "vita")) && !super::batch::resident())
             || (info.width, info.height) != (w, h)
         {
             return (info.width, info.height);
@@ -731,7 +731,9 @@ mod shadow {
 pub fn screen_render_size() -> (u32, u32) {
     let (w, h) = ddraw::screen_size();
     #[cfg(feature = "gpu")]
-    if batch::available() && (!cfg!(target_family = "wasm") || batch::resident()) {
+    if batch::available()
+        && (!cfg!(any(target_family = "wasm", target_os = "vita")) || batch::resident())
+    {
         return rc_platform::render::size_for(w, h);
     }
     (w, h)
@@ -1509,6 +1511,13 @@ fn dev_GetTextureStageState(c: &mut Cpu) {
     .unwrap_or(0);
     m.st32(p, v);
     ret_stdcall(c, S_OK, 4);
+}
+
+/// Whether the texture `object` is bound to a stage.
+#[cfg(target_os = "vita")]
+pub fn is_bound(object: u32) -> bool {
+    let bound = |d: &Device| d.state.textures.iter().flatten().any(|t| t.0 == object);
+    g().devices.values().any(bound)
 }
 
 fn dev_SetTexture(c: &mut Cpu) {

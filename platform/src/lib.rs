@@ -33,6 +33,9 @@ pub mod ios;
 pub mod overlay;
 #[cfg(all(feature = "bevy", target_os = "linux", not(target_os = "android")))]
 mod pulse;
+/// The PlayStation Vita: a host of its own on the system's libraries.
+#[cfg(target_os = "vita")]
+pub mod vita;
 #[cfg(windows)]
 pub mod windows;
 
@@ -42,9 +45,11 @@ pub mod windows;
 pub fn system_language() -> Option<String> {
     #[cfg(all(feature = "bevy", target_os = "horizon"))]
     return horizon::system_language();
+    #[cfg(target_os = "vita")]
+    return vita::system_language();
     #[cfg(target_family = "wasm")]
     return None;
-    #[cfg(not(any(target_os = "horizon", target_family = "wasm")))]
+    #[cfg(not(any(target_os = "horizon", target_os = "vita", target_family = "wasm")))]
     return sys_locale::get_locale();
     #[allow(unreachable_code)]
     None
@@ -1427,13 +1432,13 @@ pub fn submit_gpu_frame(picture: gpu::GpuPicture) {
 
 /// The pixels of a frame (RGBA8): read back from the GPU if it is there.
 fn pixels(f: &Frame) -> std::borrow::Cow<'_, [u8]> {
-    #[cfg(all(feature = "gpu", not(target_family = "wasm")))]
+    #[cfg(all(feature = "gpu", not(any(target_family = "wasm", target_os = "vita"))))]
     if let Some(p) = &f.gpu {
         if let Some(s) = gpu::device_of_frames() {
             return std::borrow::Cow::Owned(gpu::read(&s.0, &s.1, &p.texture));
         }
     }
-    #[cfg(all(feature = "gpu", target_family = "wasm"))]
+    #[cfg(all(feature = "gpu", any(target_family = "wasm", target_os = "vita")))]
     if let Some(p) = &f.gpu {
         return std::borrow::Cow::Owned(gpu::read_present(p.width, p.height));
     }

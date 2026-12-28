@@ -1448,13 +1448,50 @@ static DDRAW1: Interface = Interface {
     ],
 };
 
+/// `Release` on the Vita: a texture's pixels are given back with its last reference (elsewhere
+/// they stay: a change of levels leaves some 15 MiB behind, which the Vita does not have to spare).
+/// Direct3D holds the ones bound to a stage: they wait for a later release. The object itself, 16
+/// bytes, stays, so that what still names it finds no surface.
+#[cfg(target_os = "vita")]
+fn s_Release(c: &mut Cpu) {
+    static RELEASED: Mutex<Vec<(u32, u32)>> = Mutex::new(Vec::new());
+    let (m, this) = (c.mem(), c.arg(0));
+    com::release(c);
+    if m.ld32(this + 4) != 0 {
+        return;
+    }
+    let id = com::id_of(m, this);
+    let mut released = RELEASED.lock().expect("released");
+    if st()
+        .surfaces
+        .get(&id)
+        .is_some_and(|s| s.caps & DDSCAPS_TEXTURE != 0)
+    {
+        released.push((id, this));
+    }
+    released.retain(|&(id, object)| {
+        if crate::d3d::is_bound(object) {
+            return true;
+        }
+        let gone = st().surfaces.remove(&id);
+        if let Some(s) = gone {
+            crate::d3d::forget_surface(s.buf);
+            vm::heap_free(s.buf);
+        }
+        false
+    });
+}
+
 static SURFACE7: Interface = Interface {
     dll: "ddraw.dll",
     name: "IDirectDrawSurface7",
     methods: &[
         ("QueryInterface", Some(s_QueryInterface)),
         ("AddRef", Some(com::add_ref)),
+        #[cfg(not(target_os = "vita"))]
         ("Release", Some(com::release)),
+        #[cfg(target_os = "vita")]
+        ("Release", Some(s_Release)),
         ("AddAttachedSurface", Some(s_AddAttachedSurface)),
         ("AddOverlayDirtyRect", None),
         ("Blt", Some(s_Blt)),

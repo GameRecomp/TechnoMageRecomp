@@ -29,37 +29,41 @@ pub static LAST_PRESENT_WAIT: std::sync::atomic::AtomicU64 = std::sync::atomic::
 
 mod guest;
 pub use guest::Guest;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 mod native;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub use native::{read, Renderer};
 #[cfg(target_family = "wasm")]
 mod web;
 #[cfg(target_family = "wasm")]
 pub use web::{read_present, Renderer};
+#[cfg(target_os = "vita")]
+mod vita;
+#[cfg(target_os = "vita")]
+pub use vita::{read_present, Renderer};
 
 /// The GPU the window draws with (Bevy's device), shared with the renderer so the frame it draws
 /// is shown without leaving the GPU.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub struct Shared {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub adapter: wgpu::Adapter,
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 static SHARED: std::sync::OnceLock<Shared> = std::sync::OnceLock::new();
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 static EXPECT_SHARED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A window will share its GPU (`share`): the renderer waits for it.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub fn expect_shared() {
     EXPECT_SHARED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The window's GPU, once it has one.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub fn share(s: Shared) {
     let _ = SHARED.set(s);
 }
@@ -68,7 +72,7 @@ pub fn share(s: Shared) {
 /// renderer's own would not do meanwhile: its textures handed to the window's device are other
 /// textures there (the ids of another wgpu instance: on the Switch, where Bevy took over five
 /// seconds to start, a copy from a 1 × 1 texture, and the program ended).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub(crate) fn shared() -> Option<&'static Shared> {
     if !EXPECT_SHARED.load(std::sync::atomic::Ordering::Relaxed) {
         return None;
@@ -94,7 +98,7 @@ pub(crate) fn shared() -> Option<&'static Shared> {
 /// submits meanwhile ("Failed to wait for GPU to come idle before reconfiguring the Surface"),
 /// which ends the program. The window closes the gate (`close`, waiting for submits under way),
 /// keeps it closed a few of its frames (resizes come in a row) and opens it again (`frame`).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub mod gate {
     use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
@@ -157,15 +161,15 @@ pub mod gate {
 }
 
 /// The device and queue frames on the GPU were drawn with (to read one back).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 static FRAMES_DEVICE: std::sync::OnceLock<(wgpu::Device, wgpu::Queue)> = std::sync::OnceLock::new();
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub(crate) fn set_device_of_frames(device: &wgpu::Device, queue: &wgpu::Queue) {
     let _ = FRAMES_DEVICE.set((device.clone(), queue.clone()));
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub(crate) fn device_of_frames() -> Option<&'static (wgpu::Device, wgpu::Queue)> {
     FRAMES_DEVICE.get()
 }
@@ -173,23 +177,23 @@ pub(crate) fn device_of_frames() -> Option<&'static (wgpu::Device, wgpu::Queue)>
 /// The window's picture, for the renderer to draw the frames shown straight into (they went
 /// through a texture of its own, copied into the window's). The window's and the renderer's work
 /// go through one queue, so the window never shows a frame half drawn.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 static WINDOW_PICTURE: std::sync::Mutex<Option<wgpu::Texture>> = std::sync::Mutex::new(None);
 
 /// Hand the window's picture over (RGBA8 in sRGB; a texture that can be drawn into).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub fn set_window_picture(t: wgpu::Texture) {
     *WINDOW_PICTURE.lock().expect("window picture") = Some(t);
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 pub(crate) fn window_picture() -> Option<wgpu::Texture> {
     WINDOW_PICTURE.lock().expect("window picture").clone()
 }
 
 /// A frame on the GPU: the texture the window shows (RGBA8; copied into an sRGB one) and the
 /// device that drew it, to read it back when asked (screenshots).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "vita")))]
 #[derive(Debug, Clone)]
 pub struct GpuPicture {
     pub texture: wgpu::Texture,
@@ -199,8 +203,9 @@ pub struct GpuPicture {
     pub game: (u32, u32),
 }
 
-/// A frame on the GPU in a browser: drawn on the player's WebGL canvas, which the page shows.
-#[cfg(target_family = "wasm")]
+/// A frame on the GPU in a browser (drawn on the player's WebGL canvas, which the page shows) or
+/// on the Vita (drawn on the screen's next buffer).
+#[cfg(any(target_family = "wasm", target_os = "vita"))]
 #[derive(Debug, Clone)]
 pub struct GpuPicture {
     pub width: u32,

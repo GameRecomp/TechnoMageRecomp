@@ -15,12 +15,14 @@ pub struct Guest {
 
 impl Guest {
     /// Whether its pixels are RGB565 (the format the present table expands by its bits).
+    #[cfg_attr(target_os = "vita", allow(dead_code))]
     pub(crate) fn rgb565(&self) -> bool {
         self.bpp == 16 && self.bits == [5, 6, 5, 0]
     }
 }
 
 /// The uniforms of a pass for `guest` on a target of `size`.
+#[cfg_attr(target_os = "vita", allow(dead_code))]
 pub(crate) fn uniforms(
     size: (u32, u32),
     guest: &Guest,
@@ -60,6 +62,7 @@ pub(crate) fn strip(size: u32, view: u32, samples: u32) -> u32 {
 
 /// The uniforms of an overlay picture's pass over a frame of `size` (`flags` the present's): over
 /// the colours beside it (a gradient) or over another picture, not both.
+#[cfg_attr(target_os = "vita", allow(dead_code))]
 pub(crate) fn overlay_uniforms(size: (u32, u32), o: &super::OverlayImage, flags: u32) -> [u32; 16] {
     let (kind, g) = match (o.gradient, o.under) {
         (Some(g), _) => (1, g),

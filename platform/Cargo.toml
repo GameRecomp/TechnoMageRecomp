@@ -47,11 +47,11 @@ undocumented_unsafe_blocks = "warn"
 
 # The system's language (`system_language`): the desktops' and the phones' (the Switch asks libnx,
 # a browser's comes from the player).
-[target.'cfg(not(any(target_os = "horizon", target_family = "wasm")))'.dependencies]
+[target.'cfg(not(any(target_os = "horizon", target_os = "vita", target_family = "wasm")))'.dependencies]
 sys-locale = "0.3"
 
 # The GPU renderer's wgpu backend (in a browser the player's WebGL2 renders instead).
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
+[target.'cfg(not(any(target_family = "wasm", target_os = "vita")))'.dependencies]
 wgpu = { version = "30.0.2", optional = true }
 pollster = { version = "0.4", optional = true }
 
@@ -98,6 +98,10 @@ bevy = { version = "0.20.1", optional = true, default-features = false, features
 ] }
 # Android's own APIs (the gamepads' vibrators) through JNI, from Rust.
 jni = "0.21"
+
+# The PlayStation Vita (`vita`): the C library's types.
+[target.'cfg(target_os = "vita")'.dependencies]
+libc = "0.2"
 
 # The Nintendo Switch (`horizon`): libnx's window handed to Bevy and wgpu, and wgpu-hal's OpenGL ES
 # backend (wgpu-core enables it only on the systems it names; switch/wgpu-horizon.patch adds the

@@ -263,6 +263,9 @@ fn ima_adpcm(data: &[u8], channels: u16, block: usize) -> Vec<i16> {
     if block < 4 * ch {
         return out;
     }
+    // The Vita: room for a whole track (some 34 MB) at once, not for twice as much while it grows.
+    #[cfg(target_os = "vita")]
+    out.reserve_exact(2 * data.len());
     for b in data.chunks(block) {
         if b.len() < 4 * ch {
             break;
