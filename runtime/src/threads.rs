@@ -242,7 +242,11 @@ pub fn spawn(m: Mem, entry: u32, param: u32, stack: u32) -> u32 {
 fn start(m: Mem, id: u32, entry: u32, param: u32, top: u32, tib: u32) {
     std::thread::Builder::new()
         .name(format!("guest-{id}"))
-        .stack_size(16 << 20)
+        .stack_size(if cfg!(target_os = "vita") {
+            2 << 20
+        } else {
+            16 << 20
+        })
         .spawn(move || {
             ME.with(|me| me.set(id));
             wait_turn(id);

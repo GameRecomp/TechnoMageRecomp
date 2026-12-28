@@ -174,6 +174,17 @@ mod imp {
     }
 
     pub fn exit(code: i32) -> ! {
+        // The Vita: at once. The C library's end would take its memory from the threads that still
+        // run (the picture's, the sound's).
+        #[cfg(target_os = "vita")]
+        {
+            #[link(name = "SceLibKernel_stub")]
+            unsafe extern "C" {
+                fn sceKernelExitProcess(code: i32) -> i32;
+            }
+            // SAFETY: a plain call; files are written without buffers of ours.
+            unsafe { sceKernelExitProcess(code) };
+        }
         std::process::exit(code)
     }
 

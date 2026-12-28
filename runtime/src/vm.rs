@@ -39,6 +39,11 @@ pub fn set_floor(addr: u32) {
 fn find_gap(s: &Space, size: u32) -> Option<u32> {
     let mut at = s.lo;
     for (&b, &n) in &s.regions {
+        // The Vita's DLL lies beyond the guest memory's top.
+        #[cfg(target_os = "vita")]
+        if b >= DYN_HI {
+            break;
+        }
         if b >= at && b - at >= size {
             return Some(at);
         }

@@ -283,7 +283,7 @@ pub struct Loaded {
 
 /// Load a blob of native code: map it executable and add its functions to the dispatcher. Not on
 /// the Switch, where homebrew gets no memory it may make executable (`load_in_place`).
-#[cfg(not(any(target_family = "wasm", target_os = "horizon")))]
+#[cfg(not(any(target_family = "wasm", target_os = "horizon", target_os = "vita")))]
 pub fn load(b: &[u8]) -> Result<Loaded, String> {
     if b.len() < 48 {
         return Err("not native code from recomp".into());
@@ -357,7 +357,7 @@ pub fn load_in_place(b: &'static [u8]) -> Result<Loaded, String> {
 
 /// Make freshly written code visible to instruction fetch. Windows on ARM64 asks for it
 /// explicitly; Linux does it when the pages become executable, and x86 keeps the caches coherent.
-#[cfg(not(any(target_family = "wasm", target_os = "horizon")))]
+#[cfg(not(any(target_family = "wasm", target_os = "horizon", target_os = "vita")))]
 fn flush_instruction_cache(base: *const u8, len: usize) {
     #[cfg(all(windows, target_arch = "aarch64"))]
     {

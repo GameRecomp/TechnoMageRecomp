@@ -25,5 +25,5 @@ libc = "0.2"
 
 # Executable memory for a package's native code; not in a browser nor on the Switch, where the
 # code runs in place in the program (`native::load_in_place`).
-[target.'cfg(not(any(target_family = "wasm", target_os = "horizon")))'.dependencies]
+[target.'cfg(not(any(target_family = "wasm", target_os = "horizon", target_os = "vita")))'.dependencies]
 memmap2 = "0.9"

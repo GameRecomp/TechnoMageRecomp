@@ -7,7 +7,9 @@
 //! smaller and every access is checked. The Switch commits a program's memory as it is
 //! allocated (no pages on first touch): there the region is [`GUEST_TOP`] bytes, checked as on
 //! 32-bit hosts (the converter's native code, which does not check, stays inside it as the game
-//! does).
+//! does). The PlayStation Vita, a 32-bit host, commits it as the Switch does and has far less: a
+//! region of [`GUEST_TOP`] bytes and a small window ([`FAR`]) for the DLL the game's code expects
+//! beyond it, every access checked.
 
 use std::sync::OnceLock;
 
@@ -23,13 +25,24 @@ const WHOLE: bool = cfg!(target_pointer_width = "64") && !cfg!(target_os = "hori
 /// reserved; in a browser below 768 MiB, so that guest memory fits the 4 GiB of WebAssembly
 /// memory beside the runtime; on the Switch the browser's 768 MiB too, allocated at the start (the
 /// game's heap grows past 256 MiB over many levels, `binkw32.dll` lies at 256 MiB; the program
-/// must run with the whole memory, started over a game, not from the album).
+/// must run with the whole memory, started over a game, not from the album); on the PlayStation
+/// Vita, which gives a program 365 MiB in all, 128 MiB.
 pub const GUEST_TOP: u32 = if cfg!(target_os = "horizon") {
     0x3000_0000
+} else if cfg!(target_os = "vita") {
+    0x0800_0000
 } else if cfg!(target_pointer_width = "64") {
     0x8000_0000
 } else {
     0x3000_0000
+};
+
+/// The Vita's window beyond [`GUEST_TOP`] (its start and size): `binkw32.dll`, whose code is lifted
+/// for this address.
+pub const FAR: (u32, u32) = if cfg!(target_os = "vita") {
+    (0x1000_0000, 0x10_0000)
+} else {
+    (0, 0)
 };
 
 /// The memory a process's guest code runs on. It lives for the rest of the program.
@@ -68,7 +81,11 @@ impl GuestMemory {
         // clearing 4 GiB. (Windows commits the whole block up front: a reserve/commit scheme
         // there is part of M3r.)
         // A checked region has the guard behind it too.
-        let size = if whole { len } else { len + GUARD };
+        let size = if whole {
+            len
+        } else {
+            len + GUARD + u64::from(FAR.1)
+        };
         let layout =
             std::alloc::Layout::from_size_align(size as usize, 16).expect("guest memory layout");
         // SAFETY: the layout has a non-zero size.
@@ -104,6 +121,18 @@ unsafe impl Send for Mem {}
 // disjoint bytes.
 unsafe impl Sync for Mem {}
 
+/// Where the region holds an address beyond [`GUEST_TOP`]: in the window ([`FAR`]).
+#[cfg(target_os = "vita")]
+#[cold]
+#[inline(never)]
+fn far(a: u32) -> u32 {
+    let offset = a.wrapping_sub(FAR.0);
+    if offset > FAR.1 - 8 {
+        panic!("guest memory access at {a:#010x} beyond {GUEST_TOP:#x}");
+    }
+    GUEST_TOP + GUARD as u32 + offset
+}
+
 macro_rules! access {
     ($ld:ident, $st:ident, $t:ty, $n:expr) => {
         #[inline(always)]
@@ -134,6 +163,16 @@ impl Mem {
         (self.base, self.len)
     }
 
+    /// The Vita's: 32-bit compares only (an access at the top reaches into the guard).
+    #[cfg(target_os = "vita")]
+    #[inline(always)]
+    fn at(self, a: u32, _n: u64) -> *mut u8 {
+        let offset = if a < GUEST_TOP { a } else { far(a) };
+        // SAFETY: below `GUEST_TOP` and its guard, or in the window behind them.
+        unsafe { self.base.add(offset as usize) }
+    }
+
+    #[cfg(not(target_os = "vita"))]
     #[inline(always)]
     fn at(self, a: u32, n: u64) -> *mut u8 {
         if self.len != u64::MAX && u64::from(a) + n > self.len {
