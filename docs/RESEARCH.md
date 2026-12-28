@@ -1052,10 +1052,18 @@ What a frame gives them, counted in dumps of its draws (`platform/src/gpu/effect
 - **A lamp's light on the ground** is in the corners' colours, so it is a square of three tiles by three. The ground around
   a lamp that stands still is dimmed to the colour farther off, and the lamp lights it instead, as much brighter for each
   colour as the game had it.
-- **Leaves** are told by holes in a green or pink texture on something not flat; **stone** and **grass** by their colour.
-  Stones are divided (Phong's tessellation, on the processor: wgpu and WebGL2 have no stage for it); corners on a rim
-  or a sharp edge stay, so walls do.
+- **What a texture shows** is in a table, `games/technomage/materials.txt` (`platform/src/gpu/materials.rs`): for each of the
+  1018 texture pages of all levels (256 by 256; known by the hash of their texels) a letter for each cell of 8 by 8:
+  `G` ground with grass, `S` stone, `P` plant, `W` water, `L` a lamp, `o` anything else. It was made on 2026-12-29 by a
+  flight over every level (118 stages; four of the tower's, 8, 9, 11 and 12, did not start that way) that noted for each
+  piece its colours and holes, whether it lies on the ground's grid (corners 2048 / 5 apart, the first at half of that)
+  and whether it hangs together with leaves; the lamps were picked by eye. A page that is not in it (another edition's)
+  is judged by its colours and holes as before.
+- Stones are divided (Phong's tessellation, on the processor: wgpu and WebGL2 have no stage for it); corners on a rim or a
+  sharp edge stay, so walls do. Grass has blades some 118 units wide: narrower ones are less than a pixel and make a moire.
+- **A lamp lights a surface's own colour**, not the picture's: the game's light (the corners' colour) is kept beside the
+  depth and taken out first, or nothing would be lit where it is dark.
 - **People** are flat pictures of one depth, upright: they cast no shade in corners and get none, but a lamp's shadow.
 - **Compared**: off, the picture and the speed are those of the version before (OpenGL, 1080p: 134.8 and 135.0 frames a
-  second on average of two runs each, which differ by up to 15); on, a third less (120 and 82 in Dreamertown at night). Vulkan (in software), OpenGL and
+  second on average of two runs each, which differ by up to 15); on, a third less (134 and 92 in Dreamertown at night). Vulkan (in software), OpenGL and
   Firefox's WebGL2 show the same. Not seen on DirectX 12, Metal and phones **(open)**.
