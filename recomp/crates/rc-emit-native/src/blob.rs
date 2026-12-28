@@ -15,7 +15,7 @@
 //! 32  module count
 //! 36  offset of the code from the start of the blob (64-aligned)
 //! 40  code size
-//! 44  0
+//! 44  checked code: the guest memory size every access is checked against (0: unchecked)
 //! 48  functions: (guest address, offset in the code), by address
 //!     trap messages: (instruction address, number, length, bytes)
 //!     modules: (length, bytes)   DLLs whose code is in the blob
@@ -77,6 +77,17 @@ pub fn link(target: Target, funcs: &[Compiled], modules: &[String]) -> Result<Ve
                         .map_err(|_| Error(format!("call at {site:#x} out of range")))?;
                     code[site..site + 4].copy_from_slice(&d.to_le_bytes());
                 }
+                CallKind::Arm32Branch24 => {
+                    let d = d - 8;
+                    if d % 4 != 0 || !(-(1 << 25)..(1 << 25)).contains(&d) {
+                        return Err(Error(format!("call at {site:#x} out of range")));
+                    }
+                    let mut w = [0u8; 4];
+                    w.copy_from_slice(&code[site..site + 4]);
+                    let insn = u32::from_le_bytes(w);
+                    let insn = (insn & 0xff00_0000) | (((d >> 2) as u32) & 0x00ff_ffff);
+                    code[site..site + 4].copy_from_slice(&insn.to_le_bytes());
+                }
                 CallKind::Arm64Branch26 => {
                     if d % 4 != 0 || !(-(1 << 27)..(1 << 27)).contains(&d) {
                         return Err(Error(format!("call at {site:#x} out of range")));
@@ -116,14 +127,22 @@ pub fn link(target: Target, funcs: &[Compiled], modules: &[String]) -> Result<Ve
     out.extend_from_slice(MAGIC);
     put(&mut out, crate::VERSION);
     put(&mut out, target.id());
-    put(&mut out, layout::MEM as u32);
-    put(&mut out, layout::HELPERS as u32);
+    let (mem, helpers) = if target.guest_limit().is_some() {
+        (
+            crate::arm32::layout::MEM as u32,
+            crate::arm32::layout::HELPERS as u32,
+        )
+    } else {
+        (layout::MEM as u32, layout::HELPERS as u32)
+    };
+    put(&mut out, mem);
+    put(&mut out, helpers);
     put(&mut out, len32(order.len(), "functions")?);
     put(&mut out, len32(traps.len(), "trap messages")?);
     put(&mut out, len32(modules.len(), "modules")?);
     put(&mut out, len32(code_at, "code offset")?);
     put(&mut out, len32(code.len(), "code size")?);
-    put(&mut out, 0);
+    put(&mut out, target.guest_limit().unwrap_or(0));
     out.extend_from_slice(&tables);
     out.resize(code_at, 0);
     out.extend_from_slice(&code);

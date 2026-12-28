@@ -11,6 +11,9 @@
 //! the arithmetic flags as 0/1 values, guest memory, and the base of the
 //! `fs` segment.
 
+pub mod flags;
+pub mod opt;
+
 /// Width of a value in bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum W {
@@ -496,6 +499,42 @@ pub enum Fpu {
     Ldenv(Expr),
     Save(Expr),
     Rstor(Expr),
+}
+
+impl FLoc {
+    /// The guest address of a memory operand.
+    pub fn address(&self) -> Option<&Expr> {
+        match self {
+            FLoc::St(_) => None,
+            FLoc::F32(a)
+            | FLoc::F64(a)
+            | FLoc::F80(a)
+            | FLoc::I16(a)
+            | FLoc::I32(a)
+            | FLoc::I64(a) => Some(a),
+        }
+    }
+}
+
+impl Fpu {
+    /// The one expression the operation reads, if any: a memory operand's address, the value of
+    /// `fldcw`, or the address of an environment or state.
+    pub fn operand(&self) -> Option<&Expr> {
+        match self {
+            Fpu::Load(l) | Fpu::Store { dst: l, .. } | Fpu::Compare { src: l, .. } => l.address(),
+            Fpu::Arith { src, .. } => src.address(),
+            Fpu::Ldcw(e) | Fpu::Stenv(e) | Fpu::Ldenv(e) | Fpu::Save(e) | Fpu::Rstor(e) => Some(e),
+            Fpu::Const(_)
+            | Fpu::Unary(_)
+            | Fpu::Binary(_)
+            | Fpu::Xch(_)
+            | Fpu::Free(_)
+            | Fpu::IncStp
+            | Fpu::DecStp
+            | Fpu::Init
+            | Fpu::Clex => None,
+        }
+    }
 }
 
 /// How control leaves an instruction.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "rc-emit-native"
-description = "IR to native machine code (x86-64, ARM64) with Cranelift, as one position-independent blob the runtime loads"
+description = "IR to native machine code (x86-64 and ARM64 with Cranelift, 32-bit ARM with our own code generator), as one position-independent blob the runtime loads"
 version.workspace = true
 edition = "2024"
 license.workspace = true

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! IR to native machine code with Cranelift.
+//! IR to native machine code: with Cranelift for x86-64 and ARM64, with our own code generator
+//! ([`arm32`]) for 32-bit ARM, which Cranelift does not have.
 //!
 //! The second back end beside `rc-emit-c`, with the same contract: each
 //! guest function becomes a host function `void f(rc_cpu *c)` in the
@@ -19,8 +20,9 @@
 //!
 //! The output is a function of the input only.
 
+pub mod arm32;
 mod blob;
-mod fpu;
+pub mod fpu;
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -86,6 +88,11 @@ mod helper {
     pub const UNWIND_CLAIM: i32 = 9;
     /// `void (rc_cpu *c, uint32_t eip)`: rc_unwind_begin.
     pub const UNWIND_BEGIN: i32 = 10;
+    /// `uint64_t (rc_cpu *c, uint32_t op, uint64_t a, uint64_t b)`: a division or remainder
+    /// (`op`: 0 unsigned quotient, 1 unsigned remainder, 2 signed quotient, 3 signed
+    /// remainder, plus the operands' width in bits shifted left by 8), as the IR defines it: by
+    /// 0 as by 1, signed by -1 a negation. For 32-bit ARM, which has no divide instruction.
+    pub const DIV: i32 = 11;
 }
 
 /// What a trap reports (the `kind` argument of the trap helper).
@@ -99,6 +106,9 @@ pub mod trap {
     pub const CALL: u32 = 2;
     /// A jump table index outside the table.
     pub const TABLE: u32 = 3;
+    /// A guest memory access at `arg`, beyond the guest memory (checked code; `addr` is the
+    /// function's address).
+    pub const MEMORY: u32 = 4;
 }
 
 /// The machines and calling conventions code is made for.
@@ -114,15 +124,24 @@ pub enum Target {
     Arm64Linux,
     /// ARM64 Windows.
     Arm64Windows,
+    /// 32-bit ARM (ARMv7-A, AAPCS with hardware floating point) on Linux; guest memory checked
+    /// against the 768 MiB a 32-bit Linux runtime reserves. Our own code generator
+    /// ([`arm32`]).
+    Arm32Linux,
+    /// 32-bit ARM on the PlayStation Vita (a Cortex-A9); guest memory checked against the
+    /// 128 MiB its runtime reserves.
+    Arm32Vita,
 }
 
 impl Target {
-    pub const ALL: [Target; 5] = [
+    pub const ALL: [Target; 7] = [
         Target::X64SysV,
         Target::X64Windows,
         Target::Arm64Apple,
         Target::Arm64Linux,
         Target::Arm64Windows,
+        Target::Arm32Linux,
+        Target::Arm32Vita,
     ];
 
     pub fn name(self) -> &'static str {
@@ -132,6 +151,8 @@ impl Target {
             Target::Arm64Apple => "arm64-apple",
             Target::Arm64Linux => "arm64-linux",
             Target::Arm64Windows => "arm64-windows",
+            Target::Arm32Linux => "arm32-linux",
+            Target::Arm32Vita => "arm32-vita",
         }
     }
 
@@ -148,6 +169,18 @@ impl Target {
             Target::Arm64Linux => 4,
             // 5 is WebAssembly (the runtime's numbering).
             Target::Arm64Windows => 6,
+            Target::Arm32Linux => 7,
+            Target::Arm32Vita => 8,
+        }
+    }
+
+    /// For checked code (32-bit ARM): the guest memory the runtime reserves there, which every
+    /// access is checked against (the blob's header records it and the loader compares).
+    pub fn guest_limit(self) -> Option<u32> {
+        match self {
+            Target::Arm32Linux => Some(0x3000_0000),
+            Target::Arm32Vita => Some(0x0800_0000),
+            _ => None,
         }
     }
 
@@ -162,6 +195,7 @@ impl Target {
             // thread's block, which Cranelift never allocates; its Windows triple would ask for
             // the x86 fastcall convention, which the ARM64 back end does not have.
             Target::Arm64Windows => "aarch64-unknown-linux-gnu",
+            Target::Arm32Linux | Target::Arm32Vita => "armv7-unknown-linux-gnueabihf",
         }
     }
 
@@ -180,6 +214,12 @@ impl Target {
                 Target::Arm64Windows
             } else {
                 Target::Arm64Linux
+            })
+        } else if cfg!(target_arch = "arm") {
+            Some(if cfg!(target_os = "vita") {
+                Target::Arm32Vita
+            } else {
+                Target::Arm32Linux
             })
         } else {
             None
@@ -235,6 +275,8 @@ pub enum CallKind {
     X64Rel32,
     /// ARM64 `bl` (26-bit word offset).
     Arm64Branch26,
+    /// 32-bit ARM `b`/`bl` (24-bit word offset from the instruction's address plus 8).
+    Arm32Branch24,
 }
 
 /// One compiled function, before linking.
@@ -251,7 +293,8 @@ pub struct Compiled {
 /// A compiler for one target. Cheap to share between threads by
 /// reference; [`Compiler::compile`] keeps no state between functions.
 pub struct Compiler {
-    isa: OwnedTargetIsa,
+    /// Cranelift's code generator for the target; `None` for 32-bit ARM (our own, [`arm32`]).
+    isa: Option<OwnedTargetIsa>,
     target: Target,
     opts: Options,
 }
@@ -264,6 +307,19 @@ impl std::fmt::Debug for Compiler {
 
 impl Compiler {
     pub fn new(target: Target, opts: Options) -> Result<Compiler, Error> {
+        if let Some(limit) = target.guest_limit() {
+            if arm32::encodable(limit).is_none() {
+                return Err(Error(format!(
+                    "{}: guest memory limit {limit:#x} is no immediate",
+                    target.name()
+                )));
+            }
+            return Ok(Compiler {
+                isa: None,
+                target,
+                opts,
+            });
+        }
         let err = |e: &dyn std::fmt::Display| Error(format!("{}: {e}", target.name()));
         let mut b = settings::builder();
         let set = |b: &mut settings::Builder, k: &str, v: &str| b.set(k, v).map_err(|e| err(&e));
@@ -282,7 +338,11 @@ impl Compiler {
             .map_err(|e| err(&e))?
             .finish(settings::Flags::new(b))
             .map_err(|e| err(&e))?;
-        Ok(Compiler { isa, target, opts })
+        Ok(Compiler {
+            isa: Some(isa),
+            target,
+            opts,
+        })
     }
 
     pub fn target(&self) -> Target {
@@ -292,8 +352,12 @@ impl Compiler {
     /// Compile one function. `entries` are all function entries of the
     /// program (calls and jumps to other addresses trap).
     pub fn compile(&self, f: &Function, entries: &BTreeSet<u32>) -> Result<Compiled, Error> {
-        let ptr = self.isa.pointer_type();
-        let cc = self.isa.default_call_conv();
+        let Some(isa) = &self.isa else {
+            let limit = self.target.guest_limit().unwrap_or(u32::MAX);
+            return arm32::compile(f, entries, self.opts, limit);
+        };
+        let ptr = isa.pointer_type();
+        let cc = isa.default_call_conv();
         let mut sig = Signature::new(cc);
         sig.params.push(AbiParam::new(ptr));
         let mut func =
@@ -305,12 +369,12 @@ impl Compiler {
             let mut e = Emitter::new(b, f, entries, self.opts, ptr, cc, sig, &mut traps);
             e.function();
             e.b.seal_all_blocks();
-            e.b.finalize(self.isa.frontend_config());
+            e.b.finalize(isa.frontend_config());
         }
         let mut ctx = Context::for_function(func);
         let (bytes, relocs) = {
             let code = ctx
-                .compile(&*self.isa, &mut ControlPlane::default())
+                .compile(&**isa, &mut ControlPlane::default())
                 .map_err(|e| Error(format!("function {:#010x}: {:?}", f.addr, e.inner)))?;
             (code.code_buffer().to_vec(), code.buffer.relocs().to_vec())
         };
