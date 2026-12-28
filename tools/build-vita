@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Build the PlayStation Vita program with the lifted code compiled in: a homebrew package (.vpk)
+# with the game program, its icon and its system file (param.sfo). The game's files are not in it:
+# they go to ux0:data/TechnoMageRecomp/game (docs/DEVELOPMENT.md, "PlayStation Vita").
+#
+#   tools/build-vita OUT.vpk [CARGO_PROFILE]
+#   tools/build-vita check                    # cargo check for the Vita only
+#
+# Needs VitaSDK ($VITASDK: arm-vita-eabi-gcc, newlib, the system libraries' stubs,
+# vita-elf-create, vita-make-fself, vita-mksfoex, vita-pack-vpk; docs/DEVELOPMENT.md),
+# with curl and a network:
+#   - rustup (installed into CARGO_HOME if missing) and the nightly of vita/rust-toolchain.toml;
+#   - Rust's std built for armv7-sony-vita-newlibeabihf (tier 3, -Zbuild-std);
+#   - the game program (rc_platform::vita: no Bevy, no wgpu), linked by VitaSDK's gcc.
+# No C of ours, no SDL: newlib and the stubs are the Vita's system libraries.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+out=${1:?output .vpk, or check}
+case "$out" in /* | check) ;; *) out=$root/$out ;; esac
+profile=${2:-dist}
+: "${VITASDK:?install VitaSDK and set VITASDK (docs/DEVELOPMENT.md, PlayStation Vita)}"
+export PATH=$VITASDK/bin:$PATH
+export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
+export PATH=$CARGO_HOME/bin:$PATH
+target=armv7-sony-vita-newlibeabihf
+work=$root/build/vita
+mkdir -p "$work"
+
+if ! command -v rustup > /dev/null; then
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
+        --no-modify-path > /dev/null
+fi
+# The pinned nightly (vita/rust-toolchain.toml, chosen by running cargo from vita/).
+cd "$root/vita"
+rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" \
+    --profile minimal --component rust-src > /dev/null 2>&1
+flags=
+for l in SceGxm_stub SceDisplay_stub SceCtrl_stub SceTouch_stub SceAudio_stub SceAppUtil_stub \
+    SceAppMgr_stub ScePower_stub SceSysmodule_stub SceCommonDialog_stub SceIofilemgr_stub \
+    SceKernelThreadMgr_stub SceProcessmgr_stub pthread m; do
+    flags="$flags -C link-arg=-l$l"
+done
+cargo_vita() {
+    env "CARGO_TARGET_ARMV7_SONY_VITA_NEWLIBEABIHF_RUSTFLAGS=$flags -C target-cpu=cortex-a9 ${RC_VITA_RUSTFLAGS:-}" \
+        cargo "$@" --manifest-path "$root/Cargo.toml" -p technomage --bin technomage \
+        --no-default-features --features gpu,vpk-info \
+        --target "$target" -Zbuild-std=std,panic_unwind --target-dir "$root/target/vita"
+}
+if [ "$out" = check ]; then
+    cargo_vita check
+    exit 0
+fi
+# The program keeps its relocations (-Wl,-q, for vita-elf-create), which the linker cannot do
+# while it strips all symbols (the dist profile's `strip = true`): only the debug information goes.
+[ "$profile" = dist ] && export CARGO_PROFILE_DIST_STRIP=debuginfo
+cargo_vita build --profile "$profile"
+cd "$root"
+vita-elf-create "target/vita/$target/$profile/technomage.elf" "$work/technomage.velf" > /dev/null
+vita-make-fself -s -c "$work/technomage.velf" "$work/eboot.bin" > /dev/null
+# ATTRIBUTE2=12: the largest memory a program may have (365 MiB).
+vita-mksfoex -s TITLE_ID=TMRC00001 -s APP_VER="$(printf '%05.2f' "$(cut -d. -f1-2 VERSION)")" \
+    -d ATTRIBUTE2=12 "TechnoMage" "$work/param.sfo"
+# The icon, from the build script's output folder; the licences of what the program holds.
+icon=$(find "target/vita/$target/$profile/build" -path '*technomage*' -name icon0.png -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+cp "$icon" "$work/icon0.png"
+{
+    cat LICENSE
+    printf '\n\n'
+    cat LICENSES/Vita.txt
+} > "$work/LICENSES.txt"
+mkdir -p "$(dirname "$out")"
+rm -f "$out"
+vita-pack-vpk -s "$work/param.sfo" -b "$work/eboot.bin" -a "$work/icon0.png=sce_sys/icon0.png" -a "$work/LICENSES.txt=LICENSES.txt" "$out" > /dev/null
+echo "build-vita: $out ($(du -h "$out" | cut -f1))"

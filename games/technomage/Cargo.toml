@@ -16,6 +16,8 @@ gpu = ["rc-hle/gpu"]
 window = ["rc-platform/bevy"]
 # The Switch program's icon (tools/build-switch puts it into the .nro).
 nro-info = ["dep:jpeg-encoder"]
+# The Vita program's icon (tools/build-vita puts it into the .vpk).
+vpk-info = ["dep:png"]
 
 # The shell. tools/build-android builds it as a cdylib (`cargo rustc --crate-type cdylib`).
 [lib]
@@ -57,6 +59,8 @@ rc-manifest.workspace = true
 resvg = { version = "0.50", default-features = false }
 # Only for nro-info: the Switch program's icon as JPEG.
 jpeg-encoder = { version = "0.6", optional = true }
+# Only for vpk-info: the Vita program's icon as a PNG with a palette.
+png = { version = "0.18", optional = true }
 
 # The generated dispatch tables declare the shards' functions in unsafe extern blocks.
 [lints.rust]

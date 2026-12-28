@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# The PlayStation Vita build only (tools/build-vita runs cargo from this folder): Rust's std is
+# built for the Vita's target (armv7-sony-vita-newlibeabihf, tier 3) with -Zbuild-std, which
+# needs a nightly and its source; the nightly is pinned here. The workspace keeps stable (the
+# root's rust-toolchain.toml).
+[toolchain]
+channel = "nightly-2026-12-05"
+profile = "minimal"
+components = ["rust-src"]

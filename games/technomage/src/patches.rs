@@ -685,6 +685,7 @@ fn platform() -> String {
         "android" => "Android",
         "ios" => "iOS",
         "horizon" => "Nintendo Switch",
+        "vita" => "PlayStation Vita",
         other => other,
     };
     format!("{os} {}", std::env::consts::ARCH)

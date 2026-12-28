@@ -102,13 +102,18 @@ fn lifted() -> &'static [&'static rc_runtime::lifted::GeneratedBinary] {
 }
 
 /// A converter package's `data/`: beside this program, on Android unpacked from the app's
-/// assets, on the Switch the program's RomFS.
+/// assets, on the Switch the program's RomFS; on the Vita the program's folder on the memory card.
 fn data_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "vita")]
+    return Some(rc_platform::vita::data_dir());
     #[cfg(all(target_os = "android", feature = "window"))]
     return rc_platform::android::bundled_data();
     #[cfg(all(target_os = "horizon", feature = "window"))]
     return Some(PathBuf::from(rc_platform::horizon::PACKAGE_DIR));
-    #[cfg(not(all(any(target_os = "android", target_os = "horizon"), feature = "window")))]
+    #[cfg(not(any(
+        target_os = "vita",
+        all(any(target_os = "android", target_os = "horizon"), feature = "window")
+    )))]
     std::env::current_exe()
         .ok()?
         .parent()
@@ -184,6 +189,13 @@ fn run(a: &Args) -> Result<ExitCode, String> {
             );
             Code::Native
         }
+        #[cfg(target_os = "vita")]
+        None => {
+            return Err(format!(
+                "{}: not the game this program was built with",
+                exe_path.display()
+            ))
+        }
         // The Switch maps no code at run time: a program without code in it (the shell) has none.
         #[cfg(target_os = "horizon")]
         None => {
@@ -192,7 +204,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
                 exe_path.display()
             ))
         }
-        #[cfg(not(target_os = "horizon"))]
+        #[cfg(not(any(target_os = "horizon", target_os = "vita")))]
         None => {
             // A package: data/code-<target>-technomage.exe.bin beside the program.
             let target =
@@ -317,12 +329,14 @@ fn user_dir() -> Option<PathBuf> {
     {
         Some(rc_platform::horizon::user_dir())
     }
-    #[cfg(not(all(target_os = "horizon", feature = "window")))]
+    #[cfg(target_os = "vita")]
+    return Some(rc_platform::vita::data_dir());
+    #[cfg(not(any(target_os = "vita", all(target_os = "horizon", feature = "window"))))]
     user_dir_elsewhere()
 }
 
 /// [`user_dir`] on the other systems.
-#[cfg(not(all(target_os = "horizon", feature = "window")))]
+#[cfg(not(any(target_os = "vita", all(target_os = "horizon", feature = "window"))))]
 fn user_dir_elsewhere() -> Option<PathBuf> {
     #[cfg(all(target_os = "android", feature = "window"))]
     let app = rc_platform::android::internal_dir();
@@ -404,10 +418,23 @@ fn window_settings() {
 pub const APP_ID: &str = "io.github.gamerecomp.technomagerecomp";
 
 pub fn main() -> ExitCode {
+    #[cfg(target_os = "vita")]
+    rc_platform::vita::start();
     crash_log();
     window_settings();
     let a = args();
-    #[cfg(feature = "window")]
+    #[cfg(target_os = "vita")]
+    rc_platform::vita::run(move || {
+        let code = match run(&a) {
+            Ok(_) => 0,
+            Err(e) => {
+                eprintln!("technomage: {e}");
+                2
+            }
+        };
+        rc_runtime::host::exit(code)
+    });
+    #[cfg(all(feature = "window", not(target_os = "vita")))]
     if !a.headless && !a.check {
         let a = Args {
             game_dir: a.game_dir.clone(),
@@ -421,6 +448,7 @@ pub fn main() -> ExitCode {
             }
         });
     }
+    #[cfg(not(target_os = "vita"))]
     match run(&a) {
         Ok(c) => c,
         Err(e) => {

@@ -4614,6 +4614,7 @@ dependencies = [
  "blake3",
  "bytemuck",
  "jni 0.21.1",
+ "libc",
  "libloading",
  "objc2-avf-audio",
  "objc2-game-controller",
@@ -5255,6 +5256,7 @@ name = "technomage"
 version = "1.0.8"
 dependencies = [
  "jpeg-encoder",
+ "png",
  "rc-abi",
  "rc-hle",
  "rc-manifest",

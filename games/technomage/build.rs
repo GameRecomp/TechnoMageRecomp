@@ -25,6 +25,16 @@ fn main() {
         let svg = std::fs::read(&svg).expect("tools/icons/technomage.svg");
         std::fs::write(out, nro_icon(&svg)).expect("icon.jpg");
     }
+    // The Vita (feature vpk-info): the icon tools/build-vita puts into the .vpk.
+    #[cfg(feature = "vpk-info")]
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "vita") {
+        let svg =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/icons/technomage.svg");
+        println!("cargo:rerun-if-changed={}", svg.display());
+        let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("icon0.png");
+        let svg = std::fs::read(&svg).expect("tools/icons/technomage.svg");
+        std::fs::write(out, vpk_icon(&svg)).expect("icon0.png");
+    }
     // Windows: the program's icon and file information.
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
         let svg =
@@ -127,5 +137,62 @@ fn nro_icon(svg: &[u8]) -> Vec<u8> {
     jpeg_encoder::Encoder::new(&mut out, 92)
         .encode(&rgb, SIZE as u16, SIZE as u16, jpeg_encoder::ColorType::Rgb)
         .expect("the icon as JPEG");
+    out
+}
+
+/// The Vita program's icon (feature `vpk-info`): the SVG at 128 × 128 on white. The Vita takes only
+/// PNGs with a palette of 8 bits: the 256 most frequent colours at 5 bits a channel, each pixel the
+/// nearest of them.
+#[cfg(feature = "vpk-info")]
+fn vpk_icon(svg: &[u8]) -> Vec<u8> {
+    use resvg::{tiny_skia, usvg};
+    const SIZE: u32 = 128;
+    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).expect("the icon");
+    let size = tree.size();
+    let mut pixmap = tiny_skia::Pixmap::new(SIZE, SIZE).expect("pixmap");
+    let scale = SIZE as f32 / size.width().max(size.height());
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    // Premultiplied RGBA on white.
+    let rgb: Vec<[u8; 3]> = pixmap
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| [0, 1, 2].map(|i| p[i] + (255 - p[3])))
+        .collect();
+    let mut counts = std::collections::BTreeMap::<[u8; 3], usize>::new();
+    for c in &rgb {
+        *counts.entry(c.map(|v| v & 0xf8)).or_default() += 1;
+    }
+    let mut colours: Vec<_> = counts.into_iter().collect();
+    colours.sort_by_key(|&(c, n)| (std::cmp::Reverse(n), c));
+    let palette: Vec<[u8; 3]> = colours
+        .iter()
+        .take(256)
+        .map(|(c, _)| c.map(|v| v | (v >> 5)))
+        .collect();
+    let apart = |a: &[u8; 3], b: &[u8; 3]| -> u32 {
+        (0..3).map(|k| u32::from(a[k].abs_diff(b[k])).pow(2)).sum()
+    };
+    let indices: Vec<u8> = rgb
+        .iter()
+        .map(|c| {
+            (0..palette.len())
+                .min_by_key(|&i| apart(c, &palette[i]))
+                .expect("a colour") as u8
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, SIZE, SIZE);
+    encoder.set_color(png::ColorType::Indexed);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_palette(palette.concat());
+    let mut writer = encoder.write_header().expect("the icon as PNG");
+    writer.write_image_data(&indices).expect("the icon as PNG");
+    writer.finish().expect("the icon as PNG");
     out
 }
