@@ -14,9 +14,10 @@ stay where they are.
   a phone. The converter and its page make one `.vpk` with the whole game in it, to install with VitaShell. It runs at
   about 30 frames a second on a console; "Steady polygons" is off by default there. Reports are welcome.
 
-- **Extended graphics** ("Refine graphics": off, subtle, full; off by default): lights, spells and beams glow and light
-  what is around them, corners are shaded, water moves and glitters, and each world has a mood of its own. Menus and texts
-  stay as they are. With Vulkan, DirectX 12, Metal, OpenGL and in the browser; not on the Nintendo Switch and the
+- **Extended graphics** ("Refine graphics": off, subtle, full; off by default): lamps, spells and beams glow, light what
+  is around them and cast shadows; water has waves, mirrors and foams at the shore; shining floors mirror what stands on
+  them; leaves sway in the wind, grass has blades, stones are round and rough; corners are shaded, and each world has a
+  mood of its own. Menus and texts stay as they are. With Vulkan, DirectX 12, Metal, OpenGL and in the browser; not on the Nintendo Switch and the
   PlayStation Vita, whose time it would take.
 
 ### Changed

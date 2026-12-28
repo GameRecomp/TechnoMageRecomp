@@ -1040,10 +1040,22 @@ What a frame gives them, counted in dumps of its draws (`platform/src/gpu/effect
 - **Lights** are what is drawn adding (blend one, one). No normals and no lamps reach the renderer: a light is a cluster of
   such triangles, a surface's direction comes from its neighbours' depths. A level's tile is 256 units wide as the camera
   sees it. The ground's tiles do not meet quite even, so a direction is taken on the side that goes on in a line.
-- **Water** is a half transparent tile over another one that moves; the upper one keeps its place on its texture, which the
-  waves are tied to. It is told by that and by its colour (92 % of its texels blue-green). Seen in Dreamertown and in
-  world 8; the canyon's was not looked at **(open)**.
-- **People** are flat pictures of one depth, upright: they cast no shade and get none.
+- **Water** is a half transparent tile over another one that moves; the upper one keeps its place on its texture. It is told by that and by its colour (92 % of its texels blue-green). Where the
+  upper one is missing (far out at sea) the lower one is the surface. At the end of what
+  is drawn the sea's ground fades out: no ground known is deep water. Seen in Dreamertown and in world 8; the canyon's was not looked at **(open)**.
+- **The camera**: the matrix the level's corners are projected with (`0x14fc67c`) is its turn alone, by some 0.1; its place is
+  at `0x598ac0` (three `i32`, the world's units by 256; a tile is 2048 wide, y up). With both a place on the screen is one in
+  the world: the water's waves, the grass's blades and the lamps stay where they are as the camera moves.
+- **Not every adding triangle is a light.** The rings the hero leaves in water and the dust where he lands lie flat on the
+  ground without a colour. On shining floors (the Hive's) the game puts a mirror picture of a person: the lowest line of
+  the person's texture drawn out long, adding. It is left out, and the floor's texture noted as one that mirrors.
+- **A lamp's light on the ground** is in the corners' colours, so it is a square of three tiles by three. The ground around
+  a lamp that stands still is dimmed to the colour farther off, and the lamp lights it instead, as much brighter for each
+  colour as the game had it.
+- **Leaves** are told by holes in a green or pink texture on something not flat; **stone** and **grass** by their colour.
+  Stones are divided (Phong's tessellation, on the processor: wgpu and WebGL2 have no stage for it); corners on a rim
+  or a sharp edge stay, so walls do.
+- **People** are flat pictures of one depth, upright: they cast no shade in corners and get none, but a lamp's shadow.
 - **Compared**: off, the picture and the speed are those of the version before (OpenGL, 1080p: 134.8 and 135.0 frames a
-  second on average of two runs each, which differ by up to 15); on, a fifth less. Vulkan (in software), OpenGL and
+  second on average of two runs each, which differ by up to 15); on, a third less (120 and 82 in Dreamertown at night). Vulkan (in software), OpenGL and
   Firefox's WebGL2 show the same. Not seen on DirectX 12, Metal and phones **(open)**.
