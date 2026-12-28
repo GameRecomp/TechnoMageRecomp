@@ -235,6 +235,10 @@ pub struct Options {
     pub flags_at_return: bool,
     /// Run Cranelift's IR verifier on every function (slower; for tests).
     pub verify: bool,
+    /// For 32-bit ARM: every access to guest memory checked against its size. On by default but for
+    /// the PlayStation Vita, where the checks were half of the game's instructions; the code
+    /// there stays inside the memory as the game does, as on the Switch.
+    pub checked: Option<bool>,
 }
 
 impl Default for Options {
@@ -242,6 +246,7 @@ impl Default for Options {
         Options {
             flags_at_return: true,
             verify: false,
+            checked: None,
         }
     }
 }
@@ -354,7 +359,9 @@ impl Compiler {
     pub fn compile(&self, f: &Function, entries: &BTreeSet<u32>) -> Result<Compiled, Error> {
         let Some(isa) = &self.isa else {
             let limit = self.target.guest_limit().unwrap_or(u32::MAX);
-            return arm32::compile(f, entries, self.opts, limit);
+            let checked = self.opts.checked;
+            let checked = checked.unwrap_or(self.target != Target::Arm32Vita);
+            return arm32::compile(f, entries, self.opts, checked.then_some(limit));
         };
         let ptr = isa.pointer_type();
         let cc = isa.default_call_conv();

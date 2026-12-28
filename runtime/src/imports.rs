@@ -58,7 +58,13 @@ pub fn register(dll: &str, defs: &[(&str, GuestFn)]) {
 /// Log every import call (`RC_TRACE=imports`).
 pub fn set_trace(on: bool) {
     REG.write().expect("imports").trace = on;
+    #[cfg(target_arch = "arm")]
+    TRACED.store(on, std::sync::atomic::Ordering::Relaxed);
 }
+
+/// Whether import calls are logged, for the dispatcher (which keeps what it found unless they are).
+#[cfg(target_arch = "arm")]
+pub static TRACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether HLE implements `dll!name`.
 pub fn implemented(dll: &str, name: &str) -> bool {

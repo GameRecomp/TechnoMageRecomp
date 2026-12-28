@@ -89,6 +89,7 @@ fn every_target_compiles_and_links() {
             Options {
                 flags_at_return: false,
                 verify: true,
+                checked: None,
             },
         )
         .unwrap();

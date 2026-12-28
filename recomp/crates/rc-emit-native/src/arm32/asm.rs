@@ -15,6 +15,32 @@ pub const SP: R = 13;
 pub const LR: R = 14;
 pub const PC: R = 15;
 
+/// Floating-point arithmetic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fop {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+/// What is made of one floating-point value: its negative and so on, or a conversion (from or to
+/// a low single: a single-precision value or an integer; to integers by cutting off, or by the
+/// processor's rounding, to nearest).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fun {
+    Neg,
+    Abs,
+    Sqrt,
+    ToSingle,
+    ToDouble,
+    FromI32,
+    FromU32,
+    ToI32,
+    ToU32,
+    ToNearestI32,
+}
+
 /// A condition (the top four bits of an instruction).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cond {
@@ -394,6 +420,27 @@ impl Asm {
         );
     }
 
+    pub fn strh(&mut self, rt: R, rn: R, off: i32) {
+        self.memh_imm(false, rt, rn, off);
+    }
+
+    /// Signed bytes (`byte`) or halfwords loaded at `rn + off` (-255 to 255), or at `rn + rm`.
+    pub fn ldrs(&mut self, byte: bool, rt: R, rn: R, off: i32) {
+        self.memh_imm(true, rt, rn, off);
+        self.signed(byte);
+    }
+
+    pub fn ldrs_r(&mut self, byte: bool, rt: R, rn: R, rm: R) {
+        self.memh_reg(true, rt, rn, rm);
+        self.signed(byte);
+    }
+
+    /// The halfword load just emitted as a signed one.
+    fn signed(&mut self, byte: bool) {
+        let w = self.words.last_mut().expect("a load");
+        *w = *w & !0xf0 | if byte { 0xd0 } else { 0xf0 };
+    }
+
     pub fn ldr(&mut self, rt: R, rn: R, off: i32) {
         self.mem_imm(true, false, rt, rn, off);
     }
@@ -490,6 +537,85 @@ impl Asm {
 
     pub fn blx(&mut self, rm: R) {
         self.emit(0xe12f_ff30 | u32::from(rm));
+    }
+
+    // ---- floating point (VFPv3): d0 to d7, the singles by the double they are the low half of ----
+
+    /// `fd = fn op fm` in doubles.
+    pub fn fop(&mut self, op: Fop, fd: u8, fa: u8, fb: u8) {
+        let k = match op {
+            Fop::Add => 0xee30_0b00,
+            Fop::Sub => 0xee30_0b40,
+            Fop::Mul => 0xee20_0b00,
+            Fop::Div => 0xee80_0b00,
+        };
+        self.emit(k | u32::from(fa) << 16 | u32::from(fd) << 12 | u32::from(fb));
+    }
+
+    /// `fd` from `fm` (one's low single, where the conversion has one).
+    pub fn fun(&mut self, c: Cond, op: Fun, fd: u8, fm: u8) {
+        let k = match op {
+            Fun::Neg => 0x0eb1_0b40,
+            Fun::Abs => 0x0eb0_0bc0,
+            Fun::Sqrt => 0x0eb1_0bc0,
+            Fun::ToSingle => 0x0eb7_0bc0,
+            Fun::ToDouble => 0x0eb7_0ac0,
+            Fun::FromI32 => 0x0eb8_0bc0,
+            Fun::FromU32 => 0x0eb8_0b40,
+            Fun::ToI32 => 0x0ebd_0bc0,
+            Fun::ToU32 => 0x0ebc_0bc0,
+            Fun::ToNearestI32 => 0x0ebd_0b40,
+        };
+        self.emit((c as u32) << 28 | k | u32::from(fd) << 12 | u32::from(fm));
+    }
+
+    /// `fd = 1.0`.
+    pub fn fone(&mut self, fd: u8) {
+        self.emit(0xeeb7_0b00 | u32::from(fd) << 12);
+    }
+
+    /// Compare: the flags as `fa` against `fb`, V for unordered.
+    pub fn fcmp(&mut self, fa: u8, fb: u8) {
+        self.emit(0xeeb4_0b40 | u32::from(fa) << 12 | u32::from(fb));
+        self.emit(0xeef1_fa10);
+    }
+
+    /// A double loaded or stored at `rn + off` (a multiple of 4, aligned so).
+    pub fn fldr(&mut self, fd: u8, rn: R, off: u32) {
+        self.emit(0xed90_0b00 | u32::from(rn) << 16 | u32::from(fd) << 12 | (off / 4));
+    }
+
+    pub fn fstr(&mut self, fd: u8, rn: R, off: u32) {
+        self.emit(0xed80_0b00 | u32::from(rn) << 16 | u32::from(fd) << 12 | (off / 4));
+    }
+
+    /// The low single of `fd` from `rt`, and back.
+    pub fn fput(&mut self, fd: u8, rt: R) {
+        self.emit(0xee00_0a10 | u32::from(fd) << 16 | u32::from(rt) << 12);
+    }
+
+    pub fn fget(&mut self, rt: R, fd: u8) {
+        self.emit(0xee10_0a10 | u32::from(fd) << 16 | u32::from(rt) << 12);
+    }
+
+    /// A double from two registers, and back.
+    pub fn fput2(&mut self, fd: u8, lo: R, hi: R) {
+        self.emit(0xec40_0b10 | u32::from(hi) << 16 | u32::from(lo) << 12 | u32::from(fd));
+    }
+
+    pub fn fget2(&mut self, lo: R, hi: R, fd: u8) {
+        self.emit(0xec50_0b10 | u32::from(hi) << 16 | u32::from(lo) << 12 | u32::from(fd));
+    }
+
+    /// `rd = ra - rn * rm`.
+    pub fn mls(&mut self, rd: R, rn: R, rm: R, ra: R) {
+        self.emit(
+            0xe060_0090
+                | u32::from(rd) << 16
+                | u32::from(ra) << 12
+                | u32::from(rm) << 8
+                | u32::from(rn),
+        );
     }
 
     /// A permanently undefined instruction (stops if reached).

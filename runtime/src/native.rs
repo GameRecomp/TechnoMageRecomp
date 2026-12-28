@@ -252,6 +252,30 @@ unsafe extern "C" fn h_unwind_begin(c: *mut Cpu, eip: u32) {
 /// negates (remainder 0), as the other back ends do.
 #[cfg(target_arch = "arm")]
 unsafe extern "C" fn h_div(_c: *mut Cpu, op: u32, a: u64, b: u64) -> u64 {
+    // Up to 53 bits doubles hold the operands, and the quotient but for its last step; this
+    // processor divides doubles, not integers.
+    if op >> 8 == 64 {
+        let signed = op & 2 != 0;
+        let (na, nb) = (signed && (a as i64) < 0, signed && (b as i64) < 0);
+        let (x, y) = (
+            if na { a.wrapping_neg() } else { a },
+            if nb { b.wrapping_neg() } else { b },
+        );
+        if x >> 53 == 0 && y >> 53 == 0 && y != 0 {
+            const HIGH: f64 = 4_294_967_296.0;
+            let f = |v: u64| f64::from((v >> 32) as u32) * HIGH + f64::from(v as u32);
+            let q = f(x) / f(y);
+            let high = (q / HIGH) as u32;
+            let mut q = u64::from(high) << 32 | u64::from((q - f64::from(high) * HIGH) as u32);
+            let mut r = x.wrapping_sub(q.wrapping_mul(y));
+            if (r as i64) < 0 {
+                q -= 1;
+                r = r.wrapping_add(y);
+            }
+            let (v, negative) = if op & 1 == 0 { (q, na != nb) } else { (r, na) };
+            return if negative { v.wrapping_neg() } else { v };
+        }
+    }
     div(op, a, b)
 }
 

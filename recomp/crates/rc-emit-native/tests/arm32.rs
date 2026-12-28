@@ -93,6 +93,10 @@ fn konst(r: &mut Rng, w: W) -> E {
 }
 
 fn addr(r: &mut Rng, cx: &mut Cx, d: u32) -> E {
+    // Variables near each other, as a program's own.
+    if r.chance(40) {
+        return E::c32(0x1400 + r.below(0x140) as u32);
+    }
     if r.chance(20) {
         return E::c32(0x1000 + r.below(0x1000) as u32);
     }
@@ -456,16 +460,71 @@ fn stmt(r: &mut Rng, cx: &mut Cx, out: &mut Vec<S>, d: u32, in_loop: Option<u8>)
             out.push(S::Loop(body));
         }
         14 => {
-            let op = match r.below(4) {
-                0 => Fpu::Load(FLoc::F32(addr(r, cx, 1))),
-                1 => Fpu::Store {
-                    dst: FLoc::F64(addr(r, cx, 1)),
-                    pop: r.chance(50),
+            use rc_ir::{FArith, FConst, FUnary};
+            let st = |r: &mut Rng| r.below(8) as u8;
+            let i = st(r);
+            // (Values of the memory as numbers of all sizes, NaN among them; what is stored to it is
+            // no NaN, whose bits may differ: the integers and singles of the stack's own.)
+            let src = match r.below(6) {
+                0 => FLoc::F32(addr(r, cx, 1)),
+                1 => FLoc::F64(addr(r, cx, 1)),
+                2 => FLoc::I16(addr(r, cx, 1)),
+                3 => FLoc::I32(addr(r, cx, 1)),
+                _ => FLoc::St(i),
+            };
+            let pop = r.chance(50);
+            let op = match r.below(16) {
+                0..=2 => Fpu::Load(src),
+                3 => Fpu::Const(r.pick(&[FConst::One, FConst::Zero, FConst::Pi])),
+                4 => Fpu::Store {
+                    dst: FLoc::I32(addr(r, cx, 1)),
+                    pop,
                 },
-                2 => Fpu::Ldcw(expr(r, cx, W::B16, 1)),
+                5 => Fpu::Store {
+                    dst: FLoc::I64(addr(r, cx, 1)),
+                    pop,
+                },
+                6 => Fpu::Store {
+                    dst: FLoc::St(i),
+                    pop,
+                },
+                7..=9 => Fpu::Arith {
+                    op: r.pick(&[
+                        FArith::Add,
+                        FArith::Mul,
+                        FArith::Sub,
+                        FArith::SubR,
+                        FArith::Div,
+                        FArith::DivR,
+                    ]),
+                    dst: st(r),
+                    src,
+                    pop,
+                },
+                10 => Fpu::Unary(r.pick(&[FUnary::Chs, FUnary::Abs, FUnary::Sqrt, FUnary::Sin])),
+                11 | 12 => Fpu::Compare {
+                    src,
+                    pops: r.below(3) as u8,
+                },
+                13 => Fpu::Xch(i),
+                14 => Fpu::Ldcw(E::c(
+                    W::B16,
+                    r.pick(&[0x37f, 0x27f, 0x7f, 0xf7f, 0xc7f, 0xb7f]),
+                )),
                 _ => Fpu::Init,
             };
             out.push(S::Fpu(op));
+            if r.chance(25) {
+                // A number stored, no NaN (see above).
+                out.push(S::Fpu(Fpu::Load(FLoc::I32(addr(r, cx, 1)))));
+                let to = addr(r, cx, 1);
+                let dst = if r.chance(50) {
+                    FLoc::F32(to)
+                } else {
+                    FLoc::F64(to)
+                };
+                out.push(S::Fpu(Fpu::Store { dst, pop }));
+            }
         }
         15 if in_loop.is_none() => out.push(S::Helper(if r.chance(50) {
             Helper::Cpuid
@@ -702,6 +761,10 @@ struct St {
     /// cf, pf, af, zf, sf, of, df.
     flags: [u8; 7],
     acc: u32,
+    st: [f64; 8],
+    top: u8,
+    fpu_status: u16,
+    fpu_tag: u16,
     fs_base: u32,
     fpu_control: u16,
     mm: [u64; 8],
@@ -741,7 +804,148 @@ fn div_code(op: B, w: W) -> u64 {
     k | (u64::from(w.bits()) << 8)
 }
 
+/// What the code divides itself, and the stand-in for the helper's divisions.
+fn divide(op: B, w: W, x: u64, y: u64) -> u64 {
+    let signed = matches!(op, B::SDiv | B::SRem);
+    let own = if signed {
+        let fits = |v: u64| v as i64 == i64::from(v as i32);
+        w == W::B64 && fits(x) && fits(y) && x as i32 != i32::MIN && y != 0
+    } else {
+        x >> 32 == 0 && y >> 32 == 0 && y != 0
+    };
+    match op {
+        _ if !own => x ^ y ^ div_code(op, w),
+        B::UDiv => x / y,
+        B::URem => x % y,
+        B::SDiv => (x as i64 / y as i64) as u64,
+        _ => (x as i64 % y as i64) as u64,
+    }
+}
+
 impl Interp<'_> {
+    fn slot(&self, i: u8) -> usize {
+        usize::from(self.st.top.wrapping_add(i) & 7)
+    }
+
+    fn pop(&mut self) {
+        self.st.fpu_tag |= 3 << (2 * self.st.top);
+        self.st.top = (self.st.top + 1) & 7;
+    }
+
+    /// The x87 operations the code does itself, as the runtime does them; false: a helper's.
+    fn x87(&mut self, op: &Fpu, t: &HashMap<(u32, W), u64>) -> bool {
+        use rc_ir::{FArith, FConst, FUnary};
+        let single = self.st.fpu_control & 0x300 == 0;
+        let precise = |v: f64| if single { f64::from(v as f32) } else { v };
+        let value = |me: &Self, l: &FLoc| -> Option<f64> {
+            let at = |a: &E| me.ex(a, t) as u32;
+            Some(match l {
+                FLoc::St(i) => me.st.st[me.slot(*i)],
+                FLoc::F32(a) => f64::from(f32::from_bits(me.rd(at(a), 4) as u32)),
+                FLoc::F64(a) => f64::from_bits(me.rd(at(a), 8)),
+                FLoc::I16(a) => f64::from(me.rd(at(a), 2) as i16),
+                FLoc::I32(a) => f64::from(me.rd(at(a), 4) as i32),
+                _ => return None,
+            })
+        };
+        let top = self.st.st[self.slot(0)];
+        match op {
+            Fpu::Load(_) | Fpu::Const(FConst::One | FConst::Zero) => {
+                let v = match op {
+                    Fpu::Load(l) => match value(self, l) {
+                        Some(v) => v,
+                        None => return false,
+                    },
+                    Fpu::Const(FConst::One) => 1.0,
+                    _ => 0.0,
+                };
+                self.st.top = self.st.top.wrapping_sub(1) & 7;
+                let s = self.slot(0);
+                self.st.st[s] = v;
+                self.st.fpu_tag &= !(3 << (2 * self.st.top));
+            }
+            Fpu::Store { dst, pop } => {
+                match dst {
+                    FLoc::St(i) => {
+                        let s = self.slot(*i);
+                        self.st.st[s] = top;
+                    }
+                    FLoc::F32(a) => {
+                        self.wr(self.ex(a, t) as u32, 4, u64::from((top as f32).to_bits()))
+                    }
+                    FLoc::F64(a) => self.wr(self.ex(a, t) as u32, 8, top.to_bits()),
+                    FLoc::I32(a) | FLoc::I64(a) => {
+                        let v = match self.st.fpu_control & 0xc00 {
+                            0 => top.round_ties_even(),
+                            0xc00 => top.trunc(),
+                            _ => return false,
+                        };
+                        if !(v > f64::from(i32::MIN) && v < f64::from(i32::MAX)) {
+                            return false;
+                        }
+                        let n = if matches!(dst, FLoc::I32(_)) { 4 } else { 8 };
+                        self.wr(self.ex(a, t) as u32, n, v as i64 as u64);
+                    }
+                    _ => return false,
+                }
+                if *pop {
+                    self.pop();
+                }
+            }
+            Fpu::Arith { op, dst, src, pop } => {
+                let Some(b) = value(self, src) else {
+                    return false;
+                };
+                let s = self.slot(*dst);
+                let a = self.st.st[s];
+                self.st.st[s] = precise(match op {
+                    FArith::Add => a + b,
+                    FArith::Mul => a * b,
+                    FArith::Sub => a - b,
+                    FArith::SubR => b - a,
+                    FArith::Div => a / b,
+                    FArith::DivR => b / a,
+                });
+                if *pop {
+                    self.pop();
+                }
+            }
+            Fpu::Unary(u @ (FUnary::Chs | FUnary::Abs | FUnary::Sqrt)) => {
+                let s = self.slot(0);
+                self.st.st[s] = match u {
+                    FUnary::Chs => -top,
+                    FUnary::Abs => top.abs(),
+                    _ => precise(top.sqrt()),
+                };
+            }
+            Fpu::Compare { src, pops } => {
+                let Some(b) = value(self, src) else {
+                    return false;
+                };
+                let cc = if top.is_nan() || b.is_nan() {
+                    0x4500
+                } else if top < b {
+                    0x100
+                } else if top == b {
+                    0x4000
+                } else {
+                    0
+                };
+                self.st.fpu_status = self.st.fpu_status & !0x4700 | cc;
+                for _ in 0..*pops {
+                    self.pop();
+                }
+            }
+            Fpu::Xch(i) => {
+                let (a, b) = (self.slot(0), self.slot(*i));
+                self.st.st.swap(a, b);
+            }
+            Fpu::Ldcw(e) => self.st.fpu_control = self.ex(e, t) as u16,
+            _ => return false,
+        }
+        true
+    }
+
     fn rd(&self, a: u32, n: usize) -> u64 {
         let a = a as usize;
         assert!(a + n <= self.st.mem.len(), "load at {a:#x}");
@@ -775,7 +979,7 @@ impl Interp<'_> {
             }
             E::Flag(f) => u64::from(self.st.flags[flag_slot(*f)]),
             E::FsBase => u64::from(self.st.fs_base),
-            E::FpuStatus => 0x5678,
+            E::FpuStatus => u64::from(self.st.fpu_status & !0x3800 | u16::from(self.st.top) << 11),
             E::FpuControl => u64::from(self.st.fpu_control),
             E::Mm(n) => self.st.mm[usize::from(*n)],
             E::Mmx(op, a, b) => {
@@ -830,7 +1034,7 @@ impl Interp<'_> {
                     B::And => x & y,
                     B::Or => x | y,
                     B::Xor => x ^ y,
-                    B::UDiv | B::URem | B::SDiv | B::SRem => (x ^ y ^ div_code(*op, w)) & m,
+                    B::UDiv | B::URem | B::SDiv | B::SRem => divide(*op, w, x, y) & m,
                     B::Eq => u64::from(x == y),
                     B::Ne => u64::from(x != y),
                     B::Ult => u64::from(x < y),
@@ -929,6 +1133,9 @@ impl Interp<'_> {
                     self.st.r[2] = 0x2222;
                 }
                 S::Fpu(op) => {
+                    if self.x87(op, t) {
+                        continue;
+                    }
                     let (code, arg) = fpu::encode(op);
                     let arg = arg.map_or(0, |e| self.ex(e, t) as u32);
                     self.st.acc = self.st.acc.rotate_right(7) ^ code ^ arg;
@@ -1079,11 +1286,11 @@ fn helpers() -> Vec<Vec<u32>> {
         ],
         // 4 fpu: acc = (acc ror 7) ^ code ^ arg.
         vec![
-            ldr(3, 0, 40),
+            ldr(3, 0, 116),
             0xe1a0_33e3,
             eor(3, 3, 1),
             eor(3, 3, 2),
-            str_(3, 0, 40),
+            str_(3, 0, 116),
             BX_LR,
         ],
         // 5 fstsw.
@@ -1206,7 +1413,15 @@ fn image(blob: &[u8], run: &[u32], init: &St) -> Image {
     for (i, f) in init.flags.iter().enumerate() {
         b[(cpu + 32) as usize + i] = *f;
     }
-    put(&mut b, cpu + 40, init.acc);
+    put(&mut b, cpu + 116, init.acc);
+    for (i, v) in init.st.iter().enumerate() {
+        let o = (cpu + 40) as usize + 8 * i;
+        b[o..o + 8].copy_from_slice(&v.to_le_bytes());
+    }
+    b[(cpu + 104) as usize] = init.top;
+    for (o, v) in [(108, init.fpu_status), (110, init.fpu_tag)] {
+        b[(cpu + o) as usize..(cpu + o + 2) as usize].copy_from_slice(&v.to_le_bytes());
+    }
     b[(cpu + 106) as usize..(cpu + 108) as usize].copy_from_slice(&init.fpu_control.to_le_bytes());
     put(&mut b, cpu + 112, init.fs_base);
     put(&mut b, cpu + 120, BASE + mem);
@@ -1272,6 +1487,10 @@ fn initial(seed: u64) -> St {
         r: regs,
         flags: [1, 0, 1, 0, 1, 0, 0],
         acc: 0x1234_5678,
+        st: std::array::from_fn(|i| [1.5, -2.0, 1e10, 0.0, 3.25e-3, -7.75, 100_000.5, 2.5][i]),
+        top: 3,
+        fpu_status: 0x0004,
+        fpu_tag: 0x5aa5,
         fs_base: 0x1100,
         fpu_control: 0x037f,
         mm,
@@ -1279,10 +1498,14 @@ fn initial(seed: u64) -> St {
     }
 }
 
-fn check_seed(q: &str, seed: u64, nfuncs: u32) {
+fn check_seed(q: &str, seed: u64, nfuncs: u32, checked: bool) {
     let funcs = gen_program(seed, nfuncs);
     let entries: BTreeSet<u32> = funcs.iter().map(|f| f.addr).collect();
-    let c = Compiler::new(Target::Arm32Linux, Options::default()).unwrap();
+    let options = Options {
+        checked: Some(checked),
+        ..Options::default()
+    };
+    let c = Compiler::new(Target::Arm32Linux, options).unwrap();
     let compiled: Vec<_> = funcs
         .iter()
         .map(|f| c.compile(f, &entries).unwrap())
@@ -1372,7 +1595,17 @@ fn check_seed(q: &str, seed: u64, nfuncs: u32) {
         }
         assert_eq!(regs, it.st.r, "{what}: registers");
         assert_eq!(&got[32..39], &it.st.flags, "{what}: flags");
-        assert_eq!(rd(40), it.st.acc, "{what}: x87 operations");
+        assert_eq!(rd(116), it.st.acc, "{what}: x87 operations");
+        let st = |i: usize| f64::from_le_bytes(got[40 + 8 * i..48 + 8 * i].try_into().unwrap());
+        for (i, want) in it.st.st.iter().enumerate() {
+            // (A NaN is any NaN.)
+            let same = st(i).to_bits() == want.to_bits() || st(i).is_nan() && want.is_nan();
+            assert!(same, "{what}: x87 register {i}: {} not {want}", st(i));
+        }
+        assert_eq!(got[104], it.st.top, "{what}: x87 top");
+        let state = [rd(104) >> 16, rd(108) & 0xffff, rd(108) >> 16];
+        let want = [it.st.fpu_control, it.st.fpu_status, it.st.fpu_tag].map(u32::from);
+        assert_eq!(state, want, "{what}: x87 control, status, tag");
         let mm: Vec<u64> = (0..8)
             .map(|i| u64::from_le_bytes(got[128 + 8 * i..136 + 8 * i].try_into().unwrap()))
             .collect();
@@ -1402,7 +1635,7 @@ fn random_programs_compute_what_the_ir_says() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(24);
     for seed in 1..=seeds {
-        check_seed(&q, seed, 24);
+        check_seed(&q, seed, 24, seed % 2 == 0);
     }
 }
 

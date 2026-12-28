@@ -279,12 +279,127 @@ fn flags_at_end(stmts: &[S], want: &BTreeSet<Flag>) -> Option<HashMap<Flag, E>> 
     Some(out)
 }
 
+/// How many instructions may lie between a comparison and its conditional jump.
+const BETWEEN: usize = 24;
+
+/// The straight run of instructions at the end of `out` made one with the conditional jump `ins`,
+/// from the one that sets the flags it reads: compilers put moves between the two.
+fn fuse_further(out: &mut Vec<crate::Insn>, ins: &crate::Insn, labels: &BTreeSet<u32>) -> bool {
+    let Term::Branch(c, t) = &ins.term else {
+        return false;
+    };
+    let mut want = BTreeSet::new();
+    if !cond_flags(c, &mut want) || want.is_empty() || labels.contains(&ins.addr) {
+        return false;
+    }
+    let mut next = ins.addr;
+    for back in 1..=BETWEEN.min(out.len()) {
+        let from = out.len() - back;
+        let i = &out[from];
+        if i.term != Term::Next || i.next() != next {
+            return false;
+        }
+        let mut sets = false;
+        for s in &i.stmts {
+            let w = writes(s);
+            if w.all || matches!(s, S::If(..) | S::Loop(_) | S::Fpu(_) | S::Helper(_)) {
+                return false;
+            }
+            sets |= want.iter().any(|f| w.flags & flag_bit(*f) != 0);
+        }
+        next = i.addr;
+        if !sets {
+            if labels.contains(&i.addr) {
+                return false;
+            }
+            continue;
+        }
+        // All of them as one, each one's temporaries after the ones before.
+        let mut stmts = Vec::new();
+        let mut above = 0;
+        for i in &out[from..] {
+            let mut most = 0;
+            for s in &i.stmts {
+                let mut s = s.clone();
+                renumber(&mut s, above, &mut most);
+                stmts.push(s);
+            }
+            above += most;
+        }
+        let Some(defs) = flags_at_end(&stmts, &want) else {
+            return false;
+        };
+        let len = out[from..]
+            .iter()
+            .fold(ins.len as usize, |n, i| n + i.len as usize);
+        let Ok(len) = len.try_into() else {
+            return false;
+        };
+        out.truncate(from + 1);
+        let one = &mut out[from];
+        one.stmts = stmts;
+        one.len = len;
+        one.term = Term::Branch(subst_flags(c, &defs), *t);
+        return true;
+    }
+    false
+}
+
+/// A statement's temporaries (none nested) moved up by `by`; `most` hears how many there are.
+fn renumber(s: &mut S, by: u32, most: &mut u32) {
+    fn ex(e: &mut E, by: u32, most: &mut u32) {
+        match e {
+            E::Tmp(_, t) => {
+                *most = (*most).max(*t + 1);
+                *t += by;
+            }
+            E::Load(_, a) | E::Un(_, _, a) | E::Zext(_, a) | E::Sext(_, _, a) | E::Trunc(_, a) => {
+                ex(a, by, most)
+            }
+            E::Bin(_, _, a, b) | E::Mmx(_, a, b) => {
+                ex(a, by, most);
+                ex(b, by, most);
+            }
+            E::Select(_, c, a, b) => {
+                ex(c, by, most);
+                ex(a, by, most);
+                ex(b, by, most);
+            }
+            _ => {}
+        }
+    }
+    match s {
+        S::Let(t, e) => {
+            *most = (*most).max(*t + 1);
+            *t += by;
+            ex(e, by, most);
+        }
+        S::SetReg(_, e) | S::SetFlag(_, e) | S::SetMm(_, e) => ex(e, by, most),
+        S::Store(a, v) => {
+            ex(a, by, most);
+            ex(v, by, most);
+        }
+        _ => {}
+    }
+}
+
 /// Merge each conditional jump into the instruction before it that sets the flags it reads.
 fn fuse_branches(f: &mut Function) {
     let mut labels: BTreeSet<u32> = f.labels.iter().copied().collect();
     labels.extend(f.continuations.iter().copied());
     labels.insert(f.addr);
     let old = std::mem::take(&mut f.insns);
+    // Where jumps go to must stay an instruction's beginning.
+    let mut jumped = labels.clone();
+    for i in &old {
+        match &i.term {
+            Term::Jump(t) | Term::Branch(_, t) => {
+                jumped.insert(*t);
+            }
+            Term::JumpTable { cases, .. } => jumped.extend(cases.iter().copied()),
+            _ => {}
+        }
+    }
     let mut out: Vec<crate::Insn> = Vec::with_capacity(old.len());
     for ins in old {
         if let Some(prev) = out.last_mut()
@@ -304,6 +419,9 @@ fn fuse_branches(f: &mut Function) {
                 prev.text = format!("{}; {}", prev.text, ins.text);
                 continue;
             }
+        }
+        if ins.stmts.is_empty() && fuse_further(&mut out, &ins, &jumped) {
+            continue;
         }
         out.push(ins);
     }

@@ -188,8 +188,48 @@ impl Mem {
     access!(ld32, st32, u32, 4);
     access!(ld64, st64, u64, 8);
 
+    /// The `n` guest bytes at `a` as they lie in the region (a check for each byte is a good part
+    /// of a copy's time), if they lie in one piece of it.
+    #[cfg(not(target_arch = "arm"))]
+    #[inline(always)]
+    pub fn piece(self, a: u32, n: usize) -> Option<*mut u8> {
+        let end = u64::from(a) + n as u64;
+        (n > 0 && end <= self.len.min(1 << 32)).then(|| self.at(a, 1))
+    }
+
+    /// The same where the region has a window behind it ([`FAR`]).
+    #[cfg(target_arch = "arm")]
+    #[inline(always)]
+    pub fn piece(self, a: u32, n: usize) -> Option<*mut u8> {
+        let end = u64::from(a) + n as u64;
+        let inside =
+            |(from, size): (u32, u32)| a >= from && end <= u64::from(from) + u64::from(size);
+        (n > 0 && (inside((0, GUEST_TOP)) || inside(FAR))).then(|| self.at(a, 1))
+    }
+
+    /// Where the region holds the guest address `a`, not checked: for the few functions done here
+    /// in the game's place on 32-bit ARM, whose own code is not checked there either.
+    #[cfg(target_arch = "arm")]
+    #[inline(always)]
+    pub fn unchecked(self, a: u32) -> *mut u8 {
+        self.base.wrapping_add(a as usize)
+    }
+
+    /// `n` guest bytes at `a`, if they lie in one piece.
+    #[cfg(target_os = "vita")]
+    pub fn copied(self, a: u32, n: usize) -> Option<Vec<u8>> {
+        let p = self.piece(a, n)?;
+        // SAFETY: the piece lies in the region; copied at once.
+        Some(unsafe { std::slice::from_raw_parts(p.cast_const(), n) }.to_vec())
+    }
+
     /// Copy guest bytes out.
     pub fn read(self, a: u32, out: &mut [u8]) {
+        if let Some(p) = self.piece(a, out.len()) {
+            // SAFETY: the piece lies in the region, which no host slice overlaps.
+            unsafe { std::ptr::copy_nonoverlapping(p, out.as_mut_ptr(), out.len()) };
+            return;
+        }
         for (i, b) in out.iter_mut().enumerate() {
             *b = self.ld8(a.wrapping_add(i as u32));
         }
@@ -197,6 +237,11 @@ impl Mem {
 
     /// Copy bytes into guest memory.
     pub fn write(self, a: u32, data: &[u8]) {
+        if let Some(p) = self.piece(a, data.len()) {
+            // SAFETY: as in `read`.
+            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), p, data.len()) };
+            return;
+        }
         for (i, &b) in data.iter().enumerate() {
             self.st8(a.wrapping_add(i as u32), b);
         }

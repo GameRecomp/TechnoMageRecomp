@@ -3,6 +3,7 @@
 //! the import resolver (reserved import addresses → HLE). As the sister projects' `dispatch.c`.
 
 use crate::cpu::{Cpu, EBP, ESP};
+#[cfg(not(target_arch = "arm"))]
 use std::cell::RefCell;
 use std::sync::RwLock;
 
@@ -55,9 +56,58 @@ static REGISTRY: RwLock<Registry> = RwLock::new(Registry {
 
 const CACHE: usize = 4096;
 
+/// The lookup caches on 32-bit ARM: one for all threads. A thread's own is found through several
+/// calls there (the PlayStation Vita has no register for it), at each indirect call of the game's.
+#[cfg(target_arch = "arm")]
+mod quick {
+    use super::{Callable, CACHE};
+    use std::cell::UnsafeCell;
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+    /// The registry's generation.
+    pub static GENERATION: AtomicU32 = AtomicU32::new(0);
+
+    pub struct Cache(UnsafeCell<(u32, [(u32, Option<Callable>); CACHE])>);
+
+    // SAFETY: only guest threads look functions up, and they run one at a time (`threads`).
+    unsafe impl Sync for Cache {}
+
+    pub static LOOKUP: Cache = Cache(UnsafeCell::new((0, [(0, None); CACHE])));
+    /// The functions behind hooks (`call_original`).
+    pub static ORIGINALS: Cache = Cache(UnsafeCell::new((0, [(0, None); CACHE])));
+
+    pub fn cached(
+        cache: &'static Cache,
+        addr: u32,
+        find: impl Fn(u32) -> Option<Callable>,
+    ) -> Option<Callable> {
+        let generation = GENERATION.load(Relaxed);
+        let slot = ((addr ^ (addr >> 12)) as usize) & (CACHE - 1);
+        // SAFETY: as above; nothing is kept over `find`.
+        let (kept, slots) = unsafe { &mut *cache.0.get() };
+        if *kept != generation {
+            *kept = generation;
+            slots.fill((0, None));
+        }
+        if let (a, Some(f)) = slots[slot] {
+            if a == addr {
+                return Some(f);
+            }
+        }
+        let f = find(addr);
+        if f.is_some() {
+            // SAFETY: as above.
+            unsafe { (*cache.0.get()).1[slot] = (addr, f) };
+        }
+        f
+    }
+}
+
 /// A per-thread lookup cache: the registry generation it is valid for, and its slots.
+#[cfg(not(target_arch = "arm"))]
 type Cache = (u64, Vec<(u32, Option<Callable>)>);
 
+#[cfg(not(target_arch = "arm"))]
 thread_local! {
     static LOOKUP: RefCell<Cache> = RefCell::new((u64::MAX, vec![(0, None); CACHE]));
     /// The functions behind hooks (`call_original`).
@@ -66,6 +116,8 @@ thread_local! {
 
 fn changed(r: &mut Registry) {
     r.generation += 1;
+    #[cfg(target_arch = "arm")]
+    quick::GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Add a lifted binary's table (sorted by address).
@@ -135,9 +187,11 @@ pub fn point(c: &mut Cpu, addr: u32) {
 /// Run the game's own function at `addr` (lifted or compiled), past any hook: how a hook
 /// calls the function it wraps. The CPU state is as at the call (return address on the stack).
 pub fn call_original(c: &mut Cpu, addr: u32) {
-    let f = cached(&ORIGINALS, addr, |addr| {
-        unhooked(&REGISTRY.read().expect("registry"), addr)
-    });
+    let find = |addr| unhooked(&REGISTRY.read().expect("registry"), addr);
+    #[cfg(target_arch = "arm")]
+    let f = quick::cached(&quick::ORIGINALS, addr, find);
+    #[cfg(not(target_arch = "arm"))]
+    let f = cached(&ORIGINALS, addr, find);
     match f {
         Some(f) => f.call(c),
         None => fatal(&format!(
@@ -178,13 +232,25 @@ pub fn is_known(addr: u32) -> bool {
 fn lookup(addr: u32) -> Option<Callable> {
     // Reserved import addresses resolve by index, cheaply, and are not cached: the traced
     // wrapper (`RC_TRACE=imports`) must know which import it stands for.
+    #[cfg(not(target_arch = "arm"))]
     if addr >= crate::imports::IMPORT_BASE {
         return resolve(addr);
     }
+    // (On 32-bit ARM they are kept too, while none is traced.)
+    #[cfg(target_arch = "arm")]
+    if addr >= crate::imports::IMPORT_BASE
+        && crate::imports::TRACED.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return resolve(addr);
+    }
+    #[cfg(target_arch = "arm")]
+    return quick::cached(&quick::LOOKUP, addr, resolve);
+    #[cfg(not(target_arch = "arm"))]
     cached(&LOOKUP, addr, resolve)
 }
 
 /// What `find` finds at `addr`, kept in a cache of the thread's.
+#[cfg(not(target_arch = "arm"))]
 fn cached(
     cache: &'static std::thread::LocalKey<RefCell<Cache>>,
     addr: u32,

@@ -21,15 +21,19 @@
 //! with the guest registers stored into `c` first where the helper reads or writes them
 //! (dispatch, patch points, traps, `cpuid`), and read back after.
 //!
-//! **Guest memory** is checked: an access at or above the target's limit (the guest memory the
-//! runtime reserves on that system, recorded in the blob's header) stops with a trap that names
-//! the function and the address, as the checked accessors of a 32-bit host do.
+//! **Guest memory** is checked if asked for ([`Options::checked`]): an access at or above the
+//! target's limit (the guest memory the runtime reserves on that system, recorded in the blob's
+//! header) stops with a trap that names the function and the address, as the checked accessors of a
+//! 32-bit host do. Unchecked, the host address of a constant guest address stays in its register
+//! for the accesses near it that follow.
 //!
 //! **Expressions** are evaluated as trees, into the four scratch registers; a statement whose
 //! expression needs more is emitted again with its largest part computed first into a
 //! temporary. Values narrower than 32 bits are kept zero-extended; 64-bit values take two
-//! registers. ARMv7 without the optional divide instructions (the Cortex-A9 has none): division
-//! is a runtime helper, as MMX and x87 operations are.
+//! registers. ARMv7 without the optional divide instructions (the Cortex-A9 has none): operands of
+//! 32 bits are divided in floating point, wider ones by a runtime helper. The common x87 operations
+//! are done here in doubles, as the runtime does them (`runtime/abi/src/x87.rs`); the rest and
+//! MMX are helpers.
 
 mod asm;
 
@@ -40,7 +44,7 @@ use rc_ir::{
 };
 
 use crate::{Call, CallKind, Compiled, Error, Options, fpu, helper, trap};
-use asm::{Asm, Cond, Dp, LR, Label, Mark, Op2, R, R0, R1, R2, R3, R12, SP, Shift};
+use asm::{Asm, Cond, Dp, Fop, Fun, LR, Label, Mark, Op2, R, R0, R1, R2, R3, R12, SP, Shift};
 
 pub use asm::imm as encodable;
 
@@ -49,7 +53,11 @@ pub mod layout {
     pub const R: i32 = 0;
     pub const FLAGS: i32 = 32;
     pub const DF: i32 = 38;
+    pub const ST: u32 = 40;
+    pub const TOP: i32 = 104;
     pub const FPU_CONTROL: i32 = 106;
+    pub const FPU_STATUS: i32 = 108;
+    pub const FPU_TAG: i32 = 110;
     pub const FS_BASE: i32 = 112;
     pub const MEM: i32 = 120;
     pub const HELPERS: i32 = 124;
@@ -172,7 +180,7 @@ fn is_div(op: B) -> bool {
 /// An expression evaluated by calling the runtime (it must not be inside another one).
 fn is_call(e: &E) -> bool {
     match e {
-        E::FpuStatus | E::Mmx(..) => true,
+        E::Mmx(..) => true,
         E::Bin(op, ..) => is_div(*op),
         _ => false,
     }
@@ -203,21 +211,179 @@ fn need(e: &E) -> u32 {
     }
 }
 
-/// Compile one function (rc-emit-native's contract); `limit` is the guest memory checked.
+/// Compile one function (rc-emit-native's contract); `limit` is the guest memory every access is
+/// checked against, if they are checked.
 pub(crate) fn compile(
     f: &Function,
     entries: &BTreeSet<u32>,
     opts: Options,
-    limit: u32,
+    limit: Option<u32>,
 ) -> Result<Compiled, Error> {
     let mut f = f.clone();
     rc_ir::opt::optimize(&mut f, |a| entries.contains(&a), opts.flags_at_return);
     for ins in &mut f.insns {
+        remainders(&mut ins.stmts);
         hoist_calls(ins);
     }
     let mut g = Gen::new(&f, entries, limit);
     g.function();
     g.finish()
+}
+
+/// The low 32 bits of a 64-bit expression computed in 32 bits, where they do not depend on more.
+fn low_half(e: &E) -> Option<E> {
+    let word = |e: &E| match e.width() {
+        W::B32 => e.clone(),
+        _ => E::Zext(W::B32, Box::new(e.clone())),
+    };
+    if e.width() != W::B64 {
+        return None;
+    }
+    let bin = |op, a, b| E::Bin(op, W::B32, Box::new(a), Box::new(b));
+    match e {
+        E::Const(_, v) => Some(E::Const(W::B32, v & 0xffff_ffff)),
+        E::Tmp(..) => Some(E::Trunc(W::B32, Box::new(e.clone()))),
+        E::Load(_, a) => Some(E::Load(W::B32, a.clone())),
+        E::Un(op @ (U::Not | U::Neg), _, a) => Some(E::Un(*op, W::B32, Box::new(low_half(a)?))),
+        E::Zext(_, a) if a.width() != W::B64 => Some(word(a)),
+        E::Sext(W::B32, _, a) if a.width() == W::B32 => Some(a.as_ref().clone()),
+        E::Sext(from, _, a) if from.bits() < 32 => Some(E::Sext(*from, W::B32, a.clone())),
+        E::Bin(op @ (B::Add | B::Sub | B::And | B::Or | B::Xor | B::Mul), _, a, b) => {
+            Some(bin(*op, low_half(a)?, low_half(b)?))
+        }
+        E::Bin(op @ (B::Shl | B::Shr | B::Sar), _, a, n) => {
+            let k = konst(n, n.width()).filter(|k| *k < 32)?;
+            let of = match (op, a.as_ref()) {
+                (B::Shl, a) => low_half(a)?,
+                (B::Shr, E::Zext(_, x)) if x.width() != W::B64 => word(x),
+                (B::Sar, E::Sext(W::B32, _, x)) if x.width() == W::B32 => x.as_ref().clone(),
+                _ => return None,
+            };
+            Some(bin(*op, of, E::Const(W::B8, k)))
+        }
+        _ => None,
+    }
+}
+
+/// How many bits a 32-bit value may take at most.
+fn most_bits(e: &E) -> u32 {
+    let all = e.width().bits();
+    match e {
+        E::Const(w, v) => 64 - (v & w.mask()).leading_zeros(),
+        E::Bin(op, ..) if is_cmp(*op) => 1,
+        E::Flag(_) => 1,
+        E::Bin(B::And, _, a, b) => most_bits(a).min(most_bits(b)),
+        E::Bin(B::Or | B::Xor, _, a, b) => most_bits(a).max(most_bits(b)),
+        E::Bin(B::Shr, w, a, n) => match konst(n, n.width()) {
+            Some(n) if n < u64::from(w.bits()) => most_bits(a).saturating_sub(n as u32),
+            _ => all,
+        },
+        E::Zext(_, a) => most_bits(a),
+        E::Trunc(_, a) => most_bits(a).min(all),
+        _ => all,
+    }
+}
+
+/// Where control comes from elsewhere than the instruction before.
+fn joins(f: &Function) -> BTreeSet<u32> {
+    let mut out: BTreeSet<u32> = f.labels.iter().copied().collect();
+    out.extend(f.continuations.iter().copied());
+    out.insert(f.addr);
+    for i in &f.insns {
+        match &i.term {
+            Term::Jump(t) | Term::Branch(_, t) => {
+                out.insert(*t);
+            }
+            Term::JumpTable { cases, .. } => out.extend(cases.iter().copied()),
+            Term::Call { ret, .. } | Term::CallIndirect { ret, .. } => {
+                out.insert(*ret);
+                out.insert(i.next());
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The constant guest addresses the statements access.
+fn constant_places(stmts: &[S], out: &mut Vec<u32>) {
+    fn ex(e: &E, out: &mut Vec<u32>) {
+        match e {
+            E::Load(w, a) => {
+                if *w != W::B64
+                    && let Some(k) = konst(a, W::B32)
+                {
+                    out.push(k as u32);
+                }
+                ex(a, out);
+            }
+            E::Un(_, _, a) | E::Zext(_, a) | E::Sext(_, _, a) | E::Trunc(_, a) => ex(a, out),
+            E::Bin(_, _, a, b) | E::Mmx(_, a, b) => {
+                ex(a, out);
+                ex(b, out);
+            }
+            E::Select(_, c, a, b) => {
+                ex(c, out);
+                ex(a, out);
+                ex(b, out);
+            }
+            _ => {}
+        }
+    }
+    for s in stmts {
+        match s {
+            S::Let(_, e) | S::SetReg(_, e) | S::SetFlag(_, e) | S::SetMm(_, e) => ex(e, out),
+            S::Store(a, v) => {
+                if v.width() != W::B64
+                    && let Some(k) = konst(a, W::B32)
+                {
+                    out.push(k as u32);
+                }
+                ex(a, out);
+                ex(v, out);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A remainder after the quotient of the same two temporaries, from that quotient: the lifter makes
+/// both of each division (dividing by 0 traps before).
+fn remainders(stmts: &mut [S]) {
+    let mut known: Vec<(E, E)> = Vec::new();
+    for s in stmts {
+        if let S::Let(_, e) | S::SetReg(_, e) | S::SetFlag(_, e) = s {
+            of_quotients(e, &known);
+        }
+        if let S::Let(t, e) = s
+            && let E::Bin(op @ (B::SDiv | B::UDiv), w, a, b) = &*e
+            && matches!((a.as_ref(), b.as_ref()), (E::Tmp(..), E::Tmp(..)))
+        {
+            let rem = if *op == B::SDiv { B::SRem } else { B::URem };
+            let product = E::Bin(B::Mul, *w, Box::new(E::Tmp(*w, *t)), b.clone());
+            known.push((
+                E::Bin(rem, *w, a.clone(), b.clone()),
+                E::Bin(B::Sub, *w, a.clone(), Box::new(product)),
+            ));
+        }
+    }
+}
+
+fn of_quotients(e: &mut E, known: &[(E, E)]) {
+    if let Some(k) = known.iter().find(|k| k.0 == *e) {
+        *e = k.1.clone();
+        return;
+    }
+    match e {
+        E::Load(_, a) | E::Un(_, _, a) | E::Zext(_, a) | E::Sext(_, _, a) | E::Trunc(_, a) => {
+            of_quotients(a, known)
+        }
+        E::Bin(_, _, a, b) => {
+            of_quotients(a, known);
+            of_quotients(b, known);
+        }
+        _ => {}
+    }
 }
 
 // ---- calls out of expressions ----
@@ -453,13 +619,18 @@ struct Gen<'a> {
     a: Asm,
     f: &'a Function,
     entries: &'a BTreeSet<u32>,
-    limit: u32,
+    limit: Option<u32>,
     /// Free scratch registers (bit `i`: `POOL[i]`).
     free: u8,
     /// Temporaries whose value a free scratch register still holds (their slot holds it too),
     /// and of those the ones read by the statement being emitted (kept until it ends).
     cached: [Option<(u32, W)>; 4],
     locked: u8,
+    /// The guest address whose host address a free scratch register still holds.
+    near: [Option<u32>; 4],
+    /// The constant addresses the instructions from here on use, up to where control flow joins
+    /// or a call goes out: worth a register when there is another one near.
+    soon: Vec<u32>,
     /// Whether temporaries are read from their registers (off while a statement that needs
     /// those registers is emitted again).
     use_cache: bool,
@@ -493,6 +664,7 @@ struct Checkpoint {
     mark: Mark,
     cached: [Option<(u32, W)>; 4],
     locked: u8,
+    near: [Option<u32>; 4],
     frame_fix: usize,
     calls: usize,
     traps: usize,
@@ -500,7 +672,7 @@ struct Checkpoint {
 }
 
 impl<'a> Gen<'a> {
-    fn new(f: &'a Function, entries: &'a BTreeSet<u32>, limit: u32) -> Gen<'a> {
+    fn new(f: &'a Function, entries: &'a BTreeSet<u32>, limit: Option<u32>) -> Gen<'a> {
         let mut a = Asm::new();
         let body = a.label();
         Gen {
@@ -511,6 +683,8 @@ impl<'a> Gen<'a> {
             free: ALL_FREE,
             cached: [None; 4],
             locked: 0,
+            near: [None; 4],
+            soon: Vec::new(),
             use_cache: true,
             overflow: false,
             error: None,
@@ -568,12 +742,13 @@ impl<'a> Gen<'a> {
             for (i, &r) in POOL.iter().enumerate() {
                 let ok = self.free & (1 << i) != 0
                     && match pass {
-                        0 => self.cached[i].is_none(),
+                        0 => self.cached[i].is_none() && self.near[i].is_none(),
                         _ => self.locked & (1 << i) == 0,
                     };
                 if ok {
                     self.free &= !(1 << i);
                     self.cached[i] = None;
+                    self.near[i] = None;
                     return r;
                 }
             }
@@ -589,12 +764,14 @@ impl<'a> Gen<'a> {
             }
             self.free &= !(1 << i);
             self.cached[i] = None;
+            self.near[i] = None;
         }
     }
 
     /// Forget the cached temporaries (control flow joins here, or a call clobbered them).
     fn uncache(&mut self) {
         self.cached = [None; 4];
+        self.near = [None; 4];
         self.locked = 0;
     }
 
@@ -769,7 +946,7 @@ impl<'a> Gen<'a> {
         if let Some(k) = konst(a, W::B32) {
             let r = self.alloc();
             self.mov_k(r, k as u32);
-            if k as u32 >= self.limit {
+            if self.limit.is_some_and(|l| k as u32 >= l) {
                 let l = self.oob_label(r);
                 self.a.b(Cond::Al, l);
             }
@@ -777,10 +954,54 @@ impl<'a> Gen<'a> {
         }
         let v = self.eval_w(a, W::B32);
         let r = v.r();
-        self.a.cmp(r, Op2::Imm(self.limit));
-        let l = self.oob_label(r);
-        self.a.b(Cond::Hs, l);
+        self.check(r);
         v
+    }
+
+    fn check(&mut self, r: R) {
+        if let Some(limit) = self.limit {
+            self.a.cmp(r, Op2::Imm(limit));
+            let l = self.oob_label(r);
+            self.a.b(Cond::Hs, l);
+        }
+    }
+
+    /// Unchecked: an access of `w` at a constant address as a host register (borrowed) and an
+    /// offset, where one near it is there already or it is worth one: others near it follow.
+    fn place(&mut self, w: W, a: &E, signed: bool) -> Option<(V, i32)> {
+        if self.limit.is_some() || w == W::B64 || !self.use_cache {
+            return None;
+        }
+        let most = if w == W::B16 || signed { 255 } else { 4095 };
+        if let Some(k) = konst(a, W::B32) {
+            let k = k as u32;
+            let off = |from: u32| {
+                let d = k.wrapping_sub(from) as i32;
+                (d.unsigned_abs() <= most).then_some(d)
+            };
+            for (i, &r) in POOL.iter().enumerate() {
+                if self.free & (1 << i) != 0
+                    && let Some(d) = self.near[i].and_then(off)
+                {
+                    // (Kept from this statement's own allocations.)
+                    self.locked |= 1 << i;
+                    return Some((V::R(r, false), d));
+                }
+            }
+            if self.soon.iter().filter(|&&s| off(s).is_some()).count() < 2 {
+                return None;
+            }
+            let r = self.alloc();
+            self.mov_k(r, k);
+            self.a.op(Dp::Add, r, r, Op2::Reg(MEM));
+            if let Some(i) = POOL.iter().position(|&p| p == r) {
+                self.near[i] = Some(k);
+                self.free |= 1 << i;
+                self.locked |= 1 << i;
+            }
+            return Some((V::R(r, false), 0));
+        }
+        None
     }
 
     fn oob_label(&mut self, r: R) -> Label {
@@ -793,6 +1014,15 @@ impl<'a> Gen<'a> {
     }
 
     fn load(&mut self, w: W, a: &E, dst: Option<R>) -> V {
+        if let Some((at, off)) = self.place(w, a, false) {
+            let d = dst.unwrap_or_else(|| self.alloc());
+            match w {
+                W::B8 => self.a.ldrb(d, at.r(), off),
+                W::B16 => self.a.ldrh(d, at.r(), off),
+                _ => self.a.ldr(d, at.r(), off),
+            }
+            return V::R(d, true);
+        }
         let v = self.address(a);
         let ra = v.r();
         match w {
@@ -819,8 +1049,44 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// A byte or halfword at `a` loaded with its sign, to 32 bits.
+    fn load_signed(&mut self, w: W, a: &E, dst: Option<R>) -> V {
+        if let Some((at, off)) = self.place(w, a, true) {
+            let d = dst.unwrap_or_else(|| self.alloc());
+            self.a.ldrs(w == W::B8, d, at.r(), off);
+            return V::R(d, true);
+        }
+        let v = self.address(a);
+        let d = self.dest(v, dst);
+        self.a.ldrs_r(w == W::B8, d, MEM, v.r());
+        if dst.is_some() {
+            self.release(v);
+        }
+        V::R(d, true)
+    }
+
     fn store(&mut self, a: &E, val: &E) {
         let w = val.width();
+        if self.limit.is_none() && konst(a, W::B32).is_some() && w != W::B64 {
+            let v = self.eval(val);
+            if let Some((at, off)) = self.place(w, a, false) {
+                match w {
+                    W::B8 => self.a.strb(v.r(), at.r(), off),
+                    W::B16 => self.a.strh(v.r(), at.r(), off),
+                    _ => self.a.str(v.r(), at.r(), off),
+                }
+            } else {
+                let at = self.address(a);
+                match w {
+                    W::B8 => self.a.strb_r(v.r(), MEM, at.r()),
+                    W::B16 => self.a.strh_r(v.r(), MEM, at.r()),
+                    _ => self.a.str_r(v.r(), MEM, at.r()),
+                }
+                self.release(at);
+            }
+            self.release(v);
+            return;
+        }
         let (vv, va) = if need(a) > need(val) {
             let va = self.address(a);
             let vv = self.eval(val);
@@ -852,6 +1118,14 @@ impl<'a> Gen<'a> {
 
     /// `e` as a value of width `w` (zero-extended or truncated).
     fn eval_w(&mut self, e: &E, w: W) -> V {
+        if w != W::B64 && e.width().bits() > w.bits() {
+            if let Some(low) = low_half(e) {
+                return self.eval_w(&low, w);
+            }
+            if e.width() == W::B32 && most_bits(e) <= w.bits() {
+                return self.eval(e);
+            }
+        }
         let v = self.eval(e);
         self.fit(v, e.width(), w)
     }
@@ -977,10 +1251,14 @@ impl<'a> Gen<'a> {
                 V::R(d, true)
             }
             E::FpuStatus => {
-                self.call(helper::FSTSW, &[], None);
-                self.take(R0);
-                self.a.uxth(R0, R0);
-                V::R(R0, true)
+                let d = dst.unwrap_or_else(|| self.alloc());
+                let t = self.alloc();
+                self.a.ldrh(d, C, layout::FPU_STATUS);
+                self.a.ldrb(t, C, layout::TOP);
+                self.a.op(Dp::Bic, d, d, Op2::Imm(0x3800));
+                self.a.op(Dp::Orr, d, d, Op2::Sh(t, Shift::Lsl, 11));
+                self.release_r(t);
+                V::R(d, true)
             }
             E::Mm(n) => {
                 let lo = self.alloc();
@@ -997,8 +1275,22 @@ impl<'a> Gen<'a> {
             E::Load(w, a) => self.load(*w, a, dst),
             E::Bin(op, w, a, b) => self.bin(*op, *w, a, b, dst),
             E::Un(op, w, a) => self.un(*op, *w, a, dst),
+            E::Zext(to, a) | E::Trunc(to, a) if *to != W::B64 && a.width() == *to => {
+                self.eval_to(a, dst)
+            }
+            E::Zext(W::B32, a) if a.width() != W::B64 => self.eval_to(a, dst),
+            E::Trunc(W::B32, a) if let E::Tmp(W::B64, t) = a.as_ref() => {
+                let o = self.slot(*t, W::B64);
+                let r = dst.unwrap_or_else(|| self.alloc());
+                self.a.ldr(r, SP, o);
+                V::R(r, true)
+            }
+            E::Trunc(to, a) if a.width() == W::B64 && *to == W::B32 => match low_half(a) {
+                Some(low) => self.eval_to(&low, dst),
+                None => self.eval_w(a, *to),
+            },
             E::Zext(to, a) | E::Trunc(to, a) => self.eval_w(a, *to),
-            E::Sext(from, to, a) => self.sext(*from, *to, a),
+            E::Sext(from, to, a) => self.sext(*from, *to, a, dst),
             E::Select(w, c, a, b) => self.select(*w, c, a, b),
         };
         if let Some(d) = dst
@@ -1010,6 +1302,362 @@ impl<'a> Gen<'a> {
             return V::R(d, true);
         }
         v
+    }
+
+    /// `x op y` in 64 bits (`w`: the operands' width, for the helper): operands that fit 32 bits
+    /// divided as doubles, which hold them and enough of the quotient to cut it off right; others,
+    /// 0 and the one quotient that does not fit by the helper.
+    fn divide(&mut self, op: B, w: W, x: V, y: V) -> V {
+        let signed = matches!(op, B::SDiv | B::SRem);
+        let ((xl, xh), (yl, yh)) = (x.pair(), y.pair());
+        if signed && w != W::B64 {
+            // (Narrower ones come zero-extended.)
+            return self.call64(helper::DIV, div_code(op, w), x, y);
+        }
+        let slow = self.a.label();
+        let done = self.a.label();
+        if signed {
+            self.a.cmp(xh, Op2::Sh(xl, Shift::Asr, 31));
+            self.a
+                .dp(Cond::Eq, Dp::Cmp, true, 0, yh, Op2::Sh(yl, Shift::Asr, 31));
+            self.a.b(Cond::Ne, slow);
+            self.a.cmp(xl, Op2::Imm(0x8000_0000));
+            self.a.b(Cond::Eq, slow);
+        } else {
+            self.a.cmp(xh, Op2::Imm(0));
+            self.a.dp(Cond::Eq, Dp::Cmp, true, 0, yh, Op2::Imm(0));
+            self.a.b(Cond::Ne, slow);
+        }
+        self.a.cmp(yl, Op2::Imm(0));
+        self.a.b(Cond::Eq, slow);
+        self.a.fput(0, xl);
+        self.a.fput(1, yl);
+        let (from, to) = if signed {
+            (Fun::FromI32, Fun::ToI32)
+        } else {
+            (Fun::FromU32, Fun::ToU32)
+        };
+        self.a.fun(Cond::Al, from, 0, 0);
+        self.a.fun(Cond::Al, from, 1, 1);
+        self.a.fop(Fop::Div, 0, 0, 1);
+        self.a.fun(Cond::Al, to, 0, 0);
+        // The result where the helper leaves it.
+        let rem = matches!(op, B::SRem | B::URem);
+        self.a.fget(xh, 0);
+        if rem {
+            self.a.mls(xh, xh, yl, xl);
+        }
+        self.a.mov(R0, Op2::Reg(xh));
+        if signed {
+            self.a.mov(R1, Op2::Sh(R0, Shift::Asr, 31));
+        } else {
+            self.mov_k(R1, 0);
+        }
+        self.a.b(Cond::Al, done);
+        self.a.bind(slow);
+        let v = self.call64(helper::DIV, div_code(op, w), x, y);
+        self.a.bind(done);
+        v
+    }
+
+    // ---- x87, in doubles ----
+
+    /// The top of the stack's number in a new register.
+    fn top(&mut self) -> R {
+        let t = self.alloc();
+        self.a.ldrb(t, C, layout::TOP);
+        t
+    }
+
+    /// `st(i)` loaded into `f`, or stored from it, with the top's number in `t`.
+    fn st(&mut self, store: bool, f: u8, t: R, i: u8) {
+        let p = self.alloc();
+        if i & 7 == 0 {
+            self.a.op(Dp::Add, p, C, Op2::Sh(t, Shift::Lsl, 3));
+        } else {
+            self.a.op(Dp::Add, p, t, Op2::Imm(u32::from(i & 7)));
+            self.a.op(Dp::And, p, p, Op2::Imm(7));
+            self.a.op(Dp::Add, p, C, Op2::Sh(p, Shift::Lsl, 3));
+        }
+        if store {
+            self.a.fstr(f, p, layout::ST);
+        } else {
+            self.a.fldr(f, p, layout::ST);
+        }
+        self.release_r(p);
+    }
+
+    /// The tag of register `t` set (free) or cleared.
+    fn tag(&mut self, t: R, free: bool) {
+        let (tags, three) = (self.alloc(), self.alloc());
+        self.a.ldrh(tags, C, layout::FPU_TAG);
+        self.mov_k(three, 3);
+        // (Shifted by the number twice: by twice the number.)
+        self.a.mov(three, Op2::ShR(three, Shift::Lsl, t));
+        self.a.mov(three, Op2::ShR(three, Shift::Lsl, t));
+        let op = if free { Dp::Orr } else { Dp::Bic };
+        self.a.op(op, tags, tags, Op2::Reg(three));
+        self.a.strh(tags, C, layout::FPU_TAG);
+        self.release_r(three);
+        self.release_r(tags);
+    }
+
+    fn push_st(&mut self, f: u8) {
+        let t = self.top();
+        self.a.op(Dp::Sub, t, t, Op2::Imm(1));
+        self.a.op(Dp::And, t, t, Op2::Imm(7));
+        self.a.strb(t, C, layout::TOP);
+        self.st(true, f, t, 0);
+        self.tag(t, false);
+        self.release_r(t);
+    }
+
+    /// Popped; `t` is the top's number, and the new one after.
+    fn pop_st(&mut self, t: R) {
+        self.tag(t, true);
+        self.a.op(Dp::Add, t, t, Op2::Imm(1));
+        self.a.op(Dp::And, t, t, Op2::Imm(7));
+        self.a.strb(t, C, layout::TOP);
+    }
+
+    /// `f` rounded to single precision when the control word asks for it.
+    fn precision(&mut self, f: u8) {
+        let t = self.alloc();
+        self.a.ldrh(t, C, layout::FPU_CONTROL);
+        self.a.tst(t, Op2::Imm(0x300));
+        self.a.fun(Cond::Eq, Fun::ToSingle, f, f);
+        self.a.fun(Cond::Eq, Fun::ToDouble, f, f);
+        self.release_r(t);
+    }
+
+    /// An operand into `f`; false if it is of a kind left to the helper. (Loaded as integers: a
+    /// guest address need not be aligned.)
+    fn operand(&mut self, f: u8, l: &rc_ir::FLoc) -> bool {
+        use rc_ir::FLoc;
+        match l {
+            FLoc::St(i) => {
+                let t = self.top();
+                self.st(false, f, t, *i);
+                self.release_r(t);
+            }
+            FLoc::F32(a) | FLoc::I32(a) => {
+                let v = self.load(W::B32, a, None);
+                self.a.fput(f, v.r());
+                self.release(v);
+                let how = if matches!(l, FLoc::F32(_)) {
+                    Fun::ToDouble
+                } else {
+                    Fun::FromI32
+                };
+                self.a.fun(Cond::Al, how, f, f);
+            }
+            FLoc::I16(a) => {
+                let v = self.load_signed(W::B16, a, None);
+                self.a.fput(f, v.r());
+                self.release(v);
+                self.a.fun(Cond::Al, Fun::FromI32, f, f);
+            }
+            FLoc::F64(a) => {
+                let v = self.load(W::B64, a, None);
+                let (lo, hi) = v.pair();
+                self.a.fput2(f, lo, hi);
+                self.release(v);
+            }
+            FLoc::F80(_) | FLoc::I64(_) => return false,
+        }
+        true
+    }
+
+    /// An x87 operation done here (`rc_runtime::native`'s `h_fpu` and `x87.rs` in the same steps),
+    /// if it is a common one.
+    fn x87(&mut self, op: &rc_ir::Fpu) -> bool {
+        use rc_ir::{FArith, FConst, FLoc, FUnary, Fpu};
+        match op {
+            Fpu::Load(l) => {
+                if !self.operand(0, l) {
+                    return false;
+                }
+                self.push_st(0);
+            }
+            Fpu::Const(k @ (FConst::One | FConst::Zero)) => {
+                if *k == FConst::One {
+                    self.a.fone(0);
+                } else {
+                    let z = self.alloc();
+                    self.mov_k(z, 0);
+                    self.a.fput2(0, z, z);
+                    self.release_r(z);
+                }
+                self.push_st(0);
+            }
+            Fpu::Store { dst, pop } => {
+                if let FLoc::I32(a) | FLoc::I64(a) = dst {
+                    self.store_integer(op, a, matches!(dst, FLoc::I64(_)), *pop);
+                    return true;
+                }
+                if !matches!(dst, FLoc::St(_) | FLoc::F32(_) | FLoc::F64(_)) {
+                    return false;
+                }
+                let t = self.top();
+                self.st(false, 0, t, 0);
+                if let FLoc::St(i) = dst {
+                    self.st(true, 0, t, *i);
+                }
+                self.release_r(t);
+                match dst {
+                    FLoc::F32(a) => {
+                        self.a.fun(Cond::Al, Fun::ToSingle, 0, 0);
+                        let at = self.address(a);
+                        let v = self.alloc();
+                        self.a.fget(v, 0);
+                        self.a.str_r(v, MEM, at.r());
+                        self.release_r(v);
+                        self.release(at);
+                    }
+                    FLoc::F64(a) => {
+                        let at = self.address(a);
+                        let h = self.dest(at, None);
+                        self.a.op(Dp::Add, h, MEM, Op2::Reg(at.r()));
+                        let (lo, hi) = (self.alloc(), self.alloc());
+                        self.a.fget2(lo, hi, 0);
+                        self.a.str(lo, h, 0);
+                        self.a.str(hi, h, 4);
+                        for r in [lo, hi, h] {
+                            self.release_r(r);
+                        }
+                    }
+                    _ => {}
+                }
+                if *pop {
+                    let t = self.top();
+                    self.pop_st(t);
+                    self.release_r(t);
+                }
+            }
+            Fpu::Arith { op, dst, src, pop } => {
+                if !self.operand(1, src) {
+                    return false;
+                }
+                let t = self.top();
+                self.st(false, 0, t, *dst);
+                match op {
+                    FArith::Add => self.a.fop(Fop::Add, 0, 0, 1),
+                    FArith::Mul => self.a.fop(Fop::Mul, 0, 0, 1),
+                    FArith::Sub => self.a.fop(Fop::Sub, 0, 0, 1),
+                    FArith::SubR => self.a.fop(Fop::Sub, 0, 1, 0),
+                    FArith::Div => self.a.fop(Fop::Div, 0, 0, 1),
+                    FArith::DivR => self.a.fop(Fop::Div, 0, 1, 0),
+                }
+                self.precision(0);
+                self.st(true, 0, t, *dst);
+                if *pop {
+                    self.pop_st(t);
+                }
+                self.release_r(t);
+            }
+            Fpu::Unary(u @ (FUnary::Chs | FUnary::Abs | FUnary::Sqrt)) => {
+                let t = self.top();
+                self.st(false, 0, t, 0);
+                let how = match u {
+                    FUnary::Chs => Fun::Neg,
+                    FUnary::Abs => Fun::Abs,
+                    _ => Fun::Sqrt,
+                };
+                self.a.fun(Cond::Al, how, 0, 0);
+                if *u == FUnary::Sqrt {
+                    self.precision(0);
+                }
+                self.st(true, 0, t, 0);
+                self.release_r(t);
+            }
+            Fpu::Compare { src, pops } => {
+                if !self.operand(1, src) {
+                    return false;
+                }
+                let t = self.top();
+                self.st(false, 0, t, 0);
+                let (cc, was) = (self.alloc(), self.alloc());
+                self.a.ldrh(was, C, layout::FPU_STATUS);
+                self.a.op(Dp::Bic, was, was, Op2::Imm(0x4700));
+                self.mov_k(cc, 0);
+                self.a.fcmp(0, 1);
+                self.a.mov_if(Cond::Mi, cc, Op2::Imm(0x100));
+                self.a.mov_if(Cond::Eq, cc, Op2::Imm(0x4000));
+                self.a.mov_if(Cond::Vs, cc, Op2::Imm(0x4500));
+                self.a.op(Dp::Orr, was, was, Op2::Reg(cc));
+                self.a.strh(was, C, layout::FPU_STATUS);
+                self.release_r(cc);
+                self.release_r(was);
+                for _ in 0..*pops {
+                    self.pop_st(t);
+                }
+                self.release_r(t);
+            }
+            Fpu::Xch(i) => {
+                let t = self.top();
+                self.st(false, 0, t, 0);
+                self.st(false, 1, t, *i);
+                self.st(true, 1, t, 0);
+                self.st(true, 0, t, *i);
+                self.release_r(t);
+            }
+            Fpu::Ldcw(e) => {
+                let v = self.eval_w(e, W::B32);
+                self.a.strh(v.r(), C, layout::FPU_CONTROL);
+                self.release(v);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// `st(0)` stored as an integer of 32 (or 64) bits, rounded to nearest or cut off as the
+    /// control word says; the other roundings, NaN and what does not fit 32 bits by the helper.
+    fn store_integer(&mut self, op: &rc_ir::Fpu, a: &E, wide: bool, pop: bool) {
+        let at = self.address(a);
+        let slow = self.a.label();
+        let done = self.a.label();
+        let t = self.top();
+        self.st(false, 0, t, 0);
+        self.release_r(t);
+        let (v, u) = (self.alloc(), self.alloc());
+        self.a.ldrh(u, C, layout::FPU_CONTROL);
+        self.a.op(Dp::And, u, u, Op2::Imm(0xc00));
+        self.a.fun(Cond::Al, Fun::ToNearestI32, 1, 0);
+        self.a.cmp(u, Op2::Imm(0xc00));
+        self.a.fun(Cond::Eq, Fun::ToI32, 1, 0);
+        self.a.dp(Cond::Ne, Dp::Cmp, true, 0, u, Op2::Imm(0));
+        self.a.b(Cond::Ne, slow);
+        self.a.fcmp(0, 0);
+        self.a.b(Cond::Vs, slow);
+        self.a.fget(v, 1);
+        // The least and the largest stand for what does not fit, too.
+        self.a.ops(Dp::Add, u, v, Op2::Imm(1));
+        self.a.b(Cond::Vs, slow);
+        self.a.ops(Dp::Sub, u, v, Op2::Imm(1));
+        self.a.b(Cond::Vs, slow);
+        if wide {
+            self.a.op(Dp::Add, u, MEM, Op2::Reg(at.r()));
+            self.a.str(v, u, 0);
+            self.a.mov(v, Op2::Sh(v, Shift::Asr, 31));
+            self.a.str(v, u, 4);
+        } else {
+            self.a.str_r(v, MEM, at.r());
+        }
+        self.release_r(v);
+        self.release_r(u);
+        self.release(at);
+        if pop {
+            let t = self.top();
+            self.pop_st(t);
+            self.release_r(t);
+        }
+        self.a.b(Cond::Al, done);
+        self.a.bind(slow);
+        let (code, _) = fpu::encode(op);
+        self.call(helper::FPU, &[Word::K(code), Word::Reg(at.r())], None);
+        self.a.bind(done);
+        self.uncache();
     }
 
     /// A helper taking `(c, op, a: u64, b: u64)` and returning a u64.
@@ -1028,7 +1676,25 @@ impl<'a> Gen<'a> {
         V::P(R0, R1)
     }
 
-    fn sext(&mut self, from: W, to: W, a: &E) -> V {
+    fn sext(&mut self, from: W, to: W, a: &E, dst: Option<R>) -> V {
+        if to == W::B32 && from.bits() < 32 {
+            if let E::Load(w, at) = a
+                && *w == from
+            {
+                return self.load_signed(from, at, dst);
+            }
+            // (What lies above `from` in the value does not matter.)
+            let v = match a {
+                E::Trunc(_, x) if x.width() == W::B32 => self.eval(x),
+                a => self.eval_w(a, from),
+            };
+            let d = self.dest(v, dst);
+            self.sext_in(d, v.r(), from);
+            if d != v.r() {
+                self.release(v);
+            }
+            return V::R(d, true);
+        }
         let v = self.eval_w(a, from);
         if from.bits() >= to.bits() {
             return self.fit(v, from, to);
@@ -1120,7 +1786,7 @@ impl<'a> Gen<'a> {
             let x = self.fit(x, w, W::B64);
             let y = self.eval_w(b, w);
             let y = self.fit(y, w, W::B64);
-            let v = self.call64(helper::DIV, div_code(op, w), x, y);
+            let v = self.divide(op, w, x, y);
             return if w == W::B64 {
                 v
             } else {
@@ -1173,6 +1839,17 @@ impl<'a> Gen<'a> {
                 _ => None,
             }
         };
+        // Nothing added; a sign bit's `and 1`.
+        if w == W::B32
+            && a.width() == w
+            && konst(b, w) == Some(0)
+            && matches!(op, B::Add | B::Sub | B::Or | B::Xor)
+        {
+            return self.eval_to(a, dst);
+        }
+        if op == B::And && a.width() != W::B64 && konst(b, w) == Some(1) && most_bits(a) == 1 {
+            return self.eval_to(a, dst);
+        }
         let commutes = !matches!(op, B::Sub);
         let kb = konst(b, w).and_then(|k| imm_form(op, k as u32));
         let ka = konst(a, w).and_then(|k| {
@@ -1197,6 +1874,36 @@ impl<'a> Gen<'a> {
             if dirty {
                 self.mask(d, w);
             }
+            return V::R(d, true);
+        }
+        // One operand shifted by a constant: in the same instruction.
+        let shifted = |e: &E| match e {
+            E::Bin(s @ (B::Shl | B::Shr | B::Sar), W::B32, x, n) if w == W::B32 => {
+                let n = konst(n, n.width()).filter(|n| (1..32).contains(n))?;
+                let s = match s {
+                    B::Shl => Shift::Lsl,
+                    B::Shr => Shift::Lsr,
+                    _ => Shift::Asr,
+                };
+                Some((x.as_ref().clone(), s, n as u32))
+            }
+            _ => None,
+        };
+        let form = match (shifted(b), shifted(a)) {
+            (Some(s), _) => Some((dp, a, s)),
+            (None, Some(s)) if commutes => Some((dp, b, s)),
+            (None, Some(s)) => Some((Dp::Rsb, b, s)),
+            _ => None,
+        };
+        if let Some((dp, plain, (e, s, n))) = form {
+            let (x, y) = self.two(plain, w, &e, w);
+            let d = match (dst, x, y) {
+                (Some(d), ..) => d,
+                (None, V::R(r, true), _) | (None, _, V::R(r, true)) => r,
+                _ => self.alloc(),
+            };
+            self.a.op(dp, d, x.r(), Op2::Sh(y.r(), s, n));
+            self.done2(x, y, d);
             return V::R(d, true);
         }
         let (x, y) = self.two(a, w, b, w);
@@ -1729,6 +2436,7 @@ impl<'a> Gen<'a> {
             mark: self.a.mark(),
             cached: self.cached,
             locked: self.locked,
+            near: self.near,
             frame_fix: self.frame_fix.len(),
             calls: self.calls.len(),
             traps: self.traps.len(),
@@ -1740,6 +2448,7 @@ impl<'a> Gen<'a> {
         self.a.reset(c.mark);
         self.cached = c.cached;
         self.locked = c.locked;
+        self.near = c.near;
         self.frame_fix.truncate(c.frame_fix);
         self.calls.truncate(c.calls);
         self.traps.truncate(c.traps);
@@ -1895,6 +2604,7 @@ impl<'a> Gen<'a> {
                 self.call(idx, &[], None);
                 self.reload();
             }
+            S::Fpu(op) if self.x87(op) => {}
             S::Fpu(op) => {
                 let (code, arg) = fpu::encode(op);
                 match arg {
@@ -1980,13 +2690,31 @@ impl<'a> Gen<'a> {
             }
             Some(_) => {}
         }
+        let joins = joins(f);
         for (i, ins) in f.insns.iter().enumerate() {
             let l = self.block(ins.addr);
             self.a.bind(l);
             self.at = ins.addr;
             self.trap_no = 0;
             self.slots.clear();
+            let follows = i > 0 && f.insns[i - 1].next() == ins.addr && !joins.contains(&ins.addr);
+            let near = self.near;
             self.uncache();
+            if follows {
+                self.near = near;
+            }
+            self.soon.clear();
+            if self.limit.is_none() {
+                for (k, n) in f.insns[i..].iter().take(12).enumerate() {
+                    if k > 0 && (joins.contains(&n.addr) || f.insns[i + k - 1].next() != n.addr) {
+                        break;
+                    }
+                    constant_places(&n.stmts, &mut self.soon);
+                    if !matches!(n.term, Term::Next | Term::Branch(..)) {
+                        break;
+                    }
+                }
+            }
             let mut next = 0;
             max_tmp(&ins.stmts, &mut next);
             term_max_tmp(&ins.term, &mut next);
@@ -2180,9 +2908,7 @@ impl<'a> Gen<'a> {
     fn push_ret(&mut self, ret: u32) {
         let esp = guest(rc_ir::ESP);
         self.a.op(Dp::Sub, esp, esp, Op2::Imm(4));
-        self.a.cmp(esp, Op2::Imm(self.limit));
-        let l = self.oob_label(esp);
-        self.a.b(Cond::Hs, l);
+        self.check(esp);
         let t = self.alloc();
         self.mov_k(t, ret);
         self.a.str_r(t, MEM, esp);
