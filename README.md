@@ -87,6 +87,12 @@ the game needs the whole memory, which the homebrew menu from the album does not
 Controller play it (with rumble), the touch screen too; saves and settings are in `/switch/technomagerecomp/`.
 Tested in an emulator so far, not on a console.
 
+On the PlayStation Vita (homebrew, **experimental**: built from source, not tried on a console yet): build
+`TechnoMage.vpk` ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "PlayStation Vita"), install it with VitaShell and copy
+the unpacked game to `ux0:data/TechnoMageRecomp/game/`. The buttons are the PlayStation pad's; for L2 and R2 (the
+camera) push the right stick left or right, or touch the back's left or right half. Saves and settings are in
+`ux0:data/TechnoMageRecomp/`.
+
 On iOS: choose "iOS" (or `--system ios`) and install the IPA with a sideloading tool (AltStore, Sideloadly), which
 signs it when it installs it. Saved games are in the app's Documents (the Files app shows them).
 

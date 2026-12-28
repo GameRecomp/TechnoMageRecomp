@@ -331,6 +331,31 @@ takes screenshots (`target/switch-emulator/`). The keyboard is the Pro Controlle
 arrows), the left mouse button the touch screen. The game runs there at 20 to 35 frames a second; the main
 menu is reached after about three minutes.
 
+### PlayStation Vita
+
+```sh
+cargo run -p rc-cli --release -- lift orig/technomage/cd-de   # the game's code, compiled into the program
+export VITASDK=/usr/local/vitasdk                             # https://vitasdk.org
+tools/build-vita build/TechnoMage.vpk                         # about 5 minutes, 10 MB
+```
+
+The Vita has its game code from rustc: the converter makes none for 32-bit ARM, so there is no package from it
+(`recomp convert`) and the `.vpk` holds lifted code: never pass it on. `tools/build-vita` needs VitaSDK (its gcc links,
+its tools pack) and takes the rest itself: the nightly of `vita/rust-toolchain.toml` and Rust's std built for
+`armv7-sony-vita-newlibeabihf`. `tools/build-vita check` only checks, `tools/build-vita OUT.vpk release` keeps the
+symbols.
+
+Install the `.vpk` with VitaShell and copy the install as `recomp extract` makes it (`orig/technomage/cd-de/`, with
+`cd/`; 870 MB) to `ux0:data/TechnoMageRecomp/game/`. `ux0:data/TechnoMageRecomp/` is the user directory: settings,
+saves, `log.txt` (what the program prints), `crash.log`, and `env.txt`, which sets the options above, a `NAME=value` a
+line (`#` comments), scripted runs among them.
+
+No Bevy and no wgpu there: wgpu needs OpenGL ES 3 at least, the Vita's GPU has the features of OpenGL ES 2. All that is
+the Vita's is in `platform/src/vita/` (the start, the picture, the buttons, the sound, condition variables, the
+graphics library's calls and the GPU's programs) and its renderer in `platform/src/gpu/vita.rs`, with the same calls as
+the browser's. RESEARCH.md, "The PlayStation Vita", has the findings behind each. `RC_RENDERER=soft` works too, at some
+3 frames a second.
+
 ## The browser (converter page and player)
 
 ```sh

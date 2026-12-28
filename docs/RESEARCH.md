@@ -869,8 +869,8 @@ Until `process::map` reserved the images, the heap's address search did not know
 fifteen level changes with the 37 levels' loads, scripted) let a block overlap the DLL's data: its import for
 `QueryPerformanceFrequency` read as `0x442109aa`, and the next `BinkOpen` (any video: a change of worlds, a
 crystal's vision) stopped with "not a lifted function". Reproduced and fixed; the same check holds for the web player,
-whose guest top is lower. **(open)**: whether a level change leaves blocks behind (the game's own or ours); the heap
-needs about 224 MiB after fifteen levels.
+whose guest top is lower. A level change leaves blocks behind, ours: the textures
+released ("The PlayStation Vita"); the heap needs about 224 MiB after fifteen levels.
 
 ### The boxes' sparkles in the character menu: an original bug, fixed (2026-11-29)
 
@@ -951,3 +951,43 @@ AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took, each
   intro videos' pictures and sound, the music, the controllers (Nintendo's button glyphs on the game's
   prompts) and the touch screen. Not checked there: rumble (no device), docked mode's output (the emulator docks, the
   picture stays 1280 × 720). Not checked on a console yet **(open)**.
+
+## The PlayStation Vita (2026-12-28)
+
+Rust's own tier-3 target builds std from a nightly without patches (`-Zbuild-std`), VitaSDK's gcc links it. newlib has
+no `dup2` there: `log.txt` takes stderr by pointing descriptor 2's entry of its table (`__vita_fdmap`) at the file's.
+The game polls its clock in loops that never wait, and the Vita leaves a core to the thread of the highest priority
+until it waits: the game's thread runs below the picture's, the buttons' and the sound's. What it took besides:
+
+- **Graphics.** wgpu's least is OpenGL ES 3, so there is a renderer of our own on SceGxm (`platform/src/gpu/vita.rs`).
+  The batches, the target kept on the GPU, the front surface's picture read only when the game asks for it (a saved
+  game's) and the overlays are as in the browser. The game draws with a colour alone or a texture times a colour, with
+  an alpha test "at least" or without (PLAN.md, 2026-12-12), so three programs for fragments and one for vertices do.
+  What a stage leaves out is a vertex colour of 1 or a texture read without its alpha; the rims' polygon offset is
+  worked out in their vertices. Left out: a second stage, fog, and the 16-bit surface's rounding between two frames
+  (what guest memory gets is rounded). The gamma ramp is a brightness, not a curve **(open)**.
+- **Programs for the GPU without a compiler.** Homebrew compiles shaders with `libshacccg.suprx`, a file of Sony's that
+  each user has to get. The four programs are written as instructions instead (`platform/src/vita/shaders.rs`) and put
+  into the library's file format at the start. The encodings and the header's fields were read off compiled programs
+  with a disassembler (gxputils). `KILL` with a predicate leaves the fragment out unless the predicate holds. A program
+  without a second part has that end where it begins: four bytes off, its length was -1.
+- **Condition variables lose wake-ups.** Two threads handing a turn to each other with VitaSDK's `pthread_cond_*` stood
+  still after 420 to 2500 turns; the game's logo video did not get past its first picture, as the game's threads run by
+  such turns. The program has these functions itself, on the kernel's semaphores, one for each waiting thread
+  (`platform/src/vita/condition.rs`): 20,000 turns each way. The linker takes them for std's `Condvar`, parking and
+  rayon alike.
+- **Memory.** A program gets 365 MiB at most (`ATTRIBUTE2=12`) and the GPU's own memory beside it. newlib's heap is 288
+  MiB, 128 of them the guest's. `binkw32.dll` is lifted for `0x10000000`, beyond them: it has a window of its own
+  behind the region (`mem::FAR`).
+- **Released textures stayed** (the question left open under "Heap growth over `binkw32.dll`"): our `Release` only
+  counts, and a level's 120 or so textures, 14 to 15 MiB, stayed with each change of level, besides one of
+  DirectSound's buffers of 128 KiB. The game itself gives its memory back. On the Vita a texture's pixels go with its
+  last reference (`ddraw.rs`, `s_Release`): through all eight worlds the guest's heap stays at 10 MiB in use, 42
+  reserved. The other systems, with their larger regions, are as before.
+- **Music** is decoded whole, up to 34 MB a track: with its room taken at once, not doubled as it grows.
+- **The end.** `exit` takes the C library's memory from the threads that still run: the game ends the process with the
+  kernel's call.
+- **Compared** with the desktop's software renderer at the same frame of a scripted run (virtual clock): worlds 2, 4
+  and 7 differ by 0.4 to 0.8 % of the brightness on average (PSNR 34 to 42 dB), nowhere in shape.
+- **(open)** On a console: everything about speed (the lifted code's checked memory accesses, the steady polygons, a
+  track decoded at once on a 444 MHz Cortex-A9), the memory left, the sound, the back touch pad.
