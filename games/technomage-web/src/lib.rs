@@ -56,6 +56,9 @@ mod icons;
 #[cfg(target_family = "wasm")]
 #[path = "../../technomage/src/steady.rs"]
 mod steady;
+#[cfg(target_family = "wasm")]
+#[path = "../../technomage/src/walls.rs"]
+mod walls;
 
 #[cfg(target_family = "wasm")]
 mod web {

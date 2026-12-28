@@ -19,6 +19,7 @@ mod saves;
 mod steady;
 #[cfg(all(target_os = "horizon", feature = "window"))]
 mod switch;
+mod walls;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

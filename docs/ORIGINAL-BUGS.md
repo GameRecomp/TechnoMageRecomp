@@ -21,6 +21,7 @@ read there, not seen in the game.
 | [22](#22-the-cameras-buttons-do-nothing-in-the-beetle-race) | Forest, the beetle race | Reported here: the camera's buttons do nothing | **Yes**, reproduced, once the mouse has moved | **fixed** (v1.0.6) |
 | [23](#23-the-mines-fans-come-back) | Canyon, the mine | The fans that were blown up are back after loading | **Yes**, reproduced, also after leaving the level | **fixed** (v1.0.6) |
 | [24](#24-the-beetle-race-does-not-steer-at-high-frame-rates) | Forest, the beetle race | Reported here: the buttons do not steer, the mouse only to the left | **Yes**, reproduced, at 140 to 149 and from 210 frames a second | **fixed** (v1.0.7) |
+| [25](#25-the-hero-springs-back-from-walls) | Everywhere | Reported here: the hero and the camera jitter when he walks against a wall | **Yes**, reproduced | **fixed** (v1.1.0) |
 | [5](#5-the-dragon-sets-all-of-the-towers-flags) | Tower, the dragon | Found here: all of the world's flags set at once | **Yes**, reproduced, without effect | not fixed |
 | [6](#6-the-system-date) | Everywhere | Puzzles and fights depend on the computer's date | **True of 1.00 and 1.02**: their copy protection ([21](#21-the-hidden-copy-protection-of-100-and-102)) | not in 1.04 |
 | [7](#7-fiona-cannot-be-beaten-at-dice) | Forest | Fiona always wins at dice | **No**, tested; in 1.00 and 1.02 the protection (21) | not in 1.04 |
@@ -196,6 +197,21 @@ rounded down with its sign: to the right it is lost the same way, to the left on
 in the race, with the direction keys, Z and X, a gamepad's L2 and R2, and the mouse; computers of 2001 did not draw that
 many frames. **Fixed here** (v1.0.7): the steering keeps its fractions and goes in steps of a sixtieth of a second, so the beetle
 turns at every frame rate as it did at 60. The fix is `games/technomage/src/race.rs`.
+
+### 25. The hero springs back from walls
+
+*Reported to this project ([issue #12](https://github.com/GameRecomp/TechnoMageRecomp/issues/12)): the hero and the camera
+jitter a little when he bumps against walls and objects.* After each step the game looks at the tiles around him
+(`0x401d89`). He may go in as far as a limit; past it he is put back by the middle of the cells of a coarse grid that are
+in the way, up to a sixth of a tile more than needed. So he walks in for two or three frames, springs back and walks in
+again, and the camera, smoothed but not enough, goes with him. **A bug, reproduced** in four worlds: pushing against a
+wall for 300 frames he springs back up to 260 times.
+
+**Fixed here** (v1.1.0; with "Steady polygons" on): he stands still at the wall, or goes along it, and so does the
+camera. His own place, by which doors, people and scripts go, stays the original's, since the springing also carries him
+past corners: a first try that stopped him got stuck at some. Only where he is drawn and what the camera follows is
+steadied. Compared over 32 walks against walls in four worlds with and without: his own way is the same in every frame,
+he springs back 22 times instead of 3360. The fix is `games/technomage/src/walls.rs`.
 
 ## Not bugs
 

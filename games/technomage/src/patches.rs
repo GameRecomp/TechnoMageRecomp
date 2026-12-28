@@ -2687,7 +2687,7 @@ fn asks_640_2(c: &mut Cpu) {
     let m = c.mem();
     let hero = arg(c, 0) == m.ld32(HERO);
     flat(c, With::Own { hero }, |c| {
-        far_out(c, |c| narrow(c, ASKS_640[2]))
+        crate::walls::shown(c, |c| far_out(c, |c| narrow(c, ASKS_640[2])))
     });
 }
 
@@ -2725,7 +2725,9 @@ fn corners_in(m: Mem, last: u32, spans: &[(u32, u32)]) -> Vec<(usize, [i16; 2])>
 const SHADOW: u32 = 0x0040_24c8;
 
 fn shadow(c: &mut Cpu) {
-    flat(c, With::Last, |c| far_out(c, |c| call_original(c, SHADOW)));
+    flat(c, With::Last, |c| {
+        crate::walls::shown(c, |c| far_out(c, |c| call_original(c, SHADOW)))
+    });
 }
 
 /// `f`, which draws the character that is its argument, with the camera moved towards one far
@@ -3126,7 +3128,9 @@ macro_rules! world_fns {
                 } else if WORLD[$i] == EFFECTS {
                     characters_wider(c, |c| call_original(c, EFFECTS));
                 } else if WORLD[$i] == CAPE {
-                    flat(c, With::Hero, |c| call_original(c, CAPE));
+                    flat(c, With::Hero, |c| {
+                        crate::walls::shown(c, |c| call_original(c, CAPE))
+                    });
                 } else if WORLD[$i] == GEOMETRY {
                     crate::steady::level(|| call_original(c, GEOMETRY));
                 } else {
@@ -4332,6 +4336,8 @@ pub fn register() {
     );
     hook(crate::fans::FAN, crate::fans::fan);
     hook(crate::race::HERO_TURN, crate::race::hero_turn);
+    hook(crate::walls::KEEP_OUT, crate::walls::keep_out);
+    hook(crate::walls::FOLLOW, crate::walls::follow);
     hook(crate::steady::PROJECT_ONE, crate::steady::project_one);
     hook(crate::steady::PROJECT_THREE, crate::steady::project_three);
     hook(crate::saves::SAVE_GAME, crate::saves::save_game);

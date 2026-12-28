@@ -350,6 +350,13 @@ format needs a host service **(open)**.
   step with a matrix of its own, whose entries the game rounds down: -365 in one is 364 in the one turned by half a
   circle. At the screen's sides that puts a common corner up to some 20 units apart (a tile is 2048 wide), a pixel or
   two. Half a unit added to each entry brings them within 8; different corners are 16 and more apart.
+- **Walls** (2026-12-28, issue #12). `0x401d89` (a character, the longest step) keeps a character out of walls after it
+  has moved: its place is `+0x20` (x, height, z), the one before `+0x2c`. It goes from the one before to the new one in
+  steps of 512, adds up at each what the grid's cells in the way put it back by, and moves it by a sixteenth of that: so a
+  place is free when standing there (both places the same) moves it nowhere. `walls.rs` asks that for the place the hero
+  is shown at. `0x40193d` sets what the camera looks at (`0x591478`), which a level's script goes by, too: it has to stay
+  the hero's own place. `0x401adc` moves the camera (`0x598ac0`) towards its second argument (`0x59a490`, the hero's place
+  in 256ths), looking at it every few frames only: there the place shown is handed in.
 - **Widescreen.** Every frame of a level the main loop (in `WinMain`, `0x44fc50`) calls, among others, the
   functions that put the world's primitives into the ordering table: the level's geometry (`0x40148d`, most of
   them), objects and effects (`0x401ff0`, `0x4025ef`, `0x401721`); then the camera (`0x4010b9`: the projection's
