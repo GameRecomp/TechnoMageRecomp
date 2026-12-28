@@ -338,7 +338,9 @@ its tools pack) and takes the rest itself: the nightly of `vita/rust-toolchain.t
 symbols.
 
 Install the `.vpk` with VitaShell and copy the install as `recomp extract` makes it (`orig/technomage/cd-de/`, with
-`cd/`; 870 MB) to `ux0:data/TechnoMageRecomp/game/`. `ux0:data/TechnoMageRecomp/` is the user directory: settings,
+`cd/`; 870 MB) to `ux0:data/TechnoMageRecomp/game/`. Or have it in the package: `tools/build-vita --game
+orig/technomage/cd-de build/TechnoMage-full.vpk` (some 700 MB; the memory card needs as much again while it installs). A
+`game/` with files on the memory card goes before it. `ux0:data/TechnoMageRecomp/` is the user directory: settings,
 saves, `log.txt` (what the program prints), `crash.log`, and `env.txt`, which sets the options above, a `NAME=value` a
 line (`#` comments), scripted runs among them.
 

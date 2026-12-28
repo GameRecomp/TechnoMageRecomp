@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Build the PlayStation Vita program with the lifted code compiled in: a homebrew package (.vpk)
-# with the game program, its icon and its system file (param.sfo). The game's files are not in it:
-# they go to ux0:data/TechnoMageRecomp/game (docs/DEVELOPMENT.md, "PlayStation Vita").
+# with the game program, its icon and its system file (param.sfo). The game's files go to
+# ux0:data/TechnoMageRecomp/game (docs/DEVELOPMENT.md, "PlayStation Vita"), or with --game into the
+# package: DIR is the install as `recomp extract` makes it.
 #
-#   tools/build-vita OUT.vpk [CARGO_PROFILE]
+#   tools/build-vita [--game DIR] OUT.vpk [CARGO_PROFILE]
 #   tools/build-vita check                    # cargo check for the Vita only
 #
 # Needs VitaSDK ($VITASDK: arm-vita-eabi-gcc, newlib, the system libraries' stubs,
@@ -17,6 +18,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
+game=
+if [ "${1:-}" = --game ]; then
+    game=$(realpath "${2:?the install}")
+    [ -d "$game/cd" ] || { echo "build-vita: $game: no install of the game (recomp extract)" >&2; exit 1; }
+    shift 2
+fi
 out=${1:?output .vpk, or check}
 case "$out" in /* | check) ;; *) out=$root/$out ;; esac
 profile=${2:-dist}
@@ -72,5 +79,22 @@ cp "$icon" "$work/icon0.png"
 } > "$work/LICENSES.txt"
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
-vita-pack-vpk -s "$work/param.sfo" -b "$work/eboot.bin" -a "$work/icon0.png=sce_sys/icon0.png" -a "$work/LICENSES.txt=LICENSES.txt" "$out" > /dev/null
+files=()
+if [ -n "$game" ]; then
+    # Without what only the installer and Windows use.
+    rm -rf "$work/game"
+    mkdir "$work/game"
+    for f in "$game"/*; do
+        case "$(basename "$f" | tr '[:upper:]' '[:lower:]')" in
+            tm_setup.exe | tm_diagnostic.exe | dotnetinstaller.exe | technomage.isu | technomage.ico) ;;
+            corecomp.ini | ctor.dll | igdi.dll | ikernel.dll | iscript.dll | isprobe.tlb | _isres.dll) ;;
+            isrt.dll | iuser.dll | objectps.dll | setup.dll | stringtable-*.ips) ;;
+            *) cp -rL "$f" "$work/game/" ;;
+        esac
+    done
+    files=(-a "$work/game=data/game")
+fi
+vita-pack-vpk -s "$work/param.sfo" -b "$work/eboot.bin" -a "$work/icon0.png=sce_sys/icon0.png" -a "$work/LICENSES.txt=LICENSES.txt" \
+    ${files[@]+"${files[@]}"} "$out" > /dev/null
+rm -rf "$work/game"
 echo "build-vita: $out ($(du -h "$out" | cut -f1))"

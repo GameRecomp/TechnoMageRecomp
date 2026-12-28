@@ -103,10 +103,11 @@ fn lifted() -> &'static [&'static rc_runtime::lifted::GeneratedBinary] {
 }
 
 /// A converter package's `data/`: beside this program, on Android unpacked from the app's
-/// assets, on the Switch the program's RomFS; on the Vita the program's folder on the memory card.
+/// assets, on the Switch the program's RomFS; on the Vita the program's folder on the memory card,
+/// or the package's own.
 fn data_dir() -> Option<PathBuf> {
     #[cfg(target_os = "vita")]
-    return Some(rc_platform::vita::data_dir());
+    return Some(rc_platform::vita::files_dir());
     #[cfg(all(target_os = "android", feature = "window"))]
     return rc_platform::android::bundled_data();
     #[cfg(all(target_os = "horizon", feature = "window"))]

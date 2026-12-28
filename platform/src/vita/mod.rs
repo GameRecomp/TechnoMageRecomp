@@ -5,7 +5,8 @@
 //! no wgpu, whose least is OpenGL ES 3: the Vita's GPU has no more than OpenGL ES 2's features.
 //!
 //! `ux0:data/TechnoMageRecomp` on the memory card holds the settings, the saves, `log.txt`,
-//! `env.txt` (the `RC_` options, a `NAME=value` a line) and the game's files (`game/`).
+//! `env.txt` (the `RC_` options, a `NAME=value` a line) and the game's files (`game/`), unless they are
+//! in the package.
 
 mod audio;
 mod condition;
@@ -24,6 +25,18 @@ use std::path::PathBuf;
 /// The program's folder: settings, saves, `log.txt`, and the game's files in `game/`.
 pub fn data_dir() -> PathBuf {
     PathBuf::from("ux0:data/TechnoMageRecomp")
+}
+
+/// Where the game's files are (`game/` in it): in [`data_dir`], or in the package itself when it was
+/// built with them (`tools/build-vita --game`).
+pub fn files_dir() -> PathBuf {
+    let dir = data_dir();
+    let there = std::fs::read_dir(dir.join("game")).is_ok_and(|mut d| d.next().is_some());
+    if there {
+        dir
+    } else {
+        PathBuf::from("app0:data")
+    }
 }
 
 /// First in `main`, while no other thread runs: the log, the options, the processor's clock.
