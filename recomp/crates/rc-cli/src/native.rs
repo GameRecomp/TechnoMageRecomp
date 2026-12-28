@@ -72,7 +72,7 @@ pub fn programs(
             }
             let mut l = load(f, games, low, true)?;
             if let Some(k) = &mut l.known {
-                k.binary.base = low;
+                k.binary.lower();
             }
             Ok(l)
         })

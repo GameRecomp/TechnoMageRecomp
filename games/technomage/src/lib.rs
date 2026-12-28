@@ -8,6 +8,8 @@
 //! A library, so that Android can load it (`libtechnomage.so`, tools/build-android, entered at
 //! [`android_main`]); `src/main.rs` is the desktop program around [`main`].
 
+mod bink;
+mod bink_video;
 mod controls;
 mod czech;
 mod fans;
@@ -301,6 +303,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
             continue; // the blob does not hold this DLL's code
         }
         rc_runtime::process::add_module(m.clone());
+        bink::register(m.base);
         eprintln!("technomage: {name} at {:#010x}", m.base);
         dlls.push(m);
     }

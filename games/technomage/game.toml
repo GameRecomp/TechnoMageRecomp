@@ -318,6 +318,12 @@ variants = ["cd-de", "cd-en", "cd-fr", "cd-it", "cd-es"]
 # On the PlayStation Vita (128 MiB of guest memory) below the heaps, above the executable's image;
 # its own base is 0x10000000.
 low_base = 0x01c00000
+low_hooks = [0x01c02610]
+
+[binary.patch]
+hooks = [
+  0x10002610, # ExpandBink, a picture unpacked: done in Rust (games/technomage/src/bink_video.rs)
+]
 
 [[binary]]
 name = "Mss32.dll"

@@ -61,6 +61,13 @@ mod steady;
 mod walls;
 
 #[cfg(target_family = "wasm")]
+#[path = "../../technomage/src/bink.rs"]
+mod bink;
+#[cfg(target_family = "wasm")]
+#[path = "../../technomage/src/bink_video.rs"]
+mod bink_video;
+
+#[cfg(target_family = "wasm")]
 mod web {
     use rc_platform::Input;
     use rc_runtime::host;
@@ -207,6 +214,7 @@ mod web {
                 .map_err(|e| e.to_string())?;
             if rc_runtime::dispatch::is_known(m.entry) {
                 rc_runtime::process::add_module(m.clone());
+                crate::bink::register(m.base);
                 rc_runtime::log!("technomage: binkw32.dll at {:#010x}", m.base);
                 dlls.push(m);
             }

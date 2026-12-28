@@ -222,6 +222,9 @@ pub struct Binary {
     /// Vita's converter packages: `rc_convert::lift::for_targets` puts it into `base`).
     #[serde(default)]
     pub low_base: Option<u32>,
+    /// [`Patch::hooks`] where the DLL lies at its `low_base` (addresses there).
+    #[serde(default)]
+    pub low_hooks: Vec<u32>,
     /// Hints for code discovery: what analysis cannot find by itself (from M2 on).
     #[serde(default)]
     pub discover: Option<DiscoverHints>,
@@ -231,6 +234,14 @@ pub struct Binary {
 }
 
 impl Binary {
+    /// Lift the binary at its `low_base`, if it has one.
+    pub fn lower(&mut self) {
+        if self.low_base.is_some() {
+            self.base = self.low_base;
+            self.patch.hooks = std::mem::take(&mut self.low_hooks);
+        }
+    }
+
     /// Directory name below `generated/<game>/` for this binary: the lower-case file name
     /// and the first variant, e.g. `cultures.exe-gog-en`. Unique within a game because a
     /// variant has at most one binary of each name.

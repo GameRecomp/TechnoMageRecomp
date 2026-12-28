@@ -30,7 +30,7 @@ pub fn manifests() -> Result<Vec<Manifest>, Error> {
 pub fn for_targets(mut ms: Vec<Manifest>, targets: &[rc_emit_native::Target]) -> Vec<Manifest> {
     if targets.iter().any(|t| t.guest_limit().is_some()) {
         for b in ms.iter_mut().flat_map(|m| &mut m.binaries) {
-            b.base = b.low_base.or(b.base);
+            b.lower();
         }
     }
     ms
