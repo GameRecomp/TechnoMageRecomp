@@ -326,21 +326,37 @@ an `env.txt` there gives it the `RC_` options (`RC_TRACE=fps,files`).
 ### PlayStation Vita
 
 ```sh
-cargo run -p rc-cli --release -- lift orig/technomage/cd-de   # the game's code, compiled into the program
 export VITASDK=/usr/local/vitasdk                             # https://vitasdk.org
-tools/build-vita build/TechnoMage.vpk                         # about 5 minutes, 10 MB
+tools/build-vita --shell build/TechnoMage-shell-vita.zip      # a few minutes, std built with it
+cargo run -p rc-cli --release -- template --game technomage --system vita \
+  --shell build/TechnoMage-shell-vita.zip -o templates/TechnoMage-vita.zip
+cargo run -p rc-cli --release -- convert orig/2004-03.BIN --templates templates --system vita
 ```
 
-The Vita has its game code from rustc: the converter makes none for 32-bit ARM, so there is no package from it
-(`recomp convert`) and the `.vpk` holds lifted code: never pass it on. `tools/build-vita` needs VitaSDK (its gcc links,
-its tools pack) and takes the rest itself: the nightly of `vita/rust-toolchain.toml` and Rust's std built for
-`armv7-sony-vita-newlibeabihf`. `tools/build-vita check` only checks, `tools/build-vita OUT.vpk release` keeps the
-symbols.
+`tools/build-vita` needs VitaSDK (its gcc links, its tools pack) and takes the rest itself: the nightly of
+`vita/rust-toolchain.toml` and Rust's std built for `armv7-sony-vita-newlibeabihf`. `tools/build-vita check` only checks.
+The shell is the program without lifted code as the Vita's ELF, with an empty code section of 16 MiB in its text
+segment (`games/technomage/src/vita.rs`), its system file and its icon.
 
-Install the `.vpk` with VitaShell and copy the install as `recomp extract` makes it (`orig/technomage/cd-de/`, with
-`cd/`; 870 MB) to `ux0:data/TechnoMageRecomp/game/`. Or have it in the package: `tools/build-vita --game
-orig/technomage/cd-de build/TechnoMage-full.vpk` (some 700 MB; the memory card needs as much again while it installs). A
-`game/` with files on the memory card goes before it. `ux0:data/TechnoMageRecomp/` is the user directory: settings,
+`convert --system vita` writes `TechnoMage-vita.vpk` (the converter page: `TechnoMage.vpk`), one file with everything:
+the game's 32-bit ARM code in the shell's code section, the program signed as homebrew is (`rc_convert::vita`, as
+`vita-make-fself -s` does it), and the game's files below `data/game/`. Cranelift has no 32-bit ARM: the code comes from
+a generator of our own (`rc-emit-native`'s `arm32`), which checks every access against the 128 MiB of guest memory;
+`binkw32.dll` is lifted at the manifest's `low_base` for it, as its own base lies beyond. The generator's test compares
+random programs with an interpreter of the IR; it needs something that runs 32-bit ARM Linux programs, named by
+`RC_ARM_RUNNER` (left out without it).
+
+With the game's code from rustc instead (the `.vpk` holds lifted code either way: never pass it on):
+
+```sh
+cargo run -p rc-cli --release -- lift orig/technomage/cd-de
+tools/build-vita build/TechnoMage.vpk                         # about 5 minutes, 10 MB
+tools/build-vita --game orig/technomage/cd-de build/TechnoMage-full.vpk   # with the game's files, some 700 MB
+```
+
+`tools/build-vita OUT.vpk release` keeps the symbols. Without `--game` the install as `recomp extract` makes it goes to
+`ux0:data/TechnoMageRecomp/game/`; a `game/` with files there goes before the package's own. The memory card needs a
+package's size again while it installs. `ux0:data/TechnoMageRecomp/` is the user directory: settings,
 saves, `log.txt` (what the program prints), `crash.log`, and `env.txt`, which sets the options above, a `NAME=value` a
 line (`#` comments), scripted runs among them.
 

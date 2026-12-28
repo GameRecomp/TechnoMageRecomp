@@ -54,6 +54,12 @@ function systems() {
       type: { description: 'Switch homebrew', accept: { 'application/octet-stream': ['.nro'] } },
       after: t('after_switch', { app }),
     },
+    vita: {
+      label: 'PlayStation Vita',
+      file: `${app}.vpk`,
+      type: { description: 'Vita homebrew', accept: { 'application/octet-stream': ['.vpk'] } },
+      after: t('after_vita', { app }),
+    },
     web: {
       label: 'Browser',
       web: true,
@@ -889,7 +895,7 @@ fetch('platforms.json', { cache: 'no-cache' })
   .then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({}))
   .then((on) => {
-    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'switch', 'web']) {
+    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'switch', 'vita', 'web']) {
       if (on[system] === false) offAlways.set(system, t('off_site'));
     }
     for (const lang of game.languages) {

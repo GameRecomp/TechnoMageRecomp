@@ -10,9 +10,9 @@ stay where they are.
 
 - **PlayStation Vita** (homebrew, **experimental**): the whole game with its videos, music and saved games, drawn by a
   renderer of its own on the Vita's GPU, at the game's resolution or the screen's 960 × 544, in 4:3 or widescreen. Its
-  buttons play it as the PlayStation pad's; the right stick or the back touch pad turns the camera. There is no
-  download and no package from the converter yet: it is built from source with VitaSDK (docs/DEVELOPMENT.md,
-  "PlayStation Vita"). It has not been tried on a console; reports are welcome.
+  buttons play it as the PlayStation pad's; the right stick or the back touch pad turns the camera. The
+  converter and its page make one `.vpk` with the whole game in it, to install with VitaShell. It has not been tried on
+  a console yet; reports are welcome.
 
 ### Fixed
 

@@ -3,8 +3,8 @@
 <p align="center"><img src="tools/icons/technomage.svg" width="128" height="128" alt=""></p>
 
 **Play *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der Ewigkeit*) natively on Windows,
-Linux (x86-64 and ARM64), macOS, Android, iOS and the Nintendo Switch (homebrew), or right in your browser**
-(and, built from source, on the PlayStation Vita). The game by Sunflowers is abandonware and archived on archive.org; the
+Linux (x86-64 and ARM64), macOS, Android, iOS, the Nintendo Switch and the PlayStation Vita (homebrew), or right in
+your browser**. The game by Sunflowers is abandonware and archived on archive.org; the
 converter downloads the release in the language you choose (German, English, French, Italian, Spanish, Czech, or Dutch
 from the PlayStation version), or all of them for one game whose language you choose in the game, and builds the
 game from it, on your machine.
@@ -87,10 +87,10 @@ On the Nintendo Switch (homebrew): choose "Nintendo Switch" (or `--system switch
 the game needs the whole memory, which the homebrew menu from the album does not have. The Joy-Cons or a Pro
 Controller play it (with rumble), the touch screen too; saves and settings are in `/switch/technomagerecomp/`.
 
-On the PlayStation Vita (homebrew, **experimental**: built from source, not tried on a console yet): build
-`TechnoMage.vpk` ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "PlayStation Vita"), install it with VitaShell and copy
-the unpacked game to `ux0:data/TechnoMageRecomp/game/`. The buttons are the PlayStation pad's; for L2 and R2 (the
-camera) push the right stick left or right, or touch the back's left or right half. Saves and settings are in
+On the PlayStation Vita (homebrew, **experimental**: not tried on a console yet): choose "PlayStation Vita" (or
+`--system vita`), copy `TechnoMage.vpk`, which holds the whole game, to the memory card and install it with VitaShell
+(it needs as much free space again), then start it from the LiveArea. The buttons are the PlayStation pad's; for L2 and
+R2 (the camera) push the right stick left or right, or touch the back's left or right half. Saves and settings are in
 `ux0:data/TechnoMageRecomp/`.
 
 On iOS: choose "iOS" (or `--system ios`) and install the IPA with a sideloading tool (AltStore, Sideloadly), which

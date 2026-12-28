@@ -88,8 +88,32 @@ jobs:
         with:
           name: template-switch
           path: build/templates
+  vita:
+    # The PlayStation Vita shell (the program with an empty code section, as an ELF that the
+    # converter fills and signs, rc_convert::vita) in VitaSDK's image, pinned by digest: Rust's
+    # std built for the Vita from vita/rust-toolchain.toml's nightly (tools/build-vita).
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk@sha256:670d6569aac2e316195372568adde3a9ce2d84aae600167321dbfab4fa7993de
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell
+        run: |
+          tools/build-vita --shell build/TechnoMage-shell-vita.zip
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+      - name: Template
+        run: |
+          rustup toolchain install
+          cargo build --profile dist -p rc-cli
+          mkdir -p build/templates
+          target/dist/recomp template --game technomage --system vita \
+            --shell build/TechnoMage-shell-vita.zip -o build/templates/TechnoMage-vita.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-vita
+          path: build/templates
   converter:
-    needs: [android, ios, switch]
+    needs: [android, ios, switch, vita]
     strategy:
       fail-fast: false
       matrix:
@@ -151,6 +175,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: template-switch
+          path: dist/templates
+      - uses: actions/download-artifact@v4
+        with:
+          name: template-vita
           path: dist/templates
       - name: Shell template
         shell: bash
