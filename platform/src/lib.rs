@@ -889,6 +889,12 @@ pub mod render {
         pub number: u32,
         /// The game's time in seconds.
         pub time: f32,
+        /// How the camera is turned: a place of the world (y up) less `camera`, times `turn` (rows of
+        /// length 1) by `shrink`, plus `away`, is where the camera sees it.
+        pub turn: [[f32; 3]; 3],
+        pub shrink: f32,
+        pub away: [f32; 3],
+        pub camera: [f32; 3],
     }
 
     pub(crate) static SCENE: std::sync::Mutex<Option<Scene>> = std::sync::Mutex::new(None);

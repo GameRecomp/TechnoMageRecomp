@@ -595,7 +595,8 @@ impl Renderer {
     ) {
         match crate::gpu::effects::wanted(commands) {
             // The world, the extended graphics over it, then the interface over that.
-            Some((world, front, scene)) => {
+            Some((mut world, front, scene)) => {
+                self.dress(&mut world, &scene);
                 let _ = self.render_inner(size.0, size.1, view, background, &world, false);
                 self.extend(&world, view, &scene);
                 if !front.is_empty() {

@@ -18,6 +18,12 @@ struct Fx {
     tint: vec4<f32>,
     // The contrast; how many lights; whether there is water.
     more: vec4<f32>,
+    // How the camera is turned (rows), beside them where it is in the world; how far it stands off, and
+    // how much larger the world is than it sees it.
+    turn: array<vec4<f32>, 3>,
+    away: vec4<f32>,
+    // How much of the grass's blades and of the stones' relief.
+    grass: vec4<f32>,
     // Each light: where the camera sees it and how far it reaches; its colour.
     lights: array<vec4<f32>, 32>,
 };
@@ -29,6 +35,7 @@ struct Fx {
 @group(0) @binding(5) var t5: texture_2d<f32>;
 @group(0) @binding(6) var smooth_: sampler;
 @group(0) @binding(7) var games: sampler;
+@group(0) @binding(8) var t6: texture_2d<f32>;
 
 @vertex
 fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -59,7 +66,9 @@ fn vs_draw(
     return o;
 }
 
-// --- What is where: the depth in 16 bits, and the kind (0 nothing, a third a flat picture, 1 solid) ---
+// --- What is where: the depth in 16 bits, what it is made of (a quarter grass, a half stone, 1
+// a shining floor), and the kind (0
+// nothing, a third a flat picture, 1 solid) ---
 
 @fragment
 fn fs_info(i: Drawn) -> @location(0) vec4<f32> {
@@ -68,7 +77,7 @@ fn fs_info(i: Drawn) -> @location(0) vec4<f32> {
     }
     let v = floor(clamp(i.z, 0.0, 1.0) * 65535.0 + 0.5);
     let high = floor(v / 256.0);
-    return vec4<f32>(high / 255.0, (v - high * 256.0) / 255.0, 0.0, i.color.r);
+    return vec4<f32>(high / 255.0, (v - high * 256.0) / 255.0, i.color.g, i.color.r);
 }
 
 fn depth_of(i: vec4<f32>) -> f32 {
@@ -98,16 +107,16 @@ fn fs_light(i: Drawn) -> @location(0) vec4<f32> {
     return vec4<f32>(c.rgb, 1.0);
 }
 
-// Water: the place on its tile (12 bits each).
+// The water's surface: its depth, as above; how much of it (it fades away at the level's end); and
+// whether ground is known under it (1), or it is only the sea's lower tile (0.8).
 @fragment
 fn fs_water(i: Drawn) -> @location(0) vec4<f32> {
     if hidden(i.at.xy / fx.size.xy, i.z) {
         discard;
     }
-    let v = floor(clamp(i.color.xy, vec2<f32>(0.0), vec2<f32>(1.0)) * 4095.0 + 0.5);
-    let high = floor(v / 16.0);
-    let low = v - high * 16.0;
-    return vec4<f32>(high / 255.0, (low.x * 16.0 + low.y) / 255.0, 1.0);
+    let v = floor(clamp(i.z, 0.0, 1.0) * 65535.0 + 0.5);
+    let high = floor(v / 256.0);
+    return vec4<f32>(high / 255.0, (v - high * 256.0) / 255.0, i.color.r, i.color.g);
 }
 
 // --- Places as the camera sees them ---------------------------------------------------------------
@@ -192,15 +201,76 @@ fn fs_shade_smooth(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
     let one = 1.0 / fx.size.xy;
     let at = f.xy * one;
     let z = depth_of(texel(t2, at));
-    var sum = vec2<f32>(0.0001, 0.0001);
+    // (With none of the same surface around, its own.)
+    var sum = vec4<f32>(texel(t1, at).rgb, 1.0) * 0.0001;
     for (var y = -2; y < 2; y++) {
         for (var x = -2; x < 2; x++) {
             let there = at + (vec2<f32>(f32(x), f32(y)) + 0.5) * one;
             let w = max(0.0, 1.0 - abs(depth_of(texel(t2, there)) - z) * 60.0);
-            sum += vec2<f32>(texel(t1, there).r, 1.0) * w;
+            sum += vec4<f32>(texel(t1, there).rgb, 1.0) * w;
         }
     }
-    return vec4<f32>(vec3<f32>(sum.x / sum.y), 1.0);
+    return vec4<f32>(sum.rgb / sum.w, 1.0);
+}
+
+// --- What the lamps throw on the world (t1: what is where), an eighth of it ------------------------
+
+// Whether something stands between `p` and the light `to` away (1: nothing).
+fn lit_from(p: vec3<f32>, to: vec3<f32>, n: f32) -> f32 {
+    var open = 1.0;
+    for (var k = 0; k < 12; k++) {
+        // (Not at its very start, nor at the lamp itself.)
+        let by = 0.05 + 0.62 * (f32(k) + n) / 12.0;
+        let q = p + to * by;
+        let there = (q.xy * fx.lens.x / max(q.z, 1.0) + fx.lens.yz + 0.5) / fx.view.xy;
+        if there.x < 0.0 || there.y < 0.0 || there.x > 1.0 || there.y > 1.0 {
+            break;
+        }
+        let i = place(t1, there);
+        let behind = q.z - i.z;
+        if i.w > 0.1 && behind > 7.0 && behind < 110.0 {
+            open = 0.22;
+            break;
+        }
+    }
+    return open;
+}
+
+@fragment
+fn fs_lit(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
+    let at = f.xy / fx.size.xy;
+    let i = place(t1, at);
+    if i.w < 0.1 {
+        return vec4<f32>(0.0);
+    }
+    let p = i.xyz;
+    let solid = i.w > 0.9;
+    var dir = vec3<f32>(0.0);
+    if solid {
+        dir = facing(t1, at, 5.0 / fx.view.xy);
+    }
+    let n = noise(f.xy);
+    var sum = vec3<f32>(0.0);
+    for (var k = 0; k < i32(fx.more.y); k++) {
+        let l = fx.lights[2 * k];
+        let to = l.xyz - p;
+        let far = length(to);
+        if far > l.w {
+            continue;
+        }
+        // As light falls off, and gently to nothing at its reach.
+        let e = far / l.w;
+        let ends = (1.0 - e * e) * (1.0 - e * e);
+        let near = ends / (1.0 + 5.0 * e * e);
+        // (A flat picture has no direction: lit from all sides. And light comes round a little.)
+        let faces = select(0.6, 0.35 + 0.65 * max(dot(dir, to) / (far + 1.0), 0.0), solid);
+        var open = 1.0;
+        if k < 6 && near > 0.03 {
+            open = lit_from(p, to, n);
+        }
+        sum += fx.lights[2 * k + 1].rgb * near * faces * open;
+    }
+    return vec4<f32>(sum / 8.0, 1.0);
 }
 
 // --- The glow: the lights (t1) halved again and again, and added up on the way back ------------------
@@ -236,31 +306,261 @@ fn fs_double(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
 
 // --- All of it over the world -----------------------------------------------------------------------
 
-struct Wave {
-    slope: vec2<f32>,
-    top: f32,
-};
+// --- Water --------------------------------------------------------------------------------------------
 
-// The water's surface at a place on its tile: waves that go on in the next tile.
-fn wave(uv: vec2<f32>) -> Wave {
-    let t = fx.lens.w;
-    let a = 6.2831853 * (uv.x * 2.0 + uv.y) + t * 1.7;
-    let b = 6.2831853 * (uv.x - uv.y * 2.0) - t * 1.3;
-    let c = 6.2831853 * (uv.x * 3.0 + uv.y * 3.0) + t * 2.3;
-    let d = 6.2831853 * (uv.x * 4.0 - uv.y * 3.0) - t * 2.9;
-    var w: Wave;
-    w.slope = vec2<f32>(
-        cos(a) * 2.0 + cos(b) + cos(c) * 1.2 + cos(d) * 1.4,
-        cos(a) - cos(b) * 2.0 + cos(c) * 1.2 - cos(d),
-    ) / 5.0;
-    w.top = (sin(a) + sin(b) + sin(c) * 0.7 + sin(d) * 0.7) / 3.4;
-    return w;
+// A place the camera sees at `p`, in the world (y up; a tile is 2048 wide), and a direction the other way.
+fn in_world(p: vec3<f32>) -> vec3<f32> {
+    let q = (p - fx.away.xyz) * fx.away.w;
+    let turned = fx.turn[0].xyz * q.x + fx.turn[1].xyz * q.y + fx.turn[2].xyz * q.z;
+    return turned + vec3<f32>(fx.turn[0].w, fx.turn[1].w, fx.turn[2].w);
 }
 
-fn tile(w: vec4<f32>) -> vec2<f32> {
-    let v = floor(w.rgb * 255.0 + 0.5);
-    let high = floor(v.b / 16.0);
-    return vec2<f32>(v.r * 16.0 + high, v.g * 16.0 + v.b - high * 16.0) / 4095.0;
+fn as_seen(d: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(dot(fx.turn[0].xyz, d), dot(fx.turn[1].xyz, d), dot(fx.turn[2].xyz, d));
+}
+
+// The slope of the water at a place: waves of many lengths and directions, bent by the long ones, so
+// that nothing repeats.
+fn slope(at: vec2<f32>, t: f32) -> vec2<f32> {
+    var p = at * 0.0031;
+    var sum = vec2<f32>(0.0);
+    var high = 0.085;
+    var a = 0.6;
+    for (var k = 0; k < 6; k++) {
+        let d = vec2<f32>(cos(a), sin(a));
+        let c = cos(dot(p, d) + t * (0.9 + 0.23 * f32(k)));
+        sum += d * c * high;
+        p = p * 1.62 + d.yx * c * 0.55;
+        high *= 0.86;
+        a += 2.17;
+    }
+    return sum;
+}
+
+// Two numbers of 0..1 for a cell.
+fn cell(c: vec2<f32>) -> vec2<f32> {
+    let p = fract(c * vec2<f32>(0.1031, 0.1030) + 0.37);
+    let q = p + dot(p, p.yx + 33.33);
+    return fract(vec2<f32>((q.x + q.y) * q.x * 7.31, (q.x + q.y) * q.y * 5.17));
+}
+
+// The net of light on the ground of shallow water: where cells that wander meet.
+fn net(at: vec2<f32>, t: f32) -> f32 {
+    let c = floor(at);
+    let f = at - c;
+    var near = 8.0;
+    var next = 8.0;
+    for (var y = -1; y < 2; y++) {
+        for (var x = -1; x < 2; x++) {
+            let o = vec2<f32>(f32(x), f32(y));
+            let r = cell(c + o);
+            let d = length(o + 0.5 + 0.42 * sin(t + 6.2831853 * r) - f);
+            next = min(next, max(near, d));
+            near = min(near, d);
+        }
+    }
+    return 1.0 - smoothstep(0.0, 0.16, next - near);
+}
+
+// What the water mirrors: from `p` along `d` until something of the world is met (its colour, 1), else
+// nothing.
+fn mirrored(p: vec3<f32>, d: vec3<f32>) -> vec4<f32> {
+    var far = 10.0;
+    for (var k = 0; k < 18; k++) {
+        let q = p + d * far;
+        if q.z < 1.0 {
+            break;
+        }
+        var there = (q.xy * fx.lens.x / q.z + fx.lens.yz + 0.5) / fx.view.xy;
+        if there.x < 0.0 || there.y < 0.0 || there.x > 1.0 || there.y > 1.0 {
+            break;
+        }
+        let i = place(t2, there);
+        let behind = q.z - i.z;
+        if i.w > 0.1 && behind > 0.0 && behind < 30.0 + far * 0.25 {
+            // Closer to where it is met.
+            var a = far / 1.24;
+            var b = far;
+            for (var j = 0; j < 4; j++) {
+                let m = p + d * (a + b) * 0.5;
+                let on = (m.xy * fx.lens.x / m.z + fx.lens.yz + 0.5) / fx.view.xy;
+                let there_ = place(t2, on);
+                if there_.w > 0.1 && m.z > there_.z {
+                    b = (a + b) * 0.5;
+                    there = on;
+                } else {
+                    a = (a + b) * 0.5;
+                }
+            }
+            let edge = min(min(there.x, 1.0 - there.x), min(there.y, 1.0 - there.y));
+            return vec4<f32>(texel(t1, there).rgb, smoothstep(0.0, 0.06, edge));
+        }
+        far *= 1.24;
+    }
+    return vec4<f32>(0.0);
+}
+
+struct Water {
+    color: vec3<f32>,
+    // Its surface's direction, as the camera sees it, and where it is.
+    dir: vec3<f32>,
+    p: vec3<f32>,
+};
+
+// The water at `at`, `surface` its depth, over the ground at `ground`: the game's tiles, whose pattern
+// is smoothed away, with waves of its own that bend what is seen through them, mirror what stands
+// around and glitter, a net of light in the shallows and foam along the shore. `known`: there is ground
+// (at the end of what is drawn the game fades the sea's away: it is deep then); `alone`: only the lower tile.
+fn water(at: vec2<f32>, surface: f32, ground: vec3<f32>, known: bool, alone: bool) -> Water {
+    let much = fx.amount.w;
+    let t = fx.lens.w;
+    let p = seen(at, surface);
+    let w = in_world(p).xz;
+    let s = slope(w, t);
+    let up = normalize(vec3<f32>(-s.x, 1.0, -s.y));
+    let dir = as_seen(up);
+    let deep = select(450.0, max(ground.z - p.z, 0.0), known);
+
+    // Through it: bent, and the tiles' own pattern smoothed.
+    let bent = as_seen(vec3<f32>(up.x, 0.0, up.z)).xy * (10.0 + min(deep, 60.0) * 0.15);
+    var through = vec3<f32>(0.0);
+    var n = 0.0;
+    for (var k = 0; k < 9; k++) {
+        let a = f32(k) * 2.3999632;
+        let r = sqrt(f32(k) / 9.0) * 9.0;
+        let there = at + (bent + vec2<f32>(cos(a), sin(a)) * r) / fx.view.xy;
+        if texel(t5, there).a > 0.5 {
+            through += texel(t1, there).rgb;
+            n += 1.0;
+        }
+    }
+    let own = texel(t1, at).rgb;
+    through = select(own, through / max(n, 1.0), n > 0.5);
+    // (The lower tile alone is brighter than with the upper one over it.)
+    through *= select(1.0, 0.86, alone);
+    let light = dot(through, vec3<f32>(0.3, 0.6, 0.1));
+    // Deeper is darker and bluer.
+    let depth = 1.0 - exp(-deep / 110.0);
+    var c = through * mix(vec3<f32>(1.05, 1.08, 1.06), vec3<f32>(0.76, 0.88, 0.95), depth);
+    let web = net(w / 330.0 + s * 1.5, t * 0.9) * net(w.yx / 410.0 - s, t * 0.7 + 2.0);
+    c += through * web * mix(0.9, 0.3, depth);
+
+    // What it mirrors: the world, else the sky, as bright as the water is lit.
+    let eye = normalize(p);
+    let bounce = reflect(eye, dir);
+    let flat_ = 1.0 - max(dot(-eye, dir), 0.0);
+    let mirror = 0.06 + 0.70 * pow(flat_, 3.0);
+    let sky = vec3<f32>(0.70, 0.86, 1.0) * min(light * 1.7, 0.95);
+    // (Mirrored by calmer water than it is, or it would fall to pieces.)
+    let calm = normalize(as_seen(normalize(vec3<f32>(-s.x * 0.35, 1.0, -s.y * 0.35))));
+    let met = mirrored(p, reflect(eye, calm));
+    c = mix(c, sky, mirror * 0.8);
+    c = mix(c, met.rgb, met.a * min(mirror + 0.28, 0.75));
+
+    // The sun, or the moon, on the waves.
+    let half_ = normalize(as_seen(normalize(vec3<f32>(0.35, 0.80, 0.48))) - eye);
+    // (Sparks: only where finer waves, too, turn to it.)
+    let fine = slope(w.yx * 3.7 + 900.0, t * 1.6);
+    let spark = normalize(dir + as_seen(vec3<f32>(fine.x, 0.0, fine.y)) * 0.5);
+    let glint = pow(max(dot(spark, half_), 0.0), 700.0);
+    c += vec3<f32>(1.0, 0.97, 0.88) * glint * min(light * light * 2.5, 0.8);
+
+    // Foam where it meets the shore (what borders it lies as near), lapping.
+    var shore = 0.0;
+    for (var k = 0; k < 8; k++) {
+        let a = f32(k) * 0.7853982 + 0.3;
+        let r = 3.5 + 3.5 * f32(k % 2);
+        let there = at + vec2<f32>(cos(a), sin(a)) * r / fx.view.xy;
+        if texel(t5, there).a < 0.5 {
+            let b = place(t2, there);
+            shore += select(0.0, 1.0, b.w > 0.9 && abs(b.z - p.z) < 45.0);
+        }
+    }
+    let lap = 0.5 + 0.5 * sin(t * 1.1 + w.x * 0.004 + w.y * 0.003);
+    let bubbles = net(w / 120.0 + s * 2.0, t * 0.6);
+    let foam = smoothstep(0.15, 0.9, shore / 8.0 + 0.25 * lap) * step(0.5, shore);
+    c = mix(c, vec3<f32>(0.92, 0.97, 1.0) * min(light * 1.9 + 0.04, 1.0), foam * (0.35 + 0.45 * bubbles));
+
+    var out: Water;
+    out.color = mix(own, c, much);
+    out.dir = dir;
+    out.p = p;
+    return out;
+}
+
+// --- Grass and stone --------------------------------------------------------------------------------
+
+// How much of a colour is grass's.
+fn green(c: vec3<f32>) -> f32 {
+    return smoothstep(0.02, 0.12, (c.g - max(c.r * 1.05, c.b * 1.2)) / (c.g + 0.02));
+}
+
+// Grass on the ground at `at` (`p`): blades that stand on it. The look goes down through heights above the
+// ground; where it meets a blade, that has the colour of the ground it grows from, darker at its foot,
+// lighter at its tip, and the wind bends it.
+fn blades(at: vec2<f32>, p: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
+    let w = in_world(p);
+    let look = normalize(w - in_world(vec3<f32>(0.0)));
+    let down = max(-look.y, 0.25);
+    let t = fx.lens.w;
+    let wind = sin(t * 1.3 + w.x * 0.0016 + w.z * 0.0011) + 0.4 * sin(t * 3.1 + w.x * 0.006);
+    let tall = 210.0;
+    var out = c * 0.80;
+    for (var k = 0; k < 7; k++) {
+        let h = 1.0 - (f32(k) + 0.5) / 7.0;
+        let q = w.xz - look.xz / down * h * tall + vec2<f32>(34.0, 16.0) * wind * h * h;
+        let n = floor(q / 42.0);
+        let own = cell(n);
+        // As high as its number says, thinner to the tip.
+        let off = length(q / 42.0 - n - 0.5 - (own - 0.5) * 0.4);
+        if own.x * 0.6 + 0.4 > h && off < 0.55 * (1.15 - h) {
+            let root = (n + own) * 42.0;
+            let r = as_seen(vec3<f32>(root.x, w.y, root.y) - vec3<f32>(fx.turn[0].w, fx.turn[1].w, fx.turn[2].w));
+            let v = r / fx.away.w + fx.away.xyz;
+            let there = (v.xy * fx.lens.x / max(v.z, 1.0) + fx.lens.yz + 0.5) / fx.view.xy;
+            let ground = texel(t1, there).rgb;
+            if green(ground) > 0.3 {
+                // Velvet: the tips catch the light, more where one looks along them.
+                let sheen = h * h * (0.35 + 0.25 * own.y + 0.18 * wind) * (1.6 - down);
+                out = ground * (0.62 + 0.80 * h) + vec3<f32>(0.75, 1.0, 0.45) * ground.g * sheen * 0.6;
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+// The relief of a stone's own pattern: what is light stands out, lit from above.
+fn relief(at: vec2<f32>) -> f32 {
+    let sun = as_seen(normalize(vec3<f32>(0.35, 0.80, 0.48))).xy;
+    let l = sun / max(length(sun), 0.01) / fx.view.xy;
+    let grey = vec3<f32>(0.3, 0.6, 0.1);
+    let fine = dot(texel(t1, at - l * 0.9).rgb - texel(t1, at + l * 0.9).rgb, grey);
+    let wide = dot(texel(t1, at - l * 2.6).rgb - texel(t1, at + l * 2.6).rgb, grey);
+    return clamp((fine + wide * 0.7) * -0.9, -0.22, 0.22);
+}
+
+// A shining floor at `at`: it mirrors what stands on it and the walls around, sharp near them and less so
+// farther off, less in its joints (its dark lines).
+fn floor_(at: vec2<f32>, p: vec3<f32>, c: vec3<f32>, n: f32) -> vec3<f32> {
+    let eye = normalize(p);
+    let bright = dot(c, vec3<f32>(0.3, 0.6, 0.1));
+    // Its pattern's relief bends the picture a little.
+    let e = 1.2 / fx.view.xy;
+    let grey = vec3<f32>(0.3, 0.6, 0.1);
+    let dx = dot(texel(t1, at + vec2<f32>(e.x, 0.0)).rgb - texel(t1, at - vec2<f32>(e.x, 0.0)).rgb, grey);
+    let dy = dot(texel(t1, at + vec2<f32>(0.0, e.y)).rgb - texel(t1, at - vec2<f32>(0.0, e.y)).rgb, grey);
+    var sum = vec4<f32>(0.0);
+    for (var k = 0; k < 4; k++) {
+        let a = (f32(k) + n) * 1.5707963;
+        let up = vec3<f32>(dx * 0.10 + cos(a) * 0.012, 1.0, dy * 0.10 + sin(a) * 0.012);
+        let met = mirrored(p, reflect(eye, normalize(as_seen(normalize(up)))));
+        sum += vec4<f32>(met.rgb * met.a, met.a);
+    }
+    sum /= 4.0;
+    let flat_ = 1.0 - max(dot(-eye, as_seen(vec3<f32>(0.0, 1.0, 0.0))), 0.0);
+    let much = (0.34 + 0.5 * flat_ * flat_) * smoothstep(0.01, 0.10, bright) * fx.grass.y;
+    return c * (1.0 - 0.35 * much * sum.a) + sum.rgb * much;
 }
 
 // A smooth area's steps (a sky's gradient, 8 bits a channel) evened out: the mean of four pixels
@@ -289,23 +589,34 @@ fn fs_whole(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
     let own = textureLoad(t1, vec2<i32>(f.xy), 0);
     var c = own.rgb;
     let i = texel(t2, at);
-    let p = seen(at, depth_of(i));
     let glow = textureSampleLevel(t3, smooth_, at, 0.0).rgb;
     let glows = min(max(glow.r, max(glow.g, glow.b)), 1.0);
 
-    // Water: what is under it swims, and the waves catch the light.
-    var sparkle = 0.0;
-    var slope = vec2<f32>(0.0);
-    if fx.more.z > 0.5 {
+    // Water in its place.
+    var p = seen(at, depth_of(i));
+    var dir = vec3<f32>(0.0);
+    var wet = false;
+    if fx.more.z > 0.5 && fx.amount.w > 0.0 {
         let w = texel(t5, at);
         if w.a > 0.5 {
-            let v = wave(tile(w));
-            slope = v.slope;
-            let there = at + v.slope * 3.0 * fx.amount.w / fx.view.xy;
-            if texel(t5, there).a > 0.5 {
-                c = texel(t1, there).rgb;
+            let there = water(at, depth_of(w), p, w.a > 0.9 && i.a > 0.1, w.a < 0.9);
+            c = mix(c, there.color, w.b);
+            dir = there.dir;
+            p = there.p;
+            wet = true;
+        }
+    }
+    // Grass and stone: `i.b` is what the surface is made of.
+    if i.a > 0.9 && !wet {
+        if i.b > 0.75 && fx.grass.y > 0.0 {
+            c = floor_(at, p, c, n);
+        } else if i.b > 0.4 {
+            c *= 1.0 + relief(at) * fx.grass.y;
+        } else if i.b > 0.15 && fx.grass.x > 0.0 {
+            let g = green(c);
+            if g > 0.0 {
+                c = mix(c, blades(at, p, c), g * fx.grass.x);
             }
-            sparkle = pow(max(v.top, 0.0), 3.0);
         }
     }
     if i.a < 0.1 {
@@ -314,34 +625,38 @@ fn fs_whole(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
 
     // The shade, not where light lies over it.
     let shade = textureSampleLevel(t4, smooth_, at, 0.0).r;
-    if i.a > 0.9 {
+    if i.a > 0.9 && !wet {
         c *= mix(1.0, shade, fx.amount.y * (1.0 - min(glows * 1.5, 1.0)));
     }
 
-    // What the lights throw on it.
+    // What the lamps throw on it: more of its own colour, in theirs.
     if i.a > 0.1 && fx.more.y > 0.5 {
-        var dir = vec3<f32>(0.0);
-        if i.a > 0.9 {
-            dir = facing(t2, at, 5.0 / fx.view.xy);
-        }
-        var sum = vec3<f32>(0.0);
-        for (var k = 0; k < i32(fx.more.y); k++) {
-            let l = fx.lights[2 * k];
-            let to = l.xyz - p;
-            let far = length(to);
-            let near = max(1.0 - far * far / (l.w * l.w), 0.0);
-            // (A flat picture has no direction: lit from all sides.)
-            let faces = select(0.4, 0.55 + 0.45 * max(dot(dir, to) / (far + 1.0), 0.0), i.a > 0.9);
-            sum += fx.lights[2 * k + 1].rgb * near * near * faces;
-        }
-        // (Many lights, or one's very middle, no brighter than this.)
-        sum = sum * fx.amount.z;
-        sum = sum / (1.0 + max(sum.r, max(sum.g, sum.b)) * 0.6);
+        // (Water takes little of it: it mirrors the lamp.)
+        let lit = textureSampleLevel(t6, smooth_, at, 0.0).rgb * 8.0 * fx.amount.z * select(1.0, 0.18, wet);
         let bright = dot(c, vec3<f32>(0.3, 0.6, 0.1));
-        c += sum * (c * 2.2 + bright * 0.4 + 0.045) * (1.0 - bright);
-        c += sum * sparkle * 0.5 * fx.amount.w;
+        let much = lit * (c + 0.012 + bright * 0.10);
+        // (What is bright already takes less.)
+        c += much / (1.0 + max(much.r, max(much.g, much.b)) * 0.7) * (1.0 - 0.6 * bright);
+        if wet || i.b > 0.75 {
+            // Their path on waves and shining floors.
+            if !wet {
+                dir = as_seen(vec3<f32>(0.0, 1.0, 0.0));
+            }
+            var gleam = vec3<f32>(0.0);
+            for (var k = 0; k < i32(fx.more.y); k++) {
+                let l = fx.lights[2 * k];
+                let to = l.xyz - p;
+                let far = length(to);
+                let near = max(1.0 - far * far / (l.w * l.w), 0.0);
+                let h = normalize(to / (far + 1.0) - normalize(p));
+                let l_ = fx.lights[2 * k + 1].rgb;
+                let strong = max(l_.r, max(l_.g, l_.b));
+                let hue = mix(vec3<f32>(1.0), l_ / max(strong, 0.01), 0.35);
+                gleam += hue * min(strong, 1.5) * near * pow(max(dot(dir, h), 0.0), 160.0);
+            }
+            c += gleam * select(0.10, 0.22, wet) * fx.amount.w;
+        }
     }
-    c += sparkle * (0.12 + 0.6 * dot(c, vec3<f32>(0.3, 0.6, 0.1))) * 0.45 * fx.amount.w;
 
     // The glow, over all.
     // (What is bright already takes less of it: a beam keeps its streaks.)

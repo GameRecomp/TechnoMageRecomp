@@ -15,7 +15,7 @@ mod webgl {
     use std::fmt::Write;
 
     /// The passes' entry points in the order of `effects::ENTRIES`; the first three draw triangles.
-    const ENTRIES: [&str; 8] = [
+    const ENTRIES: [&str; 9] = [
         "fs_info",
         "fs_light",
         "fs_water",
@@ -24,6 +24,7 @@ mod webgl {
         "fs_halve",
         "fs_double",
         "fs_whole",
+        "fs_lit",
     ];
 
     pub fn translate() {
@@ -63,14 +64,16 @@ mod webgl {
             .and_then(|mut w| w.write())
             .unwrap_or_else(|e| panic!("{entry}: {e}"));
             let block = names.uniforms.values().next().cloned().unwrap_or_default();
-            let mut textures = vec![String::new(); 5];
+            let mut textures = vec![String::new(); 6];
             for (name, m) in &names.texture_mapping {
                 let binding = module.global_variables[m.texture].binding.as_ref();
-                textures[binding.expect("a binding").binding as usize - 1].clone_from(name);
+                // (6 and 7 are the samplers, 8 the sixth texture.)
+                let b = binding.expect("a binding").binding as usize;
+                textures[if b == 8 { 5 } else { b - 1 }].clone_from(name);
             }
             (text, block, textures)
         };
-        let mut out = String::from("const GLSL: [Program; 8] = [\n");
+        let mut out = String::from("const GLSL: [Program; 9] = [\n");
         for (i, entry) in ENTRIES.into_iter().enumerate() {
             let vertex = if i < 3 { "vs_draw" } else { "vs_full" };
             let (vs, vb, _) = make(vertex, ShaderStage::Vertex);

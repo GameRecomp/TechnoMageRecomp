@@ -50,7 +50,7 @@ impl Extended {
                 min_binding_size: None,
             },
         )];
-        entries.extend((1..=5).map(|b| {
+        entries.extend([1, 2, 3, 4, 5, 8].map(|b| {
             let ty = wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Float { filterable: true },
                 view_dimension: wgpu::TextureViewDimension::D2,
@@ -182,6 +182,15 @@ fn make(device: &wgpu::Device, size: (u32, u32), format: wgpu::TextureFormat) ->
 }
 
 impl Renderer {
+    /// The world's draws made ready (`Effects::dress`).
+    pub(crate) fn dress(&mut self, world: &mut [Command], s: &Scene) {
+        let device = self.gpu().0;
+        let x = self
+            .extended
+            .get_or_insert_with(|| Box::new(Extended::new(&device)));
+        x.effects.dress(world, s);
+    }
+
     /// The passes over the target, which holds the world as `world` draws it.
     pub(crate) fn extend(&mut self, world: &[Command], view: (u32, u32), s: &Scene) {
         let Some(target) = self.target_color() else {
@@ -263,7 +272,8 @@ impl Renderer {
                 }];
                 for (b, v) in std::iter::once(first).chain(&from[1..]).enumerate() {
                     entries.push(wgpu::BindGroupEntry {
-                        binding: b as u32 + 1,
+                        // (6 and 7 are the samplers.)
+                        binding: if b == 5 { 8 } else { b as u32 + 1 },
                         resource: wgpu::BindingResource::TextureView(v),
                     });
                 }

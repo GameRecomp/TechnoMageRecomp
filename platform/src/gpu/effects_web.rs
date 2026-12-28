@@ -6,18 +6,18 @@
 //! |---|---|
 //! | 1 | the pass's number (`effects::ENTRIES`) |
 //! | 3 | the picture it draws into (`effects::Slot`), its width and height |
-//! | 5 | the pictures it reads (0: none) |
+//! | 6 | the pictures it reads (0: none) |
 //! | 1 | flags: 1 adds to what is there, 2 has a depth of its own |
 //! | 1 | how many pieces of triangles `n` (0: the whole picture) |
 //! | 4 n | each: its texture's id and flags (as in `web.rs`), its first corner, how many |
-//! | 156 | the uniforms (`effects::Uniforms`) |
+//! | 176 | the uniforms (`effects::Uniforms`) |
 
 use super::effects::{Corner, Effects, Slot, Uniforms, DRAWING};
 use super::web::Renderer;
 use super::Command;
 use crate::render::Scene;
 
-/// A program's shaders; `names`: the uniform blocks of the two, the textures 1 to 5 (empty: not read).
+/// A program's shaders; `names`: the uniform blocks of the two, the textures 1 to 6 (empty: not read).
 struct Program {
     vertex: &'static str,
     fragment: &'static str,
@@ -70,6 +70,16 @@ impl Extended {
 }
 
 impl Renderer {
+    /// The world's draws made ready (`Effects::dress`).
+    pub(super) fn dress(&mut self, world: &mut [Command], s: &Scene) {
+        let x = self
+            .extended
+            .get_or_insert_with(|| Box::new(Extended::new()));
+        if x.works {
+            x.effects.dress(world, s);
+        }
+    }
+
     /// The passes over the target (`size`), which holds the world as `world` draws it.
     pub(super) fn extend(
         &mut self,

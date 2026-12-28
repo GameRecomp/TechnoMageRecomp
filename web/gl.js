@@ -615,10 +615,10 @@ export function createGL(memory) {
 
   function extendPass(words, p) {
     const [entry, to, w, h] = words.subarray(p, p + 4);
-    const from = words.subarray(p + 4, p + 9);
-    const flags = words[p + 9];
-    const n = words[p + 10];
-    const pieces = p + 11;
+    const from = words.subarray(p + 4, p + 10);
+    const flags = words[p + 10];
+    const n = words[p + 11];
+    const pieces = p + 12;
     const uniforms = pieces + 4 * n;
     const prog = extend.programs[entry];
     const out = extend.slots[to] = picture(extend.slots[to], w, h);
@@ -650,8 +650,8 @@ export function createGL(memory) {
     }
     gl.useProgram(prog);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, extend.ubuf);
-    gl.bufferData(gl.UNIFORM_BUFFER, words.subarray(uniforms, uniforms + 156), gl.STREAM_DRAW);
-    for (let i = 0; i < 5; i += 1) {
+    gl.bufferData(gl.UNIFORM_BUFFER, words.subarray(uniforms, uniforms + 176), gl.STREAM_DRAW);
+    for (let i = 0; i < 6; i += 1) {
       const slot = from[i];
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, slot === WORLD ? color : (extend.slots[slot] && slot ? extend.slots[slot].tex : white));
@@ -670,7 +670,7 @@ export function createGL(memory) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.bindVertexArray(null);
-    return uniforms + 156;
+    return uniforms + 176;
   }
 
   const imports = {
@@ -707,7 +707,7 @@ export function createGL(memory) {
       gl.colorMask(true, true, true, true);
       let p = 0;
       for (let i = 0; i < passes; i += 1) p = extendPass(words, p);
-      for (let i = 0; i < 5; i += 1) gl.bindSampler(i, null);
+      for (let i = 0; i < 6; i += 1) gl.bindSampler(i, null);
       gl.disable(gl.BLEND);
       // The whole picture is the target now, the old one its picture for the next time.
       const whole = extend.slots[WHOLE];

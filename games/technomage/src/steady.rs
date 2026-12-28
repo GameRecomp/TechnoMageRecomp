@@ -51,8 +51,31 @@ const DISTANCE_DEPTH: [u32; 2] = [0x0058_16a4, 0x0080_5590];
 /// The world the game is in, from 1 on.
 const WORLD_NUMBER: u32 = 0x0056_3c6c;
 
-/// The level's lens as it was drawn with this frame, for the extended graphics.
-static LEVEL_LENS: Mutex<Option<Lens>> = Mutex::new(None);
+/// Where the camera is, in the world's units by 256 (three `i32`).
+const CAMERA_AT: u32 = 0x0059_8ac0;
+
+/// How the camera is turned (rows of length 1), how much smaller it sees the world, and how far it
+/// stands off.
+type Turned = ([[f32; 3]; 3], f32, [f32; 3]);
+
+/// The level's lens and camera as it was drawn with this frame, for the extended graphics.
+static LEVEL_LENS: Mutex<Option<(Lens, Option<Turned>)>> = Mutex::new(None);
+
+/// The camera's turn from the matrix the level's last corners were projected with; none if it is
+/// something else's (its rows are not of one length).
+fn turned(m: Mem) -> Option<Turned> {
+    let matrix = m.ld32(MATRIX);
+    let row =
+        |r: u32| [0, 1, 2].map(|c| f32::from(m.ld16(matrix + 2 * (3 * r + c)) as i16) / 4096.0);
+    let rows = [row(0), row(1), row(2)];
+    let long = rows.map(|r| r.iter().map(|v| v * v).sum::<f32>().sqrt());
+    let shrink = (long[0] + long[1] + long[2]) / 3.0;
+    if shrink < 1e-3 || long.iter().any(|l| (l / shrink - 1.0).abs() > 0.05) {
+        return None;
+    }
+    let turn = [0, 1, 2].map(|r| rows[r].map(|v| v / long[r]));
+    Some((turn, shrink, TRANSLATION.map(|a| m.ld32(a) as i32 as f32)))
+}
 
 /// After the level's geometry was projected: with what.
 pub fn note_lens(m: Mem) {
@@ -60,10 +83,11 @@ pub fn note_lens(m: Mem) {
         return;
     }
     let at = |a: u32| m.ld32(a) as i32 as f32;
-    *LEVEL_LENS.lock().expect("lens") = Some(Lens {
+    let lens = Lens {
         scale: 2.0 * at(SCALE),
         centre: CENTER.map(at),
-    });
+    };
+    *LEVEL_LENS.lock().expect("lens") = Some((lens, turned(m)));
 }
 
 /// Before the frame's table is drawn: what it shows, if it shows a level.
@@ -71,9 +95,16 @@ pub fn tell_scene(m: Mem) {
     if rc_platform::render::extended() == 0 {
         return;
     }
-    let Some(lens) = LEVEL_LENS.lock().expect("lens").take() else {
+    let Some((lens, turned)) = LEVEL_LENS.lock().expect("lens").take() else {
         return;
     };
+    // (Not known: as the camera stands most of the time.)
+    const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    let (turn, shrink, away) = turned.unwrap_or((
+        [[1.0, 0.0, 0.0], [0.0, -HALF, -HALF], [0.0, -HALF, HALF]],
+        0.1,
+        [0.0, 0.0, 2000.0],
+    ));
     let f = |a: u32| f32::from_bits(m.ld32(a));
     let depth = |bucket: f32| bucket / f(BUCKET_DEPTH[0]) + f(BUCKET_DEPTH[1]);
     rc_platform::render::set_scene(rc_platform::render::Scene {
@@ -87,6 +118,10 @@ pub fn tell_scene(m: Mem) {
         ],
         number: m.ld32(WORLD_NUMBER),
         time: (rc_runtime::clock::ticks_ms() % 1_000_000) as f32 / 1000.0,
+        turn,
+        shrink,
+        away,
+        camera: [0, 4, 8].map(|o| m.ld32(CAMERA_AT + o) as i32 as f32 / 256.0),
     });
 }
 

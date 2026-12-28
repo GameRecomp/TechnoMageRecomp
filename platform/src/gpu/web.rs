@@ -288,7 +288,8 @@ impl Renderer {
     ) {
         match super::effects::wanted(commands) {
             // The world, the extended graphics over it, then the interface over that.
-            Some((world, front, scene)) => {
+            Some((mut world, front, scene)) => {
+                self.dress(&mut world, &scene);
                 self.draw_commands(size, view, background, &world);
                 self.extend(&world, view, size, &scene);
                 if !front.is_empty() {
