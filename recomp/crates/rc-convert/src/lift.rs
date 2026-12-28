@@ -25,6 +25,17 @@ pub fn manifests() -> Result<Vec<Manifest>, Error> {
         .collect()
 }
 
+/// The manifests as code for `targets` needs them: where a target's guest memory is small
+/// (`Target::guest_limit`), a DLL whose preferred base lies beyond it is lifted at its `low_base`.
+pub fn for_targets(mut ms: Vec<Manifest>, targets: &[rc_emit_native::Target]) -> Vec<Manifest> {
+    if targets.iter().any(|t| t.guest_limit().is_some()) {
+        for b in ms.iter_mut().flat_map(|m| &mut m.binaries) {
+            b.base = b.low_base.or(b.base);
+        }
+    }
+    ms
+}
+
 /// A binary as a manifest knows it.
 #[derive(Clone, Debug)]
 pub struct Known {

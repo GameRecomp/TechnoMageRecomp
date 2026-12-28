@@ -315,6 +315,9 @@ treatment = "lift"
 size = 261120
 sha256 = "545f402be018bc905c03305322072e194d77b1a5ec20b62c34cdbc4c81c961fa"
 variants = ["cd-de", "cd-en", "cd-fr", "cd-it", "cd-es"]
+# On the PlayStation Vita (128 MiB of guest memory) below the heaps, above the executable's image;
+# its own base is 0x10000000.
+low_base = 0x01c00000
 
 [[binary]]
 name = "Mss32.dll"

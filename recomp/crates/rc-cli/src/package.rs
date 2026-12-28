@@ -166,7 +166,7 @@ pub fn package(
     let tpl = rc_convert::template(&tbytes)?;
     let files = crate::lift::liftable_in(&ms, install)?;
     let mut blobs = Vec::new();
-    for (l, p) in programs(games, &files)? {
+    for (l, p) in programs(games, &files, &tpl.targets)? {
         let exe = l
             .known
             .as_ref()
@@ -219,10 +219,12 @@ pub fn package(
     Ok(ExitCode::SUCCESS)
 }
 
-/// A package's file extension: an APK, an AppImage, an IPA, a Switch program or a zip.
+/// A package's file extension: an APK, an AppImage, an IPA, a Switch program, a Vita package or a zip.
 fn extension(tpl: &rc_convert::Template<'_>) -> &'static str {
     if tpl.nro {
         "nro"
+    } else if tpl.vita {
+        "vpk"
     } else if tpl.ios {
         "ipa"
     } else if tpl.apk {
@@ -247,7 +249,7 @@ fn executable(out: &Path, tpl: &rc_convert::Template<'_>) -> Result<(), String> 
 }
 
 /// The systems a converter makes builds for.
-const SYSTEMS: [&str; 8] = [
+const SYSTEMS: [&str; 9] = [
     "windows",
     "windows-arm64",
     "linux",
@@ -256,6 +258,7 @@ const SYSTEMS: [&str; 8] = [
     "android",
     "ios",
     "switch",
+    "vita",
 ];
 
 /// The templates folder beside the running program (a converter download's).
@@ -528,6 +531,7 @@ pub fn convert_package(
         (None, Some(o)) => o.with_extension(extension(&tpl)),
         (None, None) => return Err("convert --template needs --out FILE".into()),
     };
+    let ms = rc_convert::lift::for_targets(ms, &tpl.targets);
     let progs = game.main().programs(&ms)?;
     eprintln!(
         "lifted {} programs ({:.1} s)",

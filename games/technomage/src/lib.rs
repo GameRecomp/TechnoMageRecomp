@@ -19,6 +19,8 @@ mod saves;
 mod steady;
 #[cfg(all(target_os = "horizon", feature = "window"))]
 mod switch;
+#[cfg(all(target_os = "vita", not(rc_have_generated)))]
+mod vita;
 mod walls;
 
 use std::path::{Path, PathBuf};
@@ -135,7 +137,7 @@ struct CodeSection([u8; 32 << 20]);
 #[link_section = "__TEXT,__rcode,regular,pure_instructions"]
 static CODE_SECTION: CodeSection = CodeSection([0; 32 << 20]);
 
-/// The game's code the converter put into the program (iOS, the Switch), if any.
+/// The game's code the converter put into the program (iOS, the Switch, the Vita), if any.
 fn code_in_program(exe: &str) -> Option<&'static [u8]> {
     #[cfg(target_os = "horizon")]
     return rc_runtime::native::section_blob(switch::code_section(), exe);
@@ -150,7 +152,13 @@ fn code_in_program(exe: &str) -> Option<&'static [u8]> {
         };
         rc_runtime::native::section_blob(section, exe)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "horizon")))]
+    #[cfg(all(target_os = "vita", not(rc_have_generated)))]
+    return rc_runtime::native::section_blob(vita::code_section(), exe);
+    #[cfg(not(any(
+        target_os = "ios",
+        target_os = "horizon",
+        all(target_os = "vita", not(rc_have_generated))
+    )))]
     {
         let _ = exe;
         None
@@ -160,7 +168,8 @@ fn code_in_program(exe: &str) -> Option<&'static [u8]> {
 /// Where the lifted code comes from: compiled in (Rust) or a converter package's native blob.
 enum Code {
     Rust(&'static rc_runtime::lifted::GeneratedBinary),
-    Native,
+    /// The DLLs the blob holds (`name`, or `name@base` for one lifted for another base).
+    Native(Vec<String>),
 }
 
 fn run(a: &Args) -> Result<ExitCode, String> {
@@ -180,7 +189,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     let code = match lifted().iter().find(|b| b.sha256 == sha) {
         Some(b) => Code::Rust(b),
         None if code_in_program("technomage.exe").is_some() => {
-            // An iOS package: the code in the program itself.
+            // An iOS, Switch or Vita package: the code in the program itself.
             let blob = code_in_program("technomage.exe").expect("checked");
             let l = rc_runtime::native::load_in_place(blob)
                 .map_err(|e| format!("the program's code: {e}"))?;
@@ -189,12 +198,12 @@ fn run(a: &Args) -> Result<ExitCode, String> {
                 l.functions,
                 l.modules.join(", ")
             );
-            Code::Native
+            Code::Native(l.modules)
         }
         #[cfg(target_os = "vita")]
         None => {
             return Err(format!(
-                "{}: not the game this program was built with",
+                "{}: not the game this program was built with (or a program without the game's code)",
                 exe_path.display()
             ))
         }
@@ -230,7 +239,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
                 l.functions,
                 l.modules.join(", ")
             );
-            Code::Native
+            Code::Native(l.modules)
         }
     };
     if let Code::Rust(build) = &code {
@@ -263,7 +272,14 @@ fn run(a: &Args) -> Result<ExitCode, String> {
             .filter(|b| !b.name.to_ascii_lowercase().ends_with(".exe"))
             .map(|b| (b.name.to_string(), Some(b.base), Some(*b)))
             .collect(),
-        Code::Native => vec![("binkw32.dll".to_string(), None, None)],
+        Code::Native(modules) => {
+            let base = modules.iter().find_map(|m| {
+                let (name, base) = m.split_once('@')?;
+                let base = u32::from_str_radix(base, 16).ok()?;
+                name.eq_ignore_ascii_case("binkw32.dll").then_some(base)
+            });
+            vec![("binkw32.dll".to_string(), base, None)]
+        }
     };
     for (name, base, b) in dll_names {
         let Some(path) = find(dir, &name) else {

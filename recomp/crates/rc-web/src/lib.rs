@@ -18,8 +18,9 @@
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use js_sys::{Function, Reflect, Uint8Array};
+use rc_convert::Target;
 use rc_convert::install::{Install, Multi};
-use rc_convert::lift::{Program, compile_native, compile_wasm, manifests};
+use rc_convert::lift::{Program, compile_native, compile_wasm, for_targets, manifests};
 use rc_convert::rc_media::packed::Image;
 use wasm_bindgen::prelude::*;
 
@@ -251,8 +252,9 @@ fn open(
     read: Function,
     extra: &JsValue,
     progress: &Function,
+    targets: &[Target],
 ) -> Result<(Install, Vec<Program>), JsValue> {
-    let ms = manifests().map_err(err)?;
+    let ms = for_targets(manifests().map_err(err)?, targets);
     tell(progress, "identify", 0.0, 1.0);
     let inst = open_install(size, &read, extra)?;
     tell(progress, "identify", 1.0, 1.0);
@@ -281,7 +283,7 @@ pub fn convert(
     output: Function,
 ) -> Result<String, JsValue> {
     let tpl = rc_convert::template(&template).map_err(err)?;
-    let (mut inst, progs) = open(size, read, &extra, &progress)?;
+    let (mut inst, progs) = open(size, read, &extra, &progress, &tpl.targets)?;
     let total = (functions(&progs) * tpl.targets.len()) as f64;
     let mut done = 0usize;
     let mut blobs = Vec::new();
@@ -488,7 +490,7 @@ pub fn convert_web(
     sink: JsValue,
 ) -> Result<String, JsValue> {
     let code = method(&sink, "code")?;
-    let (mut inst, progs) = open(size, read, &extra, &progress)?;
+    let (mut inst, progs) = open(size, read, &extra, &progress, &[])?;
     let module = web_module(&progs, &progress)?;
     let arr = Uint8Array::new_with_length(module.len() as u32);
     arr.copy_from(&module);
@@ -559,8 +561,9 @@ fn open_all_lifted(
     media: &JsValue,
     default: &str,
     progress: &Function,
+    targets: &[Target],
 ) -> Result<(Multi, Vec<Program>), JsValue> {
-    let ms = manifests().map_err(err)?;
+    let ms = for_targets(manifests().map_err(err)?, targets);
     tell(progress, "identify", 0.0, 1.0);
     let multi = open_all(media, default, Some(progress))?;
     tell(progress, "identify", 1.0, 1.0);
@@ -582,7 +585,7 @@ pub fn convert_all(
     output: Function,
 ) -> Result<String, JsValue> {
     let tpl = rc_convert::template(&template).map_err(err)?;
-    let (mut multi, progs) = open_all_lifted(&media, &default, &progress)?;
+    let (mut multi, progs) = open_all_lifted(&media, &default, &progress, &tpl.targets)?;
     let total = (functions(&progs) * tpl.targets.len()) as f64;
     let mut done = 0usize;
     let mut blobs = Vec::new();
@@ -660,7 +663,7 @@ pub fn convert_web_all(
     sink: JsValue,
 ) -> Result<String, JsValue> {
     let code = method(&sink, "code")?;
-    let (mut multi, progs) = open_all_lifted(&media, &default, &progress)?;
+    let (mut multi, progs) = open_all_lifted(&media, &default, &progress, &[])?;
     let module = web_module(&progs, &progress)?;
     let arr = Uint8Array::new_with_length(module.len() as u32);
     arr.copy_from(&module);

@@ -66,10 +66,10 @@ USAGE:
                                             without a compiler, as the converter page: the
                                             game's code compiled to native code into its shell
                                             template for SYSTEM (windows, linux, macos, android, switch,
-                                            ios; from
+                                            vita, ios; from
                                             DIR, by default templates/ beside
                                             recomp), with the game's files: <Game>-SYSTEM.zip
-                                            (.apk for android, .ipa for ios; .AppImage for a Linux template
+                                            (.apk for android, .ipa for ios, .vpk for vita; .AppImage for a Linux template
                                             made with --runtime: one file holding everything)
                                             in the current folder
     recomp template --game ID --system SYSTEM --shell PROGRAM [--runtime R --icon I.svg]

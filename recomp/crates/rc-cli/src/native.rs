@@ -59,11 +59,24 @@ pub fn compile(target: Target, p: &Program) -> Result<Vec<u8>, String> {
 pub fn programs(
     games: &Path,
     files: &[PathBuf],
+    targets: &[Target],
 ) -> Result<Vec<(crate::discover::Loaded, Program)>, String> {
     let loaded = files
         .iter()
-        .map(|f| load(f, games, None, true))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|f| {
+            let l = load(f, games, None, true)?;
+            // Where the target's guest memory is small, a DLL at its `low_base`.
+            let low = l.known.as_ref().and_then(|k| k.binary.low_base);
+            if low.is_none() || targets.iter().all(|t| t.guest_limit().is_none()) {
+                return Ok(l);
+            }
+            let mut l = load(f, games, low, true)?;
+            if let Some(k) = &mut l.known {
+                k.binary.base = low;
+            }
+            Ok(l)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let progs = rc_convert::lift::programs(&loaded)?;
     let mut loaded: Vec<Option<crate::discover::Loaded>> = loaded.into_iter().map(Some).collect();
     progs
@@ -129,7 +142,7 @@ pub fn lift_native(
         .map(|t| target(t))
         .collect::<Result<_, _>>()?;
     let files = crate::lift::expand(games, paths)?;
-    for (l, p) in programs(games, &files)? {
+    for (l, p) in programs(games, &files, &targets)? {
         let l = &l;
         let k = l.known.as_ref().expect("known");
         let dir = match out {

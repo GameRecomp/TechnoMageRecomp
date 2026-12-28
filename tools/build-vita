@@ -6,7 +6,13 @@
 # package: DIR is the install as `recomp extract` makes it.
 #
 #   tools/build-vita [--game DIR] OUT.vpk [CARGO_PROFILE]
+#   tools/build-vita --shell OUT.zip [CARGO_PROFILE]
 #   tools/build-vita check                    # cargo check for the Vita only
+#
+# --shell builds the converter's shell: without the lifted code, with an empty code section that the
+# converter fills with the game's 32-bit ARM code (rc_convert::vita). It writes what `recomp template
+# --system vita` takes: a zip with the program as the Vita's ELF (eboot.velf, which the converter
+# makes into eboot.bin), sce_sys/ and LICENSES.txt.
 #
 # Needs VitaSDK ($VITASDK: arm-vita-eabi-gcc, newlib, the system libraries' stubs,
 # vita-elf-create, vita-make-fself, vita-mksfoex, vita-pack-vpk; docs/DEVELOPMENT.md),
@@ -23,6 +29,12 @@ if [ "${1:-}" = --game ]; then
     game=$(realpath "${2:?the install}")
     [ -d "$game/cd" ] || { echo "build-vita: $game: no install of the game (recomp extract)" >&2; exit 1; }
     shift 2
+fi
+shell=
+if [ "${1:-}" = --shell ]; then
+    shell=1
+    export RC_NO_GENERATED=1
+    shift
 fi
 out=${1:?output .vpk, or check}
 case "$out" in /* | check) ;; *) out=$root/$out ;; esac
@@ -65,7 +77,6 @@ fi
 cargo_vita build --profile "$profile"
 cd "$root"
 vita-elf-create "target/vita/$target/$profile/technomage.elf" "$work/technomage.velf" > /dev/null
-vita-make-fself -s -c "$work/technomage.velf" "$work/eboot.bin" > /dev/null
 # ATTRIBUTE2=12: the largest memory a program may have (365 MiB).
 vita-mksfoex -s TITLE_ID=TMRC00001 -s APP_VER="$(printf '%05.2f' "$(cut -d. -f1-2 VERSION)")" \
     -d ATTRIBUTE2=12 "TechnoMage" "$work/param.sfo"
@@ -79,6 +90,19 @@ cp "$icon" "$work/icon0.png"
 } > "$work/LICENSES.txt"
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
+if [ -n "$shell" ]; then
+    python3 - "$out" "$work" <<'PY'
+import sys, zipfile
+out, work = sys.argv[1:]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for name, path in [("technomage.velf", "eboot.velf"), ("param.sfo", "sce_sys/param.sfo"),
+                       ("icon0.png", "sce_sys/icon0.png"), ("LICENSES.txt", "LICENSES.txt")]:
+        z.write(f"{work}/{name}", path)
+PY
+    echo "build-vita: $out ($(du -h "$out" | cut -f1))"
+    exit 0
+fi
+vita-make-fself -s -c "$work/technomage.velf" "$work/eboot.bin" > /dev/null
 files=()
 if [ -n "$game" ]; then
     # Without what only the installer and Windows use.

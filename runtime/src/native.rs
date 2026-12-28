@@ -28,6 +28,8 @@ pub fn host_target() -> u32 {
         6
     } else if cfg!(target_arch = "aarch64") {
         4
+    } else if cfg!(all(target_arch = "arm", target_os = "vita")) {
+        8
     } else {
         0
     }
@@ -41,6 +43,7 @@ pub fn target_name() -> Option<&'static str> {
         3 => Some("arm64-apple"),
         4 => Some("arm64-linux"),
         6 => Some("arm64-windows"),
+        8 => Some("arm32-vita"),
         _ => None,
     }
 }
@@ -69,6 +72,7 @@ unsafe extern "C" fn h_trap(c: *mut Cpu, addr: u32, kind: u32, arg: u32) {
             .map_or_else(|| "a trap".to_string(), |t| t.2.clone()),
         1 => format!("transfer to {arg:#010x}, not a known entry"),
         2 => format!("call to {arg:#010x}, not a known entry"),
+        4 => format!("guest memory access at {arg:#010x}, beyond the guest memory (in the function at {addr:#010x})"),
         _ => "jump table target outside the table".to_string(),
     };
     dispatch::trap(c, addr, &why);
@@ -242,7 +246,53 @@ unsafe extern "C" fn h_unwind_begin(c: *mut Cpu, eip: u32) {
     dispatch::unwind_begin(c, eip);
 }
 
-struct Helpers([*const (); 11]);
+/// A division or remainder for code without a divide instruction (32-bit ARM): `op` is the
+/// kind (0 unsigned quotient, 1 unsigned remainder, 2 signed quotient, 3 signed remainder) and
+/// the operands' width in bits (shifted left by 8). By 0 it divides by 1; signed by -1 it
+/// negates (remainder 0), as the other back ends do.
+#[cfg(target_arch = "arm")]
+unsafe extern "C" fn h_div(_c: *mut Cpu, op: u32, a: u64, b: u64) -> u64 {
+    div(op, a, b)
+}
+
+#[cfg(any(test, target_arch = "arm"))]
+fn div(op: u32, a: u64, b: u64) -> u64 {
+    let bits = (op >> 8).clamp(1, 64);
+    let mask = if bits == 64 {
+        u64::MAX
+    } else {
+        (1u64 << bits) - 1
+    };
+    let (a, b) = (a & mask, b & mask);
+    let sext = |v: u64| ((v << (64 - bits)) as i64) >> (64 - bits);
+    let r = match op & 3 {
+        0 => a / b.max(1),
+        1 => a % b.max(1),
+        k => {
+            let (x, y) = (sext(a), sext(b));
+            if y == -1 {
+                if k == 2 {
+                    x.wrapping_neg() as u64
+                } else {
+                    0
+                }
+            } else {
+                let y = if y == 0 { 1 } else { y };
+                if k == 2 {
+                    (x / y) as u64
+                } else {
+                    (x % y) as u64
+                }
+            }
+        }
+    };
+    r & mask
+}
+
+/// How many helpers native code may call: 32-bit ARM has the division besides.
+pub const HELPER_COUNT: usize = if cfg!(target_arch = "arm") { 12 } else { 11 };
+
+struct Helpers([*const (); HELPER_COUNT]);
 // SAFETY: a table of function addresses, never written after it is built.
 unsafe impl Sync for Helpers {}
 
@@ -258,11 +308,13 @@ static HELPERS: Helpers = Helpers([
     h_dispatch_jump as *const (),
     h_unwind_claim as *const (),
     h_unwind_begin as *const (),
+    #[cfg(target_arch = "arm")]
+    (h_div as *const ()),
 ]);
 
 /// The helper table (in a browser its entries are function table slots, which the page hands
 /// the game's WebAssembly module as its `rc` imports).
-pub fn helper_table() -> &'static [*const (); 11] {
+pub fn helper_table() -> &'static [*const (); HELPER_COUNT] {
     &HELPERS.0
 }
 
@@ -414,6 +466,15 @@ fn read_tables(
     {
         return Err("native code for another runtime version (CPU state layout differs)".into());
     }
+    // Checked code (32-bit ARM) checks its accesses against the guest memory it was made for,
+    // which must not be more than this runtime reserves.
+    let limit = rd32(b, 44);
+    if limit != 0 && u64::from(limit) > u64::from(crate::mem::GUEST_TOP) {
+        return Err(format!(
+            "native code for {limit:#x} bytes of guest memory, this runtime has {:#x}",
+            crate::mem::GUEST_TOP
+        ));
+    }
     let (nfuncs, ntraps, nmods) = (
         rd32(b, 24) as usize,
         rd32(b, 28) as usize,
@@ -470,6 +531,28 @@ fn read_tables(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn division_as_the_ir_defines_it() {
+        assert_eq!(div(32 << 8, 7, 2), 3);
+        assert_eq!(div(1 | (32 << 8), 7, 2), 1);
+        assert_eq!(div(32 << 8, 7, 0), 7);
+        assert_eq!(
+            div(2 | (32 << 8), (-7i32) as u32 as u64, 2),
+            (-3i32) as u32 as u64
+        );
+        assert_eq!(
+            div(3 | (32 << 8), (-7i32) as u32 as u64, 2),
+            (-1i32) as u32 as u64
+        );
+        assert_eq!(div(2 | (8 << 8), 0x80, 0xff), 0x80);
+        assert_eq!(div(3 | (16 << 8), 5, 0xffff), 0);
+        assert_eq!(div(64 << 8, u64::MAX, 3), u64::MAX / 3);
+        assert_eq!(
+            div(2 | (64 << 8), i64::MIN as u64, u64::MAX),
+            i64::MIN as u64
+        );
+    }
 
     /// The layout `rc_convert::macho::fill` writes.
     #[test]

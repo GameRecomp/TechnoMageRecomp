@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! A streaming zip writer (stored entries, Unix modes, optional alignment)
-//! and a reader for the shell templates.
+//! A streaming zip writer (stored entries, Unix modes, optional alignment;
+//! deflated whole files) and a reader for the shell templates.
 //!
 //! Streamed entries carry no sizes or CRC in their local header (flag bit
 //! 3) and a data descriptor after the data; entries written whole carry
@@ -32,6 +32,10 @@ struct Entry {
     flags: u16,
     crc: u32,
     size: u32,
+    /// The data's size in the archive (deflated, or `size`).
+    csize: u32,
+    /// 0 stored, 8 deflated.
+    method: u16,
     offset: u32,
     mode: u32,
 }
@@ -92,15 +96,17 @@ impl<W: Write> ZipWriter<W> {
         self.pos
     }
 
-    /// The local header; returns the entry. `known` gives the CRC and size
-    /// up front, otherwise a data descriptor follows the data. With `align`
-    /// above 1 the data starts at a multiple of it.
+    /// The local header; returns the entry. `known` gives the CRC, the size
+    /// and the size in the archive up front, otherwise a data descriptor
+    /// follows the data. With `align` above 1 the data starts at a multiple
+    /// of it.
     fn header(
         &mut self,
         name: &str,
         mode: u32,
         align: u32,
-        known: Option<(u32, u32)>,
+        method: u16,
+        known: Option<(u32, u32, u32)>,
     ) -> io::Result<Entry> {
         let offset = u32_of(self.pos)?;
         let flags = UTF8 | if known.is_some() { 0 } else { DESCRIBED };
@@ -113,15 +119,15 @@ impl<W: Write> ZipWriter<W> {
             extra.extend_from_slice(&(align as u16).to_le_bytes());
             extra.resize(6 + pad, 0);
         }
-        let (crc, size) = known.unwrap_or((0, 0));
+        let (crc, size, csize) = known.unwrap_or((0, 0, 0));
         self.put32(LOCAL)?;
         self.put16(NEEDS)?;
         self.put16(flags)?;
-        self.put16(0)?; // stored
+        self.put16(method)?;
         self.put16(0)?;
         self.put16(DOS_DATE)?;
         self.put32(crc)?;
-        self.put32(size)?;
+        self.put32(csize)?;
         self.put32(size)?;
         self.put16(name.len() as u16)?;
         self.put16(extra.len() as u16)?;
@@ -132,6 +138,8 @@ impl<W: Write> ZipWriter<W> {
             flags,
             crc,
             size,
+            csize,
+            method,
             offset,
             mode: 0o100_000 | (mode & 0o7777),
         })
@@ -147,7 +155,7 @@ impl<W: Write> ZipWriter<W> {
         if self.current.is_some() {
             self.end()?;
         }
-        let e = self.header(name, mode, align, None)?;
+        let e = self.header(name, mode, align, 0, None)?;
         self.current = Some((e, crc32fast::Hasher::new(), 0));
         Ok(())
     }
@@ -170,6 +178,7 @@ impl<W: Write> ZipWriter<W> {
         };
         e.crc = crc.finalize();
         e.size = u32_of(n)?;
+        e.csize = e.size;
         if e.flags & DESCRIBED != 0 {
             self.put32(DESCRIPTOR)?;
             self.put32(e.crc)?;
@@ -196,8 +205,27 @@ impl<W: Write> ZipWriter<W> {
     ) -> io::Result<()> {
         self.end()?;
         let size = u32_of(data.len() as u64)?;
-        let e = self.header(name, mode, align, Some((crc32fast::hash(data), size)))?;
+        let e = self.header(
+            name,
+            mode,
+            align,
+            0,
+            Some((crc32fast::hash(data), size, size)),
+        )?;
         self.put(data)?;
+        self.entries.push(e);
+        Ok(())
+    }
+
+    /// A whole file at once, deflated (a program with large empty regions:
+    /// the Vita shell's code section).
+    pub fn file_deflated(&mut self, name: &str, mode: u32, data: &[u8]) -> io::Result<()> {
+        self.end()?;
+        let packed = miniz_oxide::deflate::compress_to_vec(data, 6);
+        let size = u32_of(data.len() as u64)?;
+        let csize = u32_of(packed.len() as u64)?;
+        let e = self.header(name, mode, 1, 8, Some((crc32fast::hash(data), size, csize)))?;
+        self.put(&packed)?;
         self.entries.push(e);
         Ok(())
     }
@@ -228,11 +256,11 @@ impl<W: Write> ZipWriter<W> {
             p16(&mut cd, MADE_BY);
             p16(&mut cd, NEEDS);
             p16(&mut cd, e.flags);
-            p16(&mut cd, 0);
+            p16(&mut cd, e.method);
             p16(&mut cd, 0);
             p16(&mut cd, DOS_DATE);
             p32(&mut cd, e.crc);
-            p32(&mut cd, e.size);
+            p32(&mut cd, e.csize);
             p32(&mut cd, e.size);
             p16(&mut cd, e.name.len() as u16);
             p16(&mut cd, 0); // extra
@@ -398,5 +426,19 @@ mod tests {
             ("Tropico/Tropico", 0o755, &b"shell"[..])
         );
         assert_eq!(&e[2].data[..], b"hello world");
+    }
+
+    #[test]
+    fn deflated_files_read_back() {
+        let mut data = vec![0u8; 1 << 20];
+        data[..5].copy_from_slice(b"shell");
+        let mut z = ZipWriter::new(Vec::new());
+        z.file_deflated("a/shell.nro", 0o644, &data).unwrap();
+        z.file("a/b.txt", 0o644, b"b").unwrap();
+        let bytes = z.finish().unwrap();
+        assert!(bytes.len() < 10_000);
+        let e = read_stored(&bytes).unwrap();
+        assert_eq!(&e[0].data[..], &data[..]);
+        assert_eq!(&e[1].data[..], b"b");
     }
 }

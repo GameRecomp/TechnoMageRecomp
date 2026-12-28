@@ -96,7 +96,11 @@ fn icon_and_nacp(bin: &[u8], size: usize) -> Result<(&[u8], &[u8]), Error> {
 /// The code section's contents: the directory of blobs and the blobs (`rc_runtime::native::
 /// section_blob` reads it): `RCCODES\0`, the count (u32), an entry each (the program's lower-case
 /// name, 64 bytes; offset and length, u32 each), the blobs at multiples of 64; zeros to `size`.
-fn section(size: usize, blobs: &[(String, &[u8])]) -> Result<Vec<u8>, Error> {
+pub(crate) fn section(
+    size: usize,
+    blobs: &[(String, &[u8])],
+    shell: &str,
+) -> Result<Vec<u8>, Error> {
     const ENTRY: usize = 72;
     const ALIGN: usize = 64;
     let mut s = Vec::with_capacity(size);
@@ -120,7 +124,7 @@ fn section(size: usize, blobs: &[(String, &[u8])]) -> Result<Vec<u8>, Error> {
     }
     if at > size {
         return Err(format!(
-            "the game's code ({} MB) does not fit the Switch shell's code section ({} MB)",
+            "the game's code ({} MB) does not fit the {shell} shell's code section ({} MB)",
             at / 1_000_000,
             size / 1_000_000
         ));
@@ -421,7 +425,7 @@ impl<W: Write> NroWriter<W> {
         let (size, _) = layout(shell)?;
         let (at, space) = code_space(shell)?;
         let (icon, nacp) = icon_and_nacp(shell, size)?;
-        let code = section(space, blobs)?;
+        let code = section(space, blobs, "Switch")?;
         let fs = RomFs::new(dirs, files)?;
         out.write_all(&shell[..at]).map_err(io)?;
         out.write_all(&code).map_err(io)?;

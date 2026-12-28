@@ -218,6 +218,10 @@ pub struct Binary {
     /// runtime loader maps the DLL here.
     #[serde(default)]
     pub base: Option<u32>,
+    /// Load address where the guest memory ends below the DLL's preferred base (the PlayStation
+    /// Vita's converter packages: `rc_convert::lift::for_targets` puts it into `base`).
+    #[serde(default)]
+    pub low_base: Option<u32>,
     /// Hints for code discovery: what analysis cannot find by itself (from M2 on).
     #[serde(default)]
     pub discover: Option<DiscoverHints>,
@@ -544,10 +548,10 @@ pub fn validate(manifests: &[Manifest]) -> Result<(), Error> {
             if b.variants.is_empty() {
                 errs.push(format!("{g}: {} has no variants", b.name));
             }
-            if b.base.is_some() && b.treatment != Treatment::Lift {
+            if (b.base.or(b.low_base)).is_some() && b.treatment != Treatment::Lift {
                 errs.push(format!("{g}: {} has a base but is not lifted", b.name));
             }
-            if let Some(base) = b.base {
+            for base in b.base.into_iter().chain(b.low_base) {
                 if base & 0xffff != 0 {
                     errs.push(format!(
                         "{g}: {} base {base:#x} is not 64 KiB aligned",
