@@ -283,7 +283,7 @@ page); saved games and settings stay where they are.
 ## v1.0.0 (2026-11-29)
 
 The first release of TechnoMageRecomp: *TechnoMage: Return of Eternity* (*TechnoMage – Die Rückkehr der
-Ewigkeit*) recompiled into Rust, without an emulator or Wine, for Windows, Linux, macOS, Android, iOS and the
+Ewigkeit*) recompiled into Rust, without Wine, for Windows, Linux, macOS, Android, iOS and the
 browser. The game can be played from the intro to the end, in German, English, French, Italian and Spanish.
 
 ### What you need

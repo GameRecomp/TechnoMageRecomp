@@ -75,8 +75,8 @@ fn switch_display(_app: &App) -> Box<dyn wgpu::wgt::WgpuHasDisplayHandle> {
 
 /// The device without storage buffers: Bevy then batches through uniform buffers. Mesa's nouveau
 /// compiles OpenGL's storage buffers to the GPU's generic loads (`LD`), which run on the console
-/// but which the emulators' shader translators do not know (Nintendo's own compiler uses global
-/// loads), so the picture stayed black there; uniform buffers are constant-buffer loads, known to
+/// but which not every shader translator knows (Nintendo's own compiler uses global
+/// loads), and there the picture stays black; uniform buffers are constant-buffer loads, known to
 /// both. The game's 2D picture loses nothing by it.
 fn no_storage(limits: wgpu::Limits) -> wgpu::Limits {
     wgpu::Limits {

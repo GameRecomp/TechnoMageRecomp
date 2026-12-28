@@ -15,8 +15,8 @@ window, Direct3D on wgpu) and in the browser (`technomage-web` + `web/player.js`
 English, French, Italian, Spanish, Dutch and Czech (an unofficial translation). The converter (CLI and page) builds packages from the archive.org media for
 Windows and Linux (x86-64, ARM64), macOS, Android, iOS (sideloaded) and the browser. Every system checked by hand by
 the maintainer. Since 2026-12-11 also the Nintendo Switch (homebrew `.nro`: Bevy and wgpu on Mesa's GLES, all of it
-in `platform/src/horizon/`, built by `tools/build-switch` in devkitPro's image; tested in Ryubing with
-`tools/switch-emulator`, not on a console), every language in one package (`--language all`) and Dutch, converted
+in `platform/src/horizon/`, built by `tools/build-switch` in devkitPro's image),
+every language in one package (`--language all`) and Dutch, converted
 from the PlayStation disc (`ps1-nl`, `rc_convert::technomage_psx`); since 2026-12-12 Czech, from a fan translation's
 installer (`fan-cs`, `rc_convert::technomage_cs`; its files stay unchanged, `games/technomage/src/czech.rs` mends them
 in memory). Since 2026-12-13 saved games are JSON (`Saves/TMN_NN.json`, `games/technomage-save/src/json.rs`; the original's

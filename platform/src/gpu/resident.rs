@@ -44,8 +44,8 @@ fn fetch(t: texture_2d<f32>, x: u32, y: u32) -> vec4<u32> {
 }
 
 // `a / b` (b > 0, a below 2^25) without the GPU's integer division: on the Switch's GPU Mesa
-// compiles that to a call of a routine of its own, which the emulators' shader translators do not
-// know (Ryujinx's: `JCAL`). The float quotient is off by at most one there; corrected, exact.
+// compiles that to a call of a routine of its own, which not every shader translator knows
+// (`JCAL`). The float quotient is off by at most one there; corrected, exact.
 fn udiv(a: u32, b: u32) -> u32 {
     var q = u32(f32(a) / f32(b));
     if (q * b > a) {

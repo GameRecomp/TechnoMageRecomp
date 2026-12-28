@@ -298,7 +298,6 @@ docker run --rm -v "$PWD":/src -w /src -u "$(id -u):$(id -g)" -e HOME=/src/targe
 cargo run -p rc-cli --release -- template --game technomage --system switch \
   --shell build/TechnoMage-shell.nro -o templates/TechnoMage-switch.zip
 cargo run -p rc-cli --release -- convert orig/2004-03.BIN --templates templates --system switch
-tools/switch-emulator/run TechnoMage-switch.nro 300 30 190:x   # the menu, then B: a new game
 ```
 
 The shell is the program without lifted code as a homebrew `.nro`, built in devkitPro's devkita64 image
@@ -323,13 +322,6 @@ files come. It goes into `/switch/` on the SD card; the homebrew menu must be op
 while starting one): the guest memory alone takes 768 MiB, more than the menu from the album gives. The
 program's log (stdout and stderr) is `sdmc:/switch/technomagerecomp/log.txt`, beside the settings and saves;
 an `env.txt` there gives it the `RC_` options (`RC_TRACE=fps,files`).
-
-**In an emulator** (no Switch here): `tools/switch-emulator/` builds a container with Ryubing 1.4.0 (a
-maintained Ryujinx, pinned by SHA-256; it runs homebrew without Nintendo's keys or firmware, never give it
-either), Xvfb and Mesa's software Vulkan, and `run` plays the package there with timed keys and taps and
-takes screenshots (`target/switch-emulator/`). The keyboard is the Pro Controller (Z = A, X = B, V = Y,
-arrows), the left mouse button the touch screen. The game runs there at 20 to 35 frames a second; the main
-menu is reached after about three minutes.
 
 ### PlayStation Vita
 

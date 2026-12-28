@@ -895,7 +895,7 @@ playing that is nothing, so only the menu's sparkles change.
 
 The port keeps Bevy and wgpu (the sister projects' Switch builds draw with SDL3 and OpenGL ES): Bevy's
 renderer on wgpu's OpenGL ES backend over Mesa's EGL and GLES (switch-mesa, nouveau), the shell built as
-AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took, each found in Ryubing 1.4.0:
+AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took:
 
 - **std and its crates.** The getrandom crates (0.3, 0.4) know no Horizon: `--cfg getrandom_backend="custom"`
   and `__getrandom_v03_custom` from libnx's `randomGet`. async-io waits through rustix, whose clock ids are
@@ -920,10 +920,10 @@ AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took, each
   sRGB view of a linear one, which OpenGL ES cannot give: the extension is reported and its attribute left
   out, which changes no byte (wgpu copies its own renderbuffer into the window with sRGB conversion off). The
   adapter: "NV120" (the Tegra X1's Maxwell GPU).
-- **Shaders the emulator cannot translate.** Mesa's nouveau compiles OpenGL storage buffers to the GPU's
+- **Shaders not every translator knows.** Mesa's nouveau compiles OpenGL storage buffers to the GPU's
   generic loads (`LD`) and an integer division by a variable to a call of a routine of its own (`JCAL`);
-  Nintendo's compiler emits neither (global and constant-buffer loads, inline division), and Ryujinx's shader
-  translator knows neither: the picture stayed black, then the composed frame's colours went wrong. The
+  Nintendo's compiler emits neither (global and constant-buffer loads, inline division), and where a shader
+  translator knows neither, the picture stayed black, then the composed frame's colours went wrong. The
   device is made without storage buffers (Bevy batches through uniform buffers), and the resident frame's
   variable divisions are a float quotient corrected to the exact one (`udiv`, bit-identical frames on the
   desktop over 1 100 frames compared). Both run on the console as before. One division was overlooked until
@@ -951,13 +951,7 @@ AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took, each
   texture of X size 1", a 1 × 1 texture of Bevy's), which ended the program in the main menu. A texture of the same
   size in that place would have been copied instead: a wrong picture. The renderer now waits up to a minute (and
   says so after five seconds).
-- **The emulator.** Ryubing opens a program for reading and writing (`FileMode.Open`): from a read-only
-  folder it says "The specified file is not supported by Ryujinx". Its log fills with "GetThreadName: Unknown
-  ThreadType struct version" for libnx's threads (harmless). In its container (lavapipe, software page table)
-  the game reaches its main menu after about three minutes and plays at 20 to 35 frames a second, with the
-  intro videos' pictures and sound, the music, the controllers (Nintendo's button glyphs on the game's
-  prompts) and the touch screen. Not checked there: rumble (no device), docked mode's output (the emulator docks, the
-  picture stays 1280 × 720). Not checked on a console yet **(open)**.
+- **Not checked on a console (open):** rumble, docked mode's output.
 
 ## The PlayStation Vita (2026-12-28)
 

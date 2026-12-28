@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "rc-hle"
-description = "High-level emulation of the Windows, DirectX, Miles and Bink APIs TechnoMage imports"
+description = "High-level implementation of the Windows, DirectX, Miles and Bink APIs TechnoMage imports"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

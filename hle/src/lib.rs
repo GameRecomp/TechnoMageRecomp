@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! High-level emulation of everything TechnoMage imports, one module per DLL.
+//! High-level implementation of everything TechnoMage imports, one module per DLL.
 //!
 //! | Module      | Backed by                         | Imported by |
 //! |-------------|-----------------------------------|-------------|
@@ -14,7 +14,7 @@
 //! | `dsound`    | platform audio (Bevy)             | binkw32 (`BinkOpenDirectSound`) |
 //! | `mss32`     | platform audio: a mixer with 3D   | game (45 `AIL_*` functions) |
 //!
-//! `binkw32.dll` is lifted, not emulated (as in HoMM4Recomp). Every HLE function has the
+//! `binkw32.dll` is lifted, not replaced (as in HoMM4Recomp). Every HLE function has the
 //! signature of lifted code, `fn(&mut Cpu)`, reads its arguments from the guest stack and pops
 //! them (`stdcall`). See docs/ARCHITECTURE.md.
 //!
