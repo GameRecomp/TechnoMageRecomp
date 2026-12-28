@@ -977,8 +977,8 @@ until it waits: the game's thread runs below the picture's, the buttons' and the
   a console needs: the word before a program's code that says where its second phase begins (without it that is the
   first instruction again), and the register `KILL` names, which has to hold a control word of the depth test (`0xe000`,
   a constant behind the uniforms, in a buffer of its own, 19). Both are as Sony's compiler has them now, compared field
-  by field with programs known to run on consoles; so is the texture's and the colour's common input. To be confirmed
-  on the console **(open)**. The log names the GPU's first work of each kind before it is handed over and is put onto
+  by field with programs known to run on consoles; so is the texture's and the colour's common input. The console
+  runs since. The log names the GPU's first work of each kind before it is handed over and is put onto
   the memory card for good each time.
 - **Condition variables lose wake-ups.** Two threads handing a turn to each other with VitaSDK's `pthread_cond_*` stood
   still after 420 to 2500 turns; the game's logo video did not get past its first picture, as the game's threads run by
@@ -1001,5 +1001,29 @@ until it waits: the game's thread runs below the picture's, the buttons' and the
   program around it.
 - **Compared** with the desktop's software renderer at the same frame of a scripted run (virtual clock): worlds 2, 4
   and 7 differ by 0.4 to 0.8 % of the brightness on average (PSNR 34 to 42 dB), nowhere in shape.
-- **(open)** On a console: everything about speed (the lifted code's checked memory accesses, the steady polygons, a
-  track decoded at once on a 444 MHz Cortex-A9), the memory left, the sound, the back touch pad.
+- **Decoded textures filled the memory** (the maintainer's console: textures gone after some seconds in Dreamertown, then
+  the end): the renderer kept every version of a texture. Old versions go now, and the store has a limit of 40 MiB.
+- **Speed** (measured on the maintainer's console, 2026-12-28: 10 frames a second in the game at first, 30 since). The
+  processor takes some 2.2 cycles for an instruction. Counted per frame in the game, widescreen: 27.9 million
+  instructions at first, 6.5 now. What brought it: the generated code (no checks of accesses, addresses kept, a
+  comparison joined with its jump, x87 and divisions without helpers), the game's two functions that project corners in
+  Rust (`project.rs`, 14 million calls compared), the drawing and the videos' colours on threads of their own, copies in
+  one piece, and "Steady polygons" off by default.
+- **Videos** ran at 10 pictures a second where they have 15 (25 in the first logo), the sound breaking off with them, as
+  the same thread makes it. The cost was `ExpandBink`; see "The videos' pictures". The log says for each 100 pictures
+  what one took (`vita: videos:`).
+- **(open)** On a console: the videos with the new decoder, saving and loading, the touch screen. `tools/build-vita`
+  without `--shell` (the lifted code from rustc) fails in `vita-elf-create`: the code reaches too near to the data.
+
+## The videos' pictures (2026-12-28)
+
+`binkw32.dll`'s `ExpandBink` (base + 0x2610) unpacks one picture and gets everything it needs as arguments, so it can be
+replaced as a whole: `games/technomage/src/bink_video.rs`, hooked by the manifest (`hooks`, and `low_hooks` for the Vita's
+base). All 16 videos are revision `i`, without transparency; anything else goes to the library's own code. The
+data begins with the length of the brightness's part, so that and the two colours are unpacked at once on two threads.
+The library's tables (factors, orders, Huffman codes) are read in its memory.
+
+- In a block of differences the bit's worth is a byte with a sign: begun at 128 it is negative and stays so as it is
+  halved. Six pictures of 22,000 showed it.
+- Compared with the library's own code, picture by picture, over all 16 videos (22,000 pictures): identical to the byte
+  in x86-64, 32-bit ARM and WebAssembly; the finished frames of four videos likewise.

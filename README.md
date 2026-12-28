@@ -87,11 +87,12 @@ On the Nintendo Switch (homebrew): choose "Nintendo Switch" (or `--system switch
 the game needs the whole memory, which the homebrew menu from the album does not have. The Joy-Cons or a Pro
 Controller play it (with rumble), the touch screen too; saves and settings are in `/switch/technomagerecomp/`.
 
-On the PlayStation Vita (homebrew, **experimental**: not tried on a console yet): choose "PlayStation Vita" (or
+On the PlayStation Vita (homebrew, **experimental**): choose "PlayStation Vita" (or
 `--system vita`), copy `TechnoMage.vpk`, which holds the whole game, to the memory card and install it with VitaShell
-(it needs as much free space again), then start it from the LiveArea. The buttons are the PlayStation pad's; for L2 and
-R2 (the camera) push the right stick left or right, or touch the back's left or right half. Saves and settings are in
-`ux0:data/TechnoMageRecomp/`.
+(it needs as much free space again), then start it from the LiveArea. The buttons are the PlayStation pad's, but
+L and R turn the camera (L2 and R2 there), as the right stick does to the left and right; pushed up it is L1 (the quest
+log), down R1 (the map). The touch screen in front works as on a phone, the pad on the back does nothing. Saves and
+settings are in `ux0:data/TechnoMageRecomp/`.
 
 On iOS: choose "iOS" (or `--system ios`) and install the IPA with a sideloading tool (AltStore, Sideloadly), which
 signs it when it installs it. Saved games are in the app's Documents (the Files app shows them).

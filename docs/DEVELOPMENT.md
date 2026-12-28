@@ -341,7 +341,7 @@ segment (`games/technomage/src/vita.rs`), its system file and its icon.
 `convert --system vita` writes `TechnoMage-vita.vpk` (the converter page: `TechnoMage.vpk`), one file with everything:
 the game's 32-bit ARM code in the shell's code section, the program signed as homebrew is (`rc_convert::vita`, as
 `vita-make-fself -s` does it), and the game's files below `data/game/`. Cranelift has no 32-bit ARM: the code comes from
-a generator of our own (`rc-emit-native`'s `arm32`), which checks every access against the 128 MiB of guest memory;
+a generator of our own (`rc-emit-native`'s `arm32`), which leaves the check of every access out for the Vita (`Options::checked`);
 `binkw32.dll` is lifted at the manifest's `low_base` for it, as its own base lies beyond. The generator's test compares
 random programs with an interpreter of the IR; it needs something that runs 32-bit ARM Linux programs, named by
 `RC_ARM_RUNNER` (left out without it).

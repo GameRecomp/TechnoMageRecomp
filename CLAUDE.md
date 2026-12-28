@@ -22,8 +22,9 @@ installer (`fan-cs`, `rc_convert::technomage_cs`; its files stay unchanged, `gam
 in memory). Since 2026-12-13 saved games are JSON (`Saves/TMN_NN.json`, `games/technomage-save/src/json.rs`; the original's
 `.TSG` is still read). Since 2026-12-28 also the PlayStation Vita, a self-contained `.vpk` from the converter and its page
 (`tools/build-vita --shell`, `rc_convert::vita`, the 32-bit ARM code generator `rc-emit-native/src/arm32`) or built from
-source with the lifted code compiled in (`tools/build-vita`; `platform/src/vita/`, its renderer `platform/src/gpu/vita.rs` on SceGxm; no Bevy, no wgpu; not tried
-on a console). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
+source with the lifted code compiled in (`tools/build-vita`; `platform/src/vita/`, its renderer `platform/src/gpu/vita.rs` on SceGxm; no Bevy, no wgpu; some
+30 frames/s in the game on the maintainer's console). The videos' pictures are unpacked in Rust on every system
+(`games/technomage/src/bink_video.rs`). Open: the details marked **(open)** in `docs/RESEARCH.md`; release notes in
 `docs/RELEASE-NOTES.md`.
 
 ```sh
