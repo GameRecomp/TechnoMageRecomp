@@ -132,7 +132,10 @@ changes to how the game is run and shown, made by the project's patches
 - **Refine graphics** (a page of its own, kept): **smooth textures**, every texture enlarged four times by an
   edge-directed scaler and sharpened, **smooth fonts**, the game's fonts redrawn from an outline font so text
   stays sharp at any resolution, and **steady polygons**, the world's corners drawn where they are rather than on
-  whole pixels of the original's picture, so that floors and walls do not jitter.
+  whole pixels of the original's picture, so that floors and walls do not jitter. **Extended graphics** (off, subtle,
+  full; off by default) adds effects of today over the world: lights glow and light what is around them, corners are
+  shaded, water moves and glitters, and each world has a mood of its own; menus and texts stay as they are. Not on the
+  Nintendo Switch, the PlayStation Vita and in software.
 - **Gamepad** as the PlayStation version's pad: the same buttons do the same things (square the action, cross a
   jump, triangle a spell, circle a tool, L2 and R2 the camera, L1 the quest log, R1 the map, select the rucksack,
   start the menu), with its four controller set-ups. "Configure input devices" has three tabs: keyboard and mouse

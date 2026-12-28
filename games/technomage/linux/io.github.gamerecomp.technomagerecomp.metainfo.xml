@@ -255,6 +255,13 @@
           <li xml:lang="es">Paredes: el héroe y la cámara ya no tiemblan cuando camina contra una pared o un objeto; puede ir a los mismos sitios que antes</li>
           <li xml:lang="nl">Muren: de held en de camera trillen niet meer als hij tegen een muur of een voorwerp loopt; waar hij kan komen, blijft zoals het was</li>
           <li xml:lang="cs">Zdi: hrdina a kamera se už nechvějí, když jde proti zdi nebo předmětu; dostane se na stejná místa jako dřív</li>
+          <li>Extended graphics, off by default: lights that glow and light what is around them, shaded corners, moving water</li>
+          <li xml:lang="de">Erweiterte Grafik, zunächst aus: Lichter, die leuchten und ihre Umgebung beleuchten, schattige Ecken, bewegtes Wasser</li>
+          <li xml:lang="fr">Graphismes étendus, désactivés au départ : des lumières qui rayonnent et éclairent ce qui les entoure, des coins ombrés, une eau en mouvement</li>
+          <li xml:lang="it">Grafica estesa, disattivata all'inizio: luci che brillano e illuminano ciò che le circonda, angoli in ombra, acqua in movimento</li>
+          <li xml:lang="es">Gráficos ampliados, desactivados al principio: luces que brillan e iluminan lo que las rodea, rincones en sombra, agua en movimiento</li>
+          <li xml:lang="nl">Uitgebreide graphics, eerst uit: lichten die gloeien en hun omgeving verlichten, schaduw in hoeken, bewegend water</li>
+          <li xml:lang="cs">Rozšířená grafika, zpočátku vypnutá: světla, která září a osvětlují své okolí, stíny v koutech, pohyblivá voda</li>
         </ul>
       </description>
     </release>

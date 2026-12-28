@@ -1027,3 +1027,23 @@ The library's tables (factors, orders, Huffman codes) are read in its memory.
   halved. Six pictures of 22,000 showed it.
 - Compared with the library's own code, picture by picture, over all 16 videos (22,000 pictures): identical to the byte
   in x86-64, 32-bit ARM and WebAssembly; the finished frames of four videos likewise.
+
+## The extended graphics (2026-12-28)
+
+What a frame gives them, counted in dumps of its draws (`platform/src/gpu/effects.rs`):
+
+- **The interface lies nearer than the world.** A vertex's depth is its distance / 4 by a scale, plus an offset (the
+  floats at `0x5816a4`, `0x805590`), the interface's that of its bucket: menus below 0.03, the world 0.2 to 0.7, the
+  background 0.989. The game draws opaque things first, the interface's among the world's, but these win by their depth
+  wherever they come. So the world can be drawn first, the effects over it, then the interface: with every effect at
+  nothing the picture is the same to the byte.
+- **Lights** are what is drawn adding (blend one, one). No normals and no lamps reach the renderer: a light is a cluster of
+  such triangles, a surface's direction comes from its neighbours' depths. A level's tile is 256 units wide as the camera
+  sees it. The ground's tiles do not meet quite even, so a direction is taken on the side that goes on in a line.
+- **Water** is a half transparent tile over another one that moves; the upper one keeps its place on its texture, which the
+  waves are tied to. It is told by that and by its colour (92 % of its texels blue-green). Seen in Dreamertown and in
+  world 8; the canyon's was not looked at **(open)**.
+- **People** are flat pictures of one depth, upright: they cast no shade and get none.
+- **Compared**: off, the picture and the speed are those of the version before (OpenGL, 1080p: 134.8 and 135.0 frames a
+  second on average of two runs each, which differ by up to 15); on, a fifth less. Vulkan (in software), OpenGL and
+  Firefox's WebGL2 show the same. Not seen on DirectX 12, Metal and phones **(open)**.
