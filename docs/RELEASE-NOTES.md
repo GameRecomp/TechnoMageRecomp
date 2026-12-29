@@ -1,8 +1,9 @@
 # Release notes
 
-## v1.1.0 (2026-12-28)
+## v1.1.0 (2026-12-29)
 
-The hero stands still at walls, and there is a first version for the PlayStation Vita.
+The hero stands still at walls, the graphics can be extended with effects of today, and there is a first version for the
+PlayStation Vita.
 Convert your game again with the new converter (the converter page's player does so by itself); saved games and settings
 stay where they are.
 
@@ -14,12 +15,18 @@ stay where they are.
   a phone. The converter and its page make one `.vpk` with the whole game in it, to install with VitaShell. It runs at
   about 30 frames a second on a console; "Steady polygons" is off by default there. Reports are welcome.
 
-- **Extended graphics** ("Refine graphics": off, subtle, full; off by default): lamps, spells and beams glow, light what
-  is around them and cast shadows; water has waves, mirrors, foams at the shore and
-  spreads rings where it is touched; shining floors mirror what stands on
-  them; leaves sway in the wind, grass has blades, stones have relief; corners are shaded, and each world has a
-  mood of its own. Menus and texts stay as they are. With Vulkan, DirectX 12, Metal, OpenGL and in the browser; not on the Nintendo Switch and the
-  PlayStation Vita, whose time it would take.
+- **Extended graphics** ("Refine graphics": off, subtle, full; off by default), effects of today over the original's world:
+  - **Light**: lamps, flames, lava, crystals, spells and beams glow, light the ground, the walls and the people around
+    them, and cast shadows.
+  - **Water** has waves, depth and foam at the shore, mirrors what is around it, and spreads rings where something touches
+    it, raindrops too. Shining floors, as in the Hive, mirror what stands on them.
+  - **Plants** sway in the wind, more so in the storm over Dreamertown at night; grass has blades, and leans over the
+    paths' borders.
+  - Stones have relief, corners are shaded, and each world has a mood of its own.
+
+  Menus and texts stay as they are, and so does the whole picture while it is off. "Full" takes about a third of the frame
+  rate. With Vulkan, DirectX 12, Metal, OpenGL and in the browser; not on the Nintendo Switch and the PlayStation Vita,
+  whose time it would take.
 
 ### Changed
 
