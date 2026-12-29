@@ -135,7 +135,7 @@ changes to how the game is run and shown, made by the project's patches
   whole pixels of the original's picture, so that floors and walls do not jitter. **Extended graphics** (off, subtle,
   full; off by default) adds effects of today to the world: lamps and spells glow, light what is around them and cast
   shadows, water has waves, mirrors and foams at the shore, shining floors mirror what stands on them, leaves sway in the
-  wind, grass has blades, stones are round and rough, corners are shaded, and each world has a mood of its own; menus and
+  wind, grass has blades, stones have relief, corners are shaded, and each world has a mood of its own; menus and
   texts stay as they are. Not on the
   Nintendo Switch, the PlayStation Vita and in software.
 - **Gamepad** as the PlayStation version's pad: the same buttons do the same things (square the action, cross a

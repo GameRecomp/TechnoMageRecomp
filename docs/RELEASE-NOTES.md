@@ -17,7 +17,7 @@ stay where they are.
 - **Extended graphics** ("Refine graphics": off, subtle, full; off by default): lamps, spells and beams glow, light what
   is around them and cast shadows; water has waves, mirrors, foams at the shore and
   spreads rings where it is touched; shining floors mirror what stands on
-  them; leaves sway in the wind, grass has blades, stones are round and rough; corners are shaded, and each world has a
+  them; leaves sway in the wind, grass has blades, stones have relief; corners are shaded, and each world has a
   mood of its own. Menus and texts stay as they are. With Vulkan, DirectX 12, Metal, OpenGL and in the browser; not on the Nintendo Switch and the
   PlayStation Vita, whose time it would take.
 

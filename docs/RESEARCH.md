@@ -1055,12 +1055,18 @@ What a frame gives them, counted in dumps of its draws (`platform/src/gpu/effect
 - **What a texture shows** is in a table, `games/technomage/materials.txt` (`platform/src/gpu/materials.rs`): for each of the
   1018 texture pages of all levels (256 by 256; known by the hash of their texels) a letter for each cell of 8 by 8:
   `G` ground with grass, `S` stone, `P` plant, `W` water, `L` a lamp, `o` anything else. It was made on 2026-12-29 by a
-  flight over every level (118 stages; four of the tower's, 8, 9, 11 and 12, did not start that way) that noted for each
+  flight over every level (118 stages; four of the tower's, 8, 9, 11 and 12,
+  end the game as they are loaded, a division by zero at `0x41b724` or a call of nothing; they load the files of stage 7 and
+  of Shachtown, so no texture is missing; whether the game itself ever goes there is **(open)**) that noted for each
   piece its colours and holes, whether it lies on the ground's grid (corners 2048 / 5 apart, the first at half of that)
   and whether it hangs together with leaves; the lamps were picked by eye. A page that is not in it (another edition's)
   is judged by its colours and holes as before.
-- Stones are divided (Phong's tessellation, on the processor: wgpu and WebGL2 have no stage for it); corners on a rim or a
-  sharp edge stay, so walls do. Grass has blades some 118 units wide: narrower ones are less than a pixel and make a moire.
+- **Stones are not divided** (tried and taken out on 2026-12-29): the game draws only what is turned toward the camera, with
+  distances in steps of some 40 units, so a rock's corners can not be known again from frame to frame, and rounded rocks
+  leapt as the camera turned. They have a relief from their own pattern instead.
+- The game rounds its camera matrix (to 1/400 or so): the way back to the world is that matrix' inverse, not its
+  transpose, or grass and waves slide as the camera turns.
+- Grass has blades some 118 units wide: narrower ones are less than a pixel and make a moire.
 - **A lamp lights a surface's own colour**, not the picture's: the game's light (the corners' colour) is kept beside the
   depth and taken out first, or nothing would be lit where it is dark.
 - **People** are flat pictures of one depth, upright: they cast no shade in corners and get none, but a lamp's shadow.
