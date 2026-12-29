@@ -62,9 +62,10 @@ const MATERIALS: &str = include_str!("../materials.txt");
 /// Where the camera is, in the world's units by 256 (three `i32`).
 const CAMERA_AT: u32 = 0x0059_8ac0;
 
-/// How the camera is turned (rows of length 1), how much smaller it sees the world, and how far it
+/// How the camera is turned (rows of length 1), how much smaller it sees the world, its matrix the other
+/// way round, and how far it
 /// stands off.
-type Turned = ([[f32; 3]; 3], f32, [f32; 3]);
+type Turned = ([[f32; 3]; 3], f32, [[f32; 3]; 3], [f32; 3]);
 
 /// The level's lens and camera as it was drawn with this frame, for the extended graphics.
 static LEVEL_LENS: Mutex<Option<(Lens, Option<Turned>)>> = Mutex::new(None);
@@ -82,7 +83,29 @@ fn turned(m: Mem) -> Option<Turned> {
         return None;
     }
     let turn = [0, 1, 2].map(|r| rows[r].map(|v| v / long[r]));
-    Some((turn, shrink, TRANSLATION.map(|a| m.ld32(a) as i32 as f32)))
+    let cross = |a: [f32; 3], b: [f32; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let c = [
+        cross(rows[1], rows[2]),
+        cross(rows[2], rows[0]),
+        cross(rows[0], rows[1]),
+    ];
+    let by = (0..3).map(|k| rows[0][k] * c[0][k]).sum::<f32>();
+    if by.abs() < 1e-9 {
+        return None;
+    }
+    let back = [0, 1, 2].map(|k| [c[0][k] / by, c[1][k] / by, c[2][k] / by]);
+    Some((
+        turn,
+        shrink,
+        back,
+        TRANSLATION.map(|a| m.ld32(a) as i32 as f32),
+    ))
 }
 
 /// After the level's geometry was projected: with what.
@@ -110,9 +133,14 @@ pub fn tell_scene(m: Mem) {
     TOLD.call_once(|| rc_platform::gpu::materials::set_materials(MATERIALS));
     // (Not known: as the camera stands most of the time.)
     const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
-    let (turn, shrink, away) = turned.unwrap_or((
+    let (turn, shrink, back, away) = turned.unwrap_or((
         [[1.0, 0.0, 0.0], [0.0, -HALF, -HALF], [0.0, -HALF, HALF]],
         0.1,
+        [
+            [10.0, 0.0, 0.0],
+            [0.0, -10.0 * HALF, -10.0 * HALF],
+            [0.0, -10.0 * HALF, 10.0 * HALF],
+        ],
         [0.0, 0.0, 2000.0],
     ));
     let f = |a: u32| f32::from_bits(m.ld32(a));
@@ -130,6 +158,7 @@ pub fn tell_scene(m: Mem) {
         time: (rc_runtime::clock::ticks_ms() % 1_000_000) as f32 / 1000.0,
         turn,
         shrink,
+        back,
         away,
         camera: [0, 4, 8].map(|o| m.ld32(CAMERA_AT + o) as i32 as f32 / 256.0),
         wind: if (m.ld32(WORLD_NUMBER), m.ld32(STAGE)) == STORM {

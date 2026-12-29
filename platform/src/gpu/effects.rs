@@ -85,6 +85,9 @@ pub(crate) struct Corner {
     pub color: [f32; 4],
 }
 
+/// The step of the ground's corners; the first lies at half of it.
+const GRID: f32 = 2048.0 / 5.0;
+
 /// What a surface is made of, for the shaders.
 const GRASS: f32 = 0.25;
 const STONE: f32 = 0.5;
@@ -109,6 +112,8 @@ pub(crate) struct Uniforms {
     /// `Scene::turn` with `camera` beside it; `away` with 1 / `shrink`.
     turn: [[f32; 4]; 3],
     away: [f32; 4],
+    /// `Scene::back`.
+    back: [[f32; 4]; 3],
     /// How much of the grass's blades and of the stones' relief.
     grass: [f32; 4],
     lights: [[f32; 4]; 2 * LIGHTS],
@@ -202,6 +207,8 @@ struct Light {
     at: [f32; 3],
     color: [f32; 3],
     much: f32,
+    /// A thing that shines (an oven's embers): it does not go out, but is not seen from behind.
+    thing: bool,
 }
 
 /// A light of the world, kept while it burns, also when it is out of the picture.
@@ -213,6 +220,8 @@ struct Lamp {
     much: f32,
     /// It comes up and goes out in some frames (0 to 1).
     strength: f32,
+    /// As `Light::thing`.
+    thing: bool,
     /// The frame it was last seen in, and for how many it has stood still (a spell flies).
     seen: u64,
     still: u32,
@@ -387,7 +396,7 @@ impl Effects {
                     [v.diffuse[0] * a, v.diffuse[1] * a, v.diffuse[2] * a, 1.0]
                 };
                 corners.extend(t.iter().map(|v| corner(v, by(v))));
-                gather(&mut found, t, look.mean, by(&t[0]), s);
+                gather(&mut found, t, look.mean, by(&t[0]), false, s);
             }
             push(&mut pieces, d.textures[0].clone(), start, corners.len());
         }
@@ -408,7 +417,7 @@ impl Effects {
                         corner(v, [c, c, c, 1.0])
                     }));
                     let hot = [1.2 * by(&t[0]); 4];
-                    gather(&mut found, t, look.mean, hot, s);
+                    gather(&mut found, t, look.mean, hot, true, s);
                 }
             }
             push(&mut pieces, Some(tex.clone()), start, corners.len());
@@ -459,6 +468,7 @@ impl Effects {
         let base = Uniforms {
             turn: [0, 1, 2].map(|r| [s.turn[r][0], s.turn[r][1], s.turn[r][2], s.camera[r]]),
             away: [s.away[0], s.away[1], s.away[2], 1.0 / s.shrink.max(1e-3)],
+            back: s.back.map(|b| [b[0], b[1], b[2], 0.0]),
             view: [view.0 as f32, view.1 as f32, size.0 as f32, size.1 as f32],
             lens: [s.scale, s.centre[0], s.centre[1], s.time],
             depth: [
@@ -575,7 +585,7 @@ impl Effects {
     }
 
     /// The world's draws as the extended graphics have them, before they are drawn: leaves sway in the
-    /// wind, and stones are round and rough where the game has a few flat triangles.
+    /// wind.
     pub fn dress(&mut self, world: &mut [Command], s: &Scene) {
         if only().is_some_and(|o| o > 6) {
             return;
@@ -588,22 +598,7 @@ impl Effects {
         self.shine(world, s);
         self.look_at_ground(world, s);
         self.soften(world, s);
-        let mut stones = Stones::default();
-        for c in world.iter() {
-            let Command::Draw(d) = c else { continue };
-            if d.blend.is_some() {
-                continue;
-            }
-            let Some(tex) = &d.textures[0] else { continue };
-            for t in d.vertices.as_chunks::<3>().0 {
-                if in_world_depth(t, s) && self.look(tex, t).stone {
-                    stones.add(t, s);
-                }
-            }
-        }
-        stones.smooth();
         let plants = self.plants(world, s);
-        let mut made = 0;
         for c in world.iter_mut() {
             let Command::Draw(d) = c else { continue };
             if matches!(d.blend, Some((ONE | ALPHA, ONE))) {
@@ -612,35 +607,11 @@ impl Effects {
             let Some(tex) = d.textures[0].clone() else {
                 continue;
             };
-            let mut out: Option<Vec<Vertex>> = None;
-            for (i, t) in d.vertices.as_chunks::<3>().0.iter().enumerate() {
-                let look = if in_world_depth(t, s) {
-                    self.look(&tex, t)
-                } else {
-                    Look::default()
-                };
+            for t in d.vertices.as_chunks_mut::<3>().0 {
                 let flat = t[0].pos[2] == t[1].pos[2] && t[1].pos[2] == t[2].pos[2];
-                let round = look.stone && d.blend.is_none() && made < 24_000;
-                let new = if look.leaves && !flat {
-                    let low = |v: &Vertex| plants.get(&Stones::key(v)).copied();
-                    Some(t.map(|v| swayed(&v, low(&v), s, much)).to_vec())
-                } else if round {
-                    stones.divided(t, s, much)
-                } else {
-                    None
-                };
-                match (new, &mut out) {
-                    (Some(new), out) => {
-                        made += new.len();
-                        out.get_or_insert_with(|| d.vertices[..3 * i].to_vec())
-                            .extend(new);
-                    }
-                    (None, Some(out)) => out.extend_from_slice(t),
-                    (None, None) => {}
+                if !flat && in_world_depth(t, s) && self.look(&tex, t).leaves {
+                    *t = t.map(|v| swayed(&v, plants.get(&place(&v)).copied(), s, much));
                 }
-            }
-            if let Some(out) = out {
-                d.vertices = out;
             }
         }
     }
@@ -701,7 +672,7 @@ impl Effects {
                 continue;
             }
             for t in d.vertices.as_chunks_mut::<3>().0 {
-                if !in_world_depth(t, s) || upward(t, s) < 0.5 {
+                if !in_world_depth(t, s) || !tile(t, s) {
                     continue;
                 }
                 for v in t {
@@ -809,6 +780,7 @@ impl Effects {
                     color: l.color,
                     much: l.much,
                     strength: 0.05,
+                    thing: l.thing,
                     seen: self.frame,
                     still: 0,
                     ground: None,
@@ -816,14 +788,21 @@ impl Effects {
                 continue;
             };
             let go = |a: f32, b: f32, by: f32| a + (b - a) * by;
-            k.much = go(k.much, l.much, 0.12);
+            // (Of a thing more or less is seen from each side: as much as was once seen.)
+            k.thing |= l.thing;
+            k.much = if k.thing {
+                k.much.max(l.much)
+            } else {
+                go(k.much, l.much, 0.12)
+            };
+            let quick = if k.thing { 0.04 } else { 0.3 };
             if far(&k.place, &place) < 350.0 {
                 k.still += 1;
             } else {
                 (k.still, k.ground) = (0, None);
             }
             for c in 0..3 {
-                k.place[c] = go(k.place[c], place[c], 0.3);
+                k.place[c] = go(k.place[c], place[c], quick);
                 k.color[c] = go(k.color[c], l.color[c], 0.15);
             }
             if k.seen != self.frame {
@@ -840,7 +819,7 @@ impl Effects {
                 && (0.0..view.0 as f32).contains(&x)
                 && (0.0..view.1 as f32).contains(&y);
             // Not there where it would be seen: it went out. (Behind something for a moment it is not.)
-            if k.seen + 6 < frame && inside {
+            if k.seen + 6 < frame && inside && !k.thing {
                 k.strength -= 0.06;
             }
         }
@@ -904,7 +883,7 @@ impl Effects {
                 let mut one = None;
                 for v in t {
                     let w = to_world(&seen(v, s), s);
-                    let i = *at.entry(Stones::key(v)).or_insert_with(|| {
+                    let i = *at.entry(place(v)).or_insert_with(|| {
                         up.push(up.len());
                         low.push(w[1]);
                         up.len() - 1
@@ -981,8 +960,8 @@ impl Effects {
             let new = (base, more);
             k.ground = Some(match k.ground {
                 Some((b, t)) => (
-                    [0, 1, 2].map(|c| b[c] + (new.0[c] - b[c]) * 0.08),
-                    [0, 1, 2].map(|c| t[c] + (new.1[c] - t[c]) * 0.08),
+                    [0, 1, 2].map(|c| b[c] + (new.0[c] - b[c]) * 0.03),
+                    [0, 1, 2].map(|c| t[c] + (new.1[c] - t[c]) * 0.03),
                 ),
                 None => new,
             });
@@ -1026,126 +1005,18 @@ fn put(p: [f32; 3], v: &Vertex, s: &Scene) -> Vertex {
 }
 
 type Place = [i32; 3];
-/// The directions of the triangles that meet at a corner, their mean, and whether it is round.
-type Meeting = (Vec<[f32; 3]>, [f32; 3], bool);
 
-/// The corners of the stones of a frame: each with the directions of the triangles that meet there. A
-/// corner stays where it is, and the lines from it straight, if it lies on a rim or a sharp edge (a
-/// wall's, a stair's) or all is flat around it.
-#[derive(Default)]
-struct Stones {
-    corners: HashMap<Place, Meeting>,
-    /// How many triangles have a side (an odd one out is a rim).
-    sides: HashMap<(Place, Place), u32>,
-}
-
-impl Stones {
-    fn key(v: &Vertex) -> Place {
-        [
-            (v.pos[0] * 2.0).round() as i32,
-            (v.pos[1] * 2.0).round() as i32,
-            (v.pos[2] * 1000.0).round() as i32,
-        ]
-    }
-
-    fn add(&mut self, t: &[Vertex; 3], s: &Scene) {
-        let n = unit(cross(&t.map(|v| seen(&v, s))));
-        let k = t.map(|v| Self::key(&v));
-        for i in 0..3 {
-            self.corners.entry(k[i]).or_default().0.push(n);
-            let (a, b) = (k[i], k[(i + 1) % 3]);
-            *self.sides.entry((a.min(b), a.max(b))).or_default() += 1;
-        }
-    }
-
-    fn smooth(&mut self) {
-        for (n, mean, round) in self.corners.values_mut() {
-            let sum = n
-                .iter()
-                .fold([0.0; 3], |a, b| [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-            *mean = unit(sum);
-            let least = n.iter().map(|n| dot(n, mean)).fold(1.0, f32::min);
-            *round = n.len() > 2 && (0.62..0.992).contains(&least);
-        }
-        for ((a, b), n) in &self.sides {
-            if *n != 2 {
-                for k in [a, b] {
-                    if let Some(c) = self.corners.get_mut(k) {
-                        c.2 = false;
-                    }
-                }
-            }
-        }
-    }
-
-    /// A triangle as nine (Phong's tessellation: each point drawn toward the planes its corners'
-    /// directions make), a little rough. A side's points depend on its two ends only: the next
-    /// triangle has the same.
-    fn divided(&self, t: &[Vertex; 3], s: &Scene, much: f32) -> Option<Vec<Vertex>> {
-        const N: usize = 3;
-        let c = [0, 1, 2].map(|i| {
-            self.corners
-                .get(&Self::key(&t[i]))
-                .cloned()
-                .unwrap_or_default()
-        });
-        if c.iter().all(|c| !c.2) {
-            return None;
-        }
-        let p = t.map(|v| seen(&v, s));
-        let at = |i: usize, j: usize| {
-            let b = [(N - i - j) as f32, i as f32, j as f32].map(|v| v / N as f32);
-            let mix = |f: &dyn Fn(usize) -> f32| (0..3).map(|k| b[k] * f(k)).sum::<f32>();
-            let flat = [0, 1, 2].map(|a| mix(&|k| p[k][a]));
-            let mut to = flat;
-            let mut rough = 0.0;
-            for k in (0..3).filter(|&k| c[k].2) {
-                let off = [0, 1, 2].map(|a| flat[a] - p[k][a]);
-                let by = dot(&off, &c[k].1) * b[k] * 0.8 * much;
-                for a in 0..3 {
-                    to[a] -= by * c[k].1[a];
-                }
-                rough += b[k];
-            }
-            // Rough by where it is in the world, so that it stays as the camera moves.
-            let w = to_world(&flat, s);
-            let bump = (w[0] * 0.013 + w[1] * 0.021).sin() * (w[2] * 0.017 - w[1] * 0.011).sin();
-            let inner = rough * (1.0 - b.iter().copied().fold(0.0, f32::max));
-            for a in 0..3 {
-                let n = mix(&|k| c[k].1[a]);
-                to[a] += n * bump * inner * 9.0 * much;
-            }
-            let mut v = t[0];
-            for a in 0..4 {
-                v.diffuse[a] = mix(&|k| t[k].diffuse[a]);
-                v.specular[a] = mix(&|k| t[k].specular[a]);
-            }
-            for a in 0..2 {
-                v.uv0[a] = mix(&|k| t[k].uv0[a]);
-                v.uv1[a] = mix(&|k| t[k].uv1[a]);
-            }
-            put(to, &v, s)
-        };
-        let mut out = Vec::with_capacity(3 * N * N);
-        for i in 0..N {
-            for j in 0..N - i {
-                out.extend([at(i, j), at(i + 1, j), at(i, j + 1)]);
-                if i + j + 1 < N {
-                    out.extend([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
-                }
-            }
-        }
-        Some(out)
-    }
+/// Where a corner is on the screen: corners at one place are one.
+fn place(v: &Vertex) -> Place {
+    [
+        (v.pos[0] * 2.0).round() as i32,
+        (v.pos[1] * 2.0).round() as i32,
+        (v.pos[2] * 1000.0).round() as i32,
+    ]
 }
 
 fn dot(a: &[f32; 3], b: &[f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn unit(a: [f32; 3]) -> [f32; 3] {
-    let long = dot(&a, &a).sqrt().max(1e-6);
-    a.map(|v| v / long)
 }
 
 /// Testing: one effect alone (1 glow, 2 shade, 3 mood, 4 light, 5 water, 6 wind and stones), 9 none (`RC_EXTENDED_ONLY`).
@@ -1243,8 +1114,8 @@ fn bright(c: &[f32; 3]) -> f32 {
 
 /// A place the camera sees at `p`, in the world, and the other way.
 fn to_world(p: &[f32; 3], s: &Scene) -> [f32; 3] {
-    let q = [0, 1, 2].map(|k| (p[k] - s.away[k]) / s.shrink.max(1e-3));
-    [0, 1, 2].map(|c| (0..3).map(|r| s.turn[r][c] * q[r]).sum::<f32>() + s.camera[c])
+    let q = [0, 1, 2].map(|k| p[k] - s.away[k]);
+    [0, 1, 2].map(|c| dot(&s.back[c], &q) + s.camera[c])
 }
 
 fn to_camera(p: &[f32; 3], s: &Scene) -> [f32; 3] {
@@ -1255,6 +1126,17 @@ fn to_camera(p: &[f32; 3], s: &Scene) -> [f32; 3] {
 /// Whether a triangle lies level, as the ground does.
 fn level(t: &[Vertex; 3], s: &Scene) -> bool {
     upward(t, s) >= 0.85
+}
+
+/// Whether a triangle is one of the ground's: its corners lie on the level's grid.
+fn tile(t: &[Vertex; 3], s: &Scene) -> bool {
+    t.iter().all(|v| {
+        let w = to_world(&seen(v, s), s);
+        [w[0], w[2]].iter().all(|v| {
+            let off = (v / GRID - 0.5).rem_euclid(1.0);
+            !(0.17..0.83).contains(&off)
+        })
+    })
 }
 
 /// How much a triangle looks up (1: level, 0: a wall).
@@ -1285,7 +1167,14 @@ fn cross(p: &[[f32; 3]; 3]) -> [f32; 3] {
 }
 
 /// A triangle that adds light, put to the light it belongs to: one within a tile, else a new one.
-fn gather(lights: &mut Vec<Light>, t: &[Vertex; 3], mean: [f32; 3], by: [f32; 4], s: &Scene) {
+fn gather(
+    lights: &mut Vec<Light>,
+    t: &[Vertex; 3],
+    mean: [f32; 3],
+    by: [f32; 4],
+    thing: bool,
+    s: &Scene,
+) {
     let seen = t.map(|v| seen(&v, s));
     let area = cross(&seen).iter().map(|c| c * c).sum::<f32>().sqrt() / 2.0;
     let color = [0, 1, 2].map(|k| mean[k] * by[k]);
@@ -1308,11 +1197,13 @@ fn gather(lights: &mut Vec<Light>, t: &[Vertex; 3], mean: [f32; 3], by: [f32; 4]
                 l.color[k] += (hue(color)[k] - l.color[k]) * share;
             }
             l.much += much;
+            l.thing |= thing;
         }
         None if room => lights.push(Light {
             at,
             color: hue(color),
             much,
+            thing,
         }),
         None => {}
     }
@@ -1347,6 +1238,7 @@ mod tests {
             time: 0.0,
             turn: [[1.0, 0.0, 0.0], [0.0, -0.8, -0.6], [0.0, -0.6, 0.8]],
             shrink: 0.1,
+            back: [[10.0, 0.0, 0.0], [0.0, -8.0, -6.0], [0.0, -6.0, 8.0]],
             away: [0.0, 0.0, 2000.0],
             camera: [0.0; 3],
             wind: 1.0,

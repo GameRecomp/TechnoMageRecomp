@@ -893,6 +893,9 @@ pub mod render {
         /// length 1) by `shrink`, plus `away`, is where the camera sees it.
         pub turn: [[f32; 3]; 3],
         pub shrink: f32,
+        /// The other way: what the camera sees less `away`, times this, plus `camera`, is the place. (The
+        /// game rounds its matrix, so `turn` the other way round is some pixels off.)
+        pub back: [[f32; 3]; 3],
         pub away: [f32; 3],
         pub camera: [f32; 3],
         /// How much wind there is (1: a breeze).

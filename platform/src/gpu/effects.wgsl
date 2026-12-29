@@ -22,6 +22,8 @@ struct Fx {
     // how much larger the world is than it sees it.
     turn: array<vec4<f32>, 3>,
     away: vec4<f32>,
+    // From what the camera sees (less `away`) to the world, exactly.
+    back: array<vec4<f32>, 3>,
     // How much of the grass's blades and of the stones' relief.
     grass: vec4<f32>,
     // Each light: where the camera sees it and how far it reaches; its colour.
@@ -315,8 +317,8 @@ fn fs_double(@builtin(position) f: vec4<f32>) -> @location(0) vec4<f32> {
 
 // A place the camera sees at `p`, in the world (y up; a tile is 2048 wide), and a direction the other way.
 fn in_world(p: vec3<f32>) -> vec3<f32> {
-    let q = (p - fx.away.xyz) * fx.away.w;
-    let turned = fx.turn[0].xyz * q.x + fx.turn[1].xyz * q.y + fx.turn[2].xyz * q.z;
+    let q = p - fx.away.xyz;
+    let turned = vec3<f32>(dot(fx.back[0].xyz, q), dot(fx.back[1].xyz, q), dot(fx.back[2].xyz, q));
     return turned + vec3<f32>(fx.turn[0].w, fx.turn[1].w, fx.turn[2].w);
 }
 
@@ -518,7 +520,7 @@ fn water(at: vec2<f32>, surface: f32, ground: vec3<f32>, known: bool, alone: boo
 
 // How much of a colour is grass's.
 fn green(c: vec3<f32>) -> f32 {
-    return smoothstep(0.02, 0.12, (c.g - max(c.r * 1.05, c.b * 1.2)) / (c.g + 0.02));
+    return smoothstep(0.02, 0.12, (c.g - max(c.r * 0.98, c.b * 1.25)) / (c.g + 0.02));
 }
 
 // Two numbers of 0..1 for a blade.
@@ -538,11 +540,12 @@ fn blades(at: vec2<f32>, p: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
     let down = max(-look.y, 0.25);
     let t = fx.lens.w;
     let wind = sin(t * 1.3 + w.x * 0.0016 + w.z * 0.0011) + 0.4 * sin(t * 3.1 + w.x * 0.006);
-    let tall = 270.0;
+    let coarse = max(fx.view.x / fx.size.x, 1.0);
     let wide = 118.0;
+    let tall = 270.0;
     // How much of a blade's room a pixel covers (more along the look, which meets the ground aslant).
-    let pixel = p.z / fx.lens.x * fx.away.w * max(fx.view.x / fx.size.x, 1.0) / wide / sqrt(down);
-    let fine = 1.0 - smoothstep(0.22, 0.60, pixel);
+    let pixel = p.z / fx.lens.x * fx.away.w * coarse / wide / sqrt(down);
+    let fine = 1.0 - smoothstep(0.38, 0.85, pixel);
     // Tufts: broad and soft, so that the ground is not even where the blades are not seen.
     let tuft = sin(w.x * 0.0083 + 1.7 * sin(w.z * 0.0061)) * sin(w.z * 0.0097 + 1.3 * sin(w.x * 0.0047));
     let g0 = green(c);
@@ -596,7 +599,8 @@ fn blades(at: vec2<f32>, p: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
         }
     }
     let grass = sum * (1.0 + 0.07 * tuft) + c * mix(1.0, 0.82, g0) * open;
-    return mix(plain, grass, fine);
+    // (The ground shows through: the grass is not to stand out from what is around it.)
+    return mix(plain, grass, 0.72 * fine);
 }
 
 // The relief of a stone's own pattern: what is light stands out, lit from above.
