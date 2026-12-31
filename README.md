@@ -87,7 +87,7 @@ On the Nintendo Switch (homebrew): choose "Nintendo Switch" (or `--system switch
 the game needs the whole memory, which the homebrew menu from the album does not have. The Joy-Cons or a Pro
 Controller play it (with rumble), the touch screen too; saves and settings are in `/switch/technomagerecomp/`.
 
-On the PlayStation Vita (homebrew, **experimental**): choose "PlayStation Vita" (or
+On the PlayStation Vita (homebrew): choose "PlayStation Vita" (or
 `--system vita`), copy `TechnoMage.vpk`, which holds the whole game, to the memory card and install it with VitaShell
 (it needs as much free space again), then start it from the LiveArea. The buttons are the PlayStation pad's, but
 L and R turn the camera (L2 and R2 there), as the right stick does to the left and right; pushed up it is L1 (the quest
