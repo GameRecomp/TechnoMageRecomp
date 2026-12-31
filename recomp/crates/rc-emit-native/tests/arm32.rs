@@ -378,8 +378,69 @@ fn cond_code(r: &mut Rng) -> E {
     }
 }
 
+/// Accesses around what a register holds, as a structure's or the stack's are: the register moved, or
+/// set to something else, among them.
+fn around_a_register(r: &mut Rng, cx: &mut Cx, out: &mut Vec<S>, in_loop: Option<u8>) {
+    let n = loop {
+        let n = r.below(8) as u8;
+        if n != ESP && Some(n) != in_loop {
+            break n;
+        }
+    };
+    let reg = || E::Reg(Reg::d(n));
+    // (Not a constant, which the clean-ups would put into the addresses.)
+    let some = |r: &mut Rng| {
+        let m = E::Reg(Reg::d(r.below(8) as u8));
+        let part = E::bin(B::And, W::B32, m, E::c32(0xff));
+        E::bin(B::Add, W::B32, part, E::c32(0x1400 + r.below(0x100) as u32))
+    };
+    out.push(S::SetReg(Reg::d(n), some(r)));
+    for _ in 0..4 + r.below(12) {
+        let k = r.below(0x180) as u32;
+        let place = |r: &mut Rng| match r.below(6) {
+            0 => reg(),
+            1 | 2 => E::bin(B::Sub, W::B32, reg(), E::c32(k)),
+            _ => E::bin(B::Add, W::B32, reg(), E::c32(k)),
+        };
+        let w = r.pick(&WIDTHS);
+        match r.below(12) {
+            0..=3 => {
+                let a = place(r);
+                // (Of the registers' parts too, and narrower sums: what is above does not matter.)
+                let v = expr(r, cx, w, 2);
+                out.push(S::Store(a, v));
+            }
+            4..=6 => {
+                let t = cx.next;
+                cx.next += 1;
+                out.push(S::Let(t, E::load(w, place(r))));
+                cx.temps.push((t, w));
+            }
+            7 => {
+                let m = r.below(8) as u8;
+                if m != ESP && m != n && Some(m) != in_loop {
+                    let e = E::load(W::B16, place(r)).sext(W::B32);
+                    out.push(S::SetReg(Reg::d(m), e));
+                }
+            }
+            8 | 9 => {
+                let by = r.below(0x40) as u32;
+                let op = r.pick(&[B::Add, B::Sub]);
+                out.push(S::SetReg(Reg::d(n), E::bin(op, W::B32, reg(), E::c32(by))));
+            }
+            10 => {
+                // Its lower half: another place, still in the window.
+                let part = Reg { n, part: Part::X };
+                out.push(S::SetReg(part, some(r).trunc(W::B16)));
+            }
+            _ => out.push(S::SetReg(Reg::d(n), some(r))),
+        }
+    }
+}
+
 fn stmt(r: &mut Rng, cx: &mut Cx, out: &mut Vec<S>, d: u32, in_loop: Option<u8>) {
-    match r.below(20) {
+    match r.below(23) {
+        20..=22 => around_a_register(r, cx, out, in_loop),
         0..=4 => {
             let w = r.pick(&WIDTHS);
             let e = expr(r, cx, w, d);
@@ -1630,11 +1691,11 @@ fn random_programs_compute_what_the_ir_says() {
         eprintln!("no RC_ARM_RUNNER: skipped");
         return;
     };
-    let seeds: u64 = std::env::var("RC_ARM32_SEEDS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(24);
-    for seed in 1..=seeds {
+    // `RC_ARM32_SEEDS=n`, from `RC_ARM32_FIRST` on: more of them, several runs beside each other.
+    let number = |name: &str| std::env::var(name).ok()?.parse::<u64>().ok();
+    let first = number("RC_ARM32_FIRST").unwrap_or(1);
+    let seeds = number("RC_ARM32_SEEDS").unwrap_or(24);
+    for seed in first..first + seeds {
         check_seed(&q, seed, 24, seed % 2 == 0);
     }
 }

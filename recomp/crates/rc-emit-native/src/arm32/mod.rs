@@ -305,42 +305,118 @@ fn joins(f: &Function) -> BTreeSet<u32> {
     out
 }
 
-/// The constant guest addresses the statements access.
-fn constant_places(stmts: &[S], out: &mut Vec<u32>) {
-    fn ex(e: &E, out: &mut Vec<u32>) {
+/// A guest address known by something: a constant, or a guest register's value plus an offset.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Near {
+    At(u32),
+    From(u8, i32),
+}
+
+impl Near {
+    fn of(a: &E) -> Option<Near> {
+        if let Some(k) = konst(a, W::B32) {
+            return Some(Near::At(k as u32));
+        }
+        let base = |e: &E| match e {
+            E::Reg(Reg { n, part: Part::D }) => Some(*n),
+            _ => None,
+        };
+        match a {
+            E::Reg(_) => Some(Near::From(base(a)?, 0)),
+            E::Bin(op @ (B::Add | B::Sub), W::B32, x, k) => {
+                let n = base(x)?;
+                let k = konst(k, W::B32)? as u32 as i32;
+                let k = if *op == B::Sub { k.wrapping_neg() } else { k };
+                Some(Near::From(n, k))
+            }
+            _ => None,
+        }
+    }
+
+    /// How far this address lies from `from`, if that is known.
+    fn past(self, from: Near) -> Option<i32> {
+        match (self, from) {
+            (Near::At(a), Near::At(b)) => Some(a.wrapping_sub(b) as i32),
+            (Near::From(n, a), Near::From(m, b)) if n == m => Some(a.wrapping_sub(b)),
+            _ => None,
+        }
+    }
+
+    /// After guest register `r` was set to `e`: the same address by its new value, if it is known.
+    fn after(self, r: Reg, e: &E) -> Option<Near> {
+        match self {
+            Near::From(n, d) if n == r.n => match (r.part, Near::of(e)) {
+                (Part::D, Some(Near::From(m, k))) if m == n => {
+                    Some(Near::From(n, d.wrapping_sub(k)))
+                }
+                _ => None,
+            },
+            other => Some(other),
+        }
+    }
+
+    /// Whether an access there takes more than one instruction without a register for it. (The
+    /// value of a guest register is added to the memory's base by the access itself.)
+    fn costs(self) -> bool {
+        !matches!(self, Near::From(_, 0))
+    }
+}
+
+/// The known guest addresses the statements access. `moved`: what each guest register's value has
+/// grown by since the first (`None`: something else).
+fn known_places(stmts: &[S], moved: &mut [Option<i32>; 8], out: &mut Vec<Near>) {
+    fn note(a: &E, moved: &[Option<i32>; 8], out: &mut Vec<Near>) {
+        match Near::of(a) {
+            Some(Near::From(n, k)) if k != 0 => {
+                if let Some(by) = moved[usize::from(n & 7)] {
+                    out.push(Near::From(n, k.wrapping_add(by)));
+                }
+            }
+            Some(at @ Near::At(_)) => out.push(at),
+            _ => {}
+        }
+    }
+    fn ex(e: &E, moved: &[Option<i32>; 8], out: &mut Vec<Near>) {
         match e {
             E::Load(w, a) => {
-                if *w != W::B64
-                    && let Some(k) = konst(a, W::B32)
-                {
-                    out.push(k as u32);
+                if *w != W::B64 {
+                    note(a, moved, out);
                 }
-                ex(a, out);
+                ex(a, moved, out);
             }
-            E::Un(_, _, a) | E::Zext(_, a) | E::Sext(_, _, a) | E::Trunc(_, a) => ex(a, out),
+            E::Un(_, _, a) | E::Zext(_, a) | E::Sext(_, _, a) | E::Trunc(_, a) => ex(a, moved, out),
             E::Bin(_, _, a, b) | E::Mmx(_, a, b) => {
-                ex(a, out);
-                ex(b, out);
+                ex(a, moved, out);
+                ex(b, moved, out);
             }
             E::Select(_, c, a, b) => {
-                ex(c, out);
-                ex(a, out);
-                ex(b, out);
+                ex(c, moved, out);
+                ex(a, moved, out);
+                ex(b, moved, out);
             }
             _ => {}
         }
     }
     for s in stmts {
         match s {
-            S::Let(_, e) | S::SetReg(_, e) | S::SetFlag(_, e) | S::SetMm(_, e) => ex(e, out),
+            S::Let(_, e) | S::SetFlag(_, e) | S::SetMm(_, e) => ex(e, moved, out),
+            S::SetReg(r, e) => {
+                ex(e, moved, out);
+                let used = |n: &Near| matches!(n, Near::From(m, _) if *m == r.n);
+                let by = &mut moved[usize::from(r.n & 7)];
+                *by = match (r.part, Near::of(e)) {
+                    (Part::D, Some(Near::From(n, k))) if n == r.n => by.map(|b| b.wrapping_add(k)),
+                    // (Not used before: what counts is its value from here on.)
+                    _ if by.is_some() && !out.iter().any(used) => Some(0),
+                    _ => None,
+                };
+            }
             S::Store(a, v) => {
-                if v.width() != W::B64
-                    && let Some(k) = konst(a, W::B32)
-                {
-                    out.push(k as u32);
+                if v.width() != W::B64 {
+                    note(a, moved, out);
                 }
-                ex(a, out);
-                ex(v, out);
+                ex(a, moved, out);
+                ex(v, moved, out);
             }
             _ => {}
         }
@@ -627,10 +703,10 @@ struct Gen<'a> {
     cached: [Option<(u32, W)>; 4],
     locked: u8,
     /// The guest address whose host address a free scratch register still holds.
-    near: [Option<u32>; 4],
-    /// The constant addresses the instructions from here on use, up to where control flow joins
+    near: [Option<Near>; 4],
+    /// The known addresses the instructions from here on use, up to where control flow joins
     /// or a call goes out: worth a register when there is another one near.
-    soon: Vec<u32>,
+    soon: Vec<Near>,
     /// Whether temporaries are read from their registers (off while a statement that needs
     /// those registers is emitted again).
     use_cache: bool,
@@ -664,7 +740,7 @@ struct Checkpoint {
     mark: Mark,
     cached: [Option<(u32, W)>; 4],
     locked: u8,
-    near: [Option<u32>; 4],
+    near: [Option<Near>; 4],
     frame_fix: usize,
     calls: usize,
     traps: usize,
@@ -966,42 +1042,59 @@ impl<'a> Gen<'a> {
         }
     }
 
-    /// Unchecked: an access of `w` at a constant address as a host register (borrowed) and an
+    /// Unchecked: an access of `w` at a known address as a host register (borrowed) and an
     /// offset, where one near it is there already or it is worth one: others near it follow.
     fn place(&mut self, w: W, a: &E, signed: bool) -> Option<(V, i32)> {
         if self.limit.is_some() || w == W::B64 || !self.use_cache {
             return None;
         }
         let most = if w == W::B16 || signed { 255 } else { 4095 };
-        if let Some(k) = konst(a, W::B32) {
-            let k = k as u32;
-            let off = |from: u32| {
-                let d = k.wrapping_sub(from) as i32;
-                (d.unsigned_abs() <= most).then_some(d)
-            };
-            for (i, &r) in POOL.iter().enumerate() {
-                if self.free & (1 << i) != 0
-                    && let Some(d) = self.near[i].and_then(off)
-                {
-                    // (Kept from this statement's own allocations.)
-                    self.locked |= 1 << i;
-                    return Some((V::R(r, false), d));
-                }
-            }
-            if self.soon.iter().filter(|&&s| off(s).is_some()).count() < 2 {
-                return None;
-            }
-            let r = self.alloc();
-            self.mov_k(r, k);
-            self.a.op(Dp::Add, r, r, Op2::Reg(MEM));
-            if let Some(i) = POOL.iter().position(|&p| p == r) {
-                self.near[i] = Some(k);
-                self.free |= 1 << i;
+        let at = Near::of(a).filter(|at| at.costs())?;
+        let off = |to: Near, from: Near| to.past(from).filter(|d| d.unsigned_abs() <= most);
+        for (i, &r) in POOL.iter().enumerate() {
+            if self.free & (1 << i) != 0
+                && let Some(d) = self.near[i].and_then(|n| off(at, n))
+            {
+                // (Kept from this statement's own allocations.)
                 self.locked |= 1 << i;
+                return Some((V::R(r, false), d));
             }
-            return Some((V::R(r, false), 0));
         }
-        None
+        if self.soon.iter().filter(|&&s| off(s, at).is_some()).count() < 2 {
+            return None;
+        }
+        let r = self.alloc();
+        // (A register's value as it is: every offset from it is small then.)
+        let (held, d) = match at {
+            Near::At(k) => {
+                self.mov_k(r, k);
+                self.a.op(Dp::Add, r, r, Op2::Reg(MEM));
+                (at, 0)
+            }
+            Near::From(n, d) if d.unsigned_abs() <= most => {
+                self.a.op(Dp::Add, r, MEM, Op2::Reg(guest(n)));
+                (Near::From(n, 0), d)
+            }
+            Near::From(..) => {
+                let v = self.address(a);
+                self.a.op(Dp::Add, r, MEM, Op2::Reg(v.r()));
+                self.release(v);
+                (at, 0)
+            }
+        };
+        if let Some(i) = POOL.iter().position(|&p| p == r) {
+            self.near[i] = Some(held);
+            self.free |= 1 << i;
+            self.locked |= 1 << i;
+        }
+        Some((V::R(r, false), d))
+    }
+
+    /// Guest register `r` was set to `e`: what is known by its value.
+    fn moved(&mut self, r: Reg, e: &E) {
+        for n in &mut self.near {
+            *n = n.and_then(|n| n.after(r, e));
+        }
     }
 
     fn oob_label(&mut self, r: R) -> Label {
@@ -1067,8 +1160,8 @@ impl<'a> Gen<'a> {
 
     fn store(&mut self, a: &E, val: &E) {
         let w = val.width();
-        if self.limit.is_none() && konst(a, W::B32).is_some() && w != W::B64 {
-            let v = self.eval(val);
+        if self.limit.is_none() && w != W::B64 && Near::of(a).is_some_and(Near::costs) {
+            let v = self.eval_low(val, w);
             if let Some((at, off)) = self.place(w, a, false) {
                 match w {
                     W::B8 => self.a.strb(v.r(), at.r(), off),
@@ -1089,10 +1182,10 @@ impl<'a> Gen<'a> {
         }
         let (vv, va) = if need(a) > need(val) {
             let va = self.address(a);
-            let vv = self.eval(val);
+            let vv = self.eval_low(val, w);
             (vv, va)
         } else {
-            let vv = self.eval(val);
+            let vv = self.eval_low(val, w);
             let va = self.address(a);
             (vv, va)
         };
@@ -1128,6 +1221,56 @@ impl<'a> Gen<'a> {
         }
         let v = self.eval(e);
         self.fit(v, e.width(), w)
+    }
+
+    /// `e` as a value whose lowest `w` bits are right, whatever is above them: for what takes no more
+    /// (a narrow store, a part of a register).
+    fn eval_low(&mut self, e: &E, w: W) -> V {
+        let (bits, all) = (w.bits(), e.width());
+        if w == W::B64 || all == W::B64 {
+            return self.eval_w(e, w);
+        }
+        if all.bits() < bits {
+            return self.eval(e);
+        }
+        match e {
+            E::Reg(r) if r.part != Part::H => V::R(guest(r.n), false),
+            E::Trunc(_, a) | E::Zext(_, a) if a.width() != W::B64 && a.width().bits() >= bits => {
+                self.eval_low(a, w)
+            }
+            E::Bin(op @ (B::Add | B::Sub | B::And | B::Or | B::Xor), n, a, b)
+                if *n != W::B32 && a.width().bits() >= bits && b.width().bits() >= bits =>
+            {
+                let dp = match op {
+                    B::Add => Dp::Add,
+                    B::Sub => Dp::Sub,
+                    B::And => Dp::And,
+                    B::Or => Dp::Orr,
+                    _ => Dp::Eor,
+                };
+                if let Some(k) = konst(b, *n).filter(|k| asm::imm(*k as u32).is_some()) {
+                    let x = self.eval_low(a, w);
+                    let d = self.dest(x, None);
+                    self.a.op(dp, d, x.r(), Op2::Imm(k as u32));
+                    return V::R(d, true);
+                }
+                let (x, y) = if need(b) > need(a) {
+                    let y = self.eval_low(b, w);
+                    (self.eval_low(a, w), y)
+                } else {
+                    let x = self.eval_low(a, w);
+                    (x, self.eval_low(b, w))
+                };
+                let d = match (x, y) {
+                    (V::R(r, true), _) | (_, V::R(r, true)) => r,
+                    _ => self.alloc(),
+                };
+                self.a.op(dp, d, x.r(), Op2::Reg(y.r()));
+                self.done2(x, y, d);
+                V::R(d, true)
+            }
+            _ => self.eval(e),
+        }
     }
 
     fn fit(&mut self, v: V, from: W, to: W) -> V {
@@ -2511,7 +2654,18 @@ impl<'a> Gen<'a> {
             S::Let(t, e) => {
                 let w = e.width();
                 let o = self.slot(*t, w);
-                let v = self.eval(e);
+                let mut v = self.eval(e);
+                // A guest register's value: into a register that holds nothing, to stay there.
+                if let V::R(g, false) = v
+                    && (4..12).contains(&g)
+                    && (0..4).any(|i| {
+                        self.free & (1 << i) != 0
+                            && self.cached[i].is_none()
+                            && self.near[i].is_none()
+                    })
+                {
+                    v = V::R(self.own(v), true);
+                }
                 for c in &mut self.cached {
                     if *c == Some((*t, w)) {
                         *c = None;
@@ -2540,7 +2694,7 @@ impl<'a> Gen<'a> {
                         self.release(v);
                     }
                     p => {
-                        let v = self.eval_w(e, p.width());
+                        let v = self.eval_low(e, p.width());
                         let (lsb, width) = match p {
                             Part::X => (0, 16),
                             Part::L => (0, 8),
@@ -2550,13 +2704,14 @@ impl<'a> Gen<'a> {
                         self.release(v);
                     }
                 }
+                self.moved(*r, e);
             }
             S::SetFlag(f, e) => {
                 let off = match rc_ir::flags::flag_index(*f) {
                     Some(i) => layout::FLAGS + i as i32,
                     None => layout::DF,
                 };
-                let v = self.eval_w(e, W::B8);
+                let v = self.eval_low(e, W::B8);
                 self.a.strb(v.r(), C, off);
                 self.release(v);
             }
@@ -2705,11 +2860,12 @@ impl<'a> Gen<'a> {
             }
             self.soon.clear();
             if self.limit.is_none() {
+                let mut moved = [Some(0); 8];
                 for (k, n) in f.insns[i..].iter().take(12).enumerate() {
                     if k > 0 && (joins.contains(&n.addr) || f.insns[i + k - 1].next() != n.addr) {
                         break;
                     }
-                    constant_places(&n.stmts, &mut self.soon);
+                    known_places(&n.stmts, &mut moved, &mut self.soon);
                     if !matches!(n.term, Term::Next | Term::Branch(..)) {
                         break;
                     }
@@ -2732,6 +2888,16 @@ impl<'a> Gen<'a> {
             let cp = self.checkpoint();
             self.overflow = false;
             self.term(&t, next, next_emitted);
+            if !self.overflow {
+                self.free = ALL_FREE;
+                return;
+            }
+            self.rollback(&cp);
+            // As a statement: its temporaries read from the frame.
+            self.use_cache = false;
+            self.overflow = false;
+            self.term(&t, next, next_emitted);
+            self.use_cache = true;
             if !self.overflow {
                 self.free = ALL_FREE;
                 return;
