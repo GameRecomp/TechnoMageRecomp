@@ -357,6 +357,8 @@ format needs a host service **(open)**.
   is shown at. `0x40193d` sets what the camera looks at (`0x591478`), which a level's script goes by, too: it has to stay
   the hero's own place. `0x401adc` moves the camera (`0x598ac0`) towards its second argument (`0x59a490`, the hero's place
   in 256ths), looking at it every few frames only: there the place shown is handed in.
+  At jagged corners no place is at rest: what is left of a step along the wall leads to one side and back in turn (2026-12-31;
+  the first check counted only springs at four levels' walls). A rope of 28 units, 16 in height, takes that away.
 - **Widescreen.** Every frame of a level the main loop (in `WinMain`, `0x44fc50`) calls, among others, the
   functions that put the world's primitives into the ordering table: the level's geometry (`0x40148d`, most of
   them), objects and effects (`0x401ff0`, `0x4025ef`, `0x401721`); then the camera (`0x4010b9`: the projection's

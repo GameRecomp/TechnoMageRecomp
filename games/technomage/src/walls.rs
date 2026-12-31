@@ -10,6 +10,11 @@
 //! followed there by the camera ([`follow`]). That one is put back only as far as the game itself would let him
 //! stand, follows a wall without leaving it, and is never farther from his own than [`LEASH`]. Away
 //! from walls the two are one.
+//!
+//! At a jagged corner of the grid even that place finds no rest: what is left of a step along the
+//! wall leads him to one side and back again, a pixel or three each frame, and on uneven ground
+//! his height springs with his own place. So he is drawn on a short rope behind it ([`SLACK`]): where he is
+//! while it only goes to and fro around him, and after it, evenly, when it goes on.
 
 use std::sync::Mutex;
 
@@ -37,6 +42,10 @@ const PLATFORM: u32 = 0x0059_a41c;
 /// The farthest the place shown is from his own (a tile is 2048 wide): more than he springs back
 /// at a wall.
 const LEASH: i64 = 512;
+/// How far the place he is drawn at stays behind the one worked out, at a wall (two pixels), and of
+/// that how much in height.
+const SLACK: i32 = 28;
+const SLACK_UP: (i32, i32) = (4, 7);
 /// Moved by more than this between two turns, he was put elsewhere (a door, a saved game).
 const ELSEWHERE: i32 = 256;
 /// How often the way back is halved: to a thirty-second of it.
@@ -57,16 +66,24 @@ fn square(a: Ground) -> i64 {
     a.iter().map(|&v| i64::from(v).pow(2)).sum()
 }
 
-/// Where the hero is and where he is shown.
+/// Where the hero is, the place next to the wall worked out for him, and what the one he is drawn at is
+/// off from his own (x, height, z).
 #[derive(Clone, Copy)]
 struct Places {
     his: Ground,
     shown: Ground,
+    height: i32,
+    drawn: [i32; 3],
+    /// The rope's length now.
+    slack: i32,
 }
 
 static PLACES: Mutex<Places> = Mutex::new(Places {
     his: [0; 2],
     shown: [0; 2],
+    height: 0,
+    drawn: [0; 3],
+    slack: 0,
 });
 
 /// What a call finds and leaves: the character's place, the note, the registers.
@@ -192,6 +209,17 @@ fn along(from: Ground, to: Ground, back: Ground) -> Ground {
     [0, 1].map(|k| to[k] - (away * i64::from(back[k]) / square(back)) as i32)
 }
 
+/// `at` pulled after `to` on a rope of `slack`.
+fn pulled(at: Ground, to: Ground, slack: i32) -> Ground {
+    let off = sub(at, to);
+    let long = square(off);
+    if long <= i64::from(slack).pow(2) {
+        return at;
+    }
+    let by = f64::from(slack) / (long as f64).sqrt();
+    add(to, off.map(|v| (f64::from(v) * by) as i32))
+}
+
 /// `off` no longer than the leash.
 fn held(off: Ground) -> Ground {
     let long = square(off);
@@ -215,66 +243,85 @@ pub fn keep_out(c: &mut Cpu) {
         call.state.ground(0),
         after.ground(0),
     );
+    let height = after.place[1] as i32;
     let mut places = PLACES.lock().expect("the hero's places");
+    let [x, up, z] = places.drawn;
+    let mut drawn = add(places.his, [x, z]);
+    let mut drawn_up = places.height + up;
     if sub(from, places.his).iter().any(|v| v.abs() > ELSEWHERE) {
         places.shown = from;
+        drawn = from;
+        drawn_up = height;
     }
     let mut shown = his;
+    let mut free = true;
     if places.shown != from || his != to {
         // The same step from where he is shown.
         let step = add(places.shown, sub(to, from));
         let at = call.settle(c, places.shown, step);
         let mut off = sub(his, at);
-        if at == step && his == to {
+        free = at == step && his == to;
+        if free {
             // Nothing in the way of either: they come together.
             off = off.map(|v| v * 7 / 8);
         }
         shown = sub(his, held(off));
         after.put(c, character);
     }
-    *places = Places { his, shown };
+    let slack = if free { places.slack * 7 / 8 } else { SLACK };
+    drawn = pulled(drawn, shown, slack);
+    let slack_up = slack * SLACK_UP.0 / SLACK_UP.1;
+    drawn_up = drawn_up.clamp(height - slack_up, height + slack_up);
+    let [x, z] = sub(drawn, his);
+    *places = Places {
+        his,
+        shown,
+        height,
+        drawn: [x, drawn_up - height, z],
+        slack,
+    };
 }
 
-/// Where the hero is and where he is shown, if those are two places. (Moved since by something
-/// else, a door or a platform, he is shown where he is.)
-fn apart(m: Mem) -> Option<(Ground, Ground)> {
+/// Where the hero is (x, height, z) and how far from there he is drawn, if he is not there. (Moved since
+/// by something else, a door or a platform, he is drawn where he is.)
+fn apart(m: Mem) -> Option<([i32; 3], [i32; 3])> {
     let hero = m.ld32(HERO);
     if hero == 0 || !rc_platform::render::steady() {
         return None;
     }
-    let Places { his, shown } = *PLACES.lock().expect("the hero's places");
-    let at = [0, 8].map(|o| m.ld32(hero + PLACE + o) as i32);
-    (his != shown && at == his).then_some((his, shown))
+    let places = *PLACES.lock().expect("the hero's places");
+    let at = [0, 4, 8].map(|o| m.ld32(hero + PLACE + o) as i32);
+    (places.drawn != [0; 3] && [at[0], at[2]] == places.his).then_some((at, places.drawn))
 }
 
-/// `f`, which draws the hero, with him at the place he is shown at.
+/// `f`, which draws the hero, with him at the place he is drawn at.
 pub fn shown(c: &mut Cpu, f: impl FnOnce(&mut Cpu)) {
     let m = c.mem();
-    let Some((his, shown)) = apart(m) else {
+    let Some((at, off)) = apart(m) else {
         return f(c);
     };
-    let place = [0, 8].map(|o| m.ld32(HERO) + PLACE + o);
-    let put = |to: Ground| {
-        for (a, v) in place.into_iter().zip(to) {
-            m.st32(a, v as u32);
+    let hero = m.ld32(HERO) + PLACE;
+    let put = |to: [i32; 3]| {
+        for (o, v) in [0, 4, 8].into_iter().zip(to) {
+            m.st32(hero + o, v as u32);
         }
     };
-    put(shown);
+    put([0, 1, 2].map(|k| at[k] + off[k]));
     f(c);
-    put(his);
+    put(at);
 }
 
-/// The camera follows him where he is shown, as smoothly as the game has it. (What it looks at, set
+/// The camera follows him where he is drawn, as smoothly as the game has it. (What it looks at, set
 /// elsewhere, stays his own place: a level's script goes by that.)
 pub fn follow(c: &mut Cpu) {
     let m = c.mem();
     let apart = apart(m).filter(|_| c.arg(1) == TARGET);
-    let Some((his, shown)) = apart else {
+    let Some((_, off)) = apart else {
         return call_original(c, FOLLOW);
     };
-    let place = [0, 8].map(|o| TARGET + o);
+    let place = [0, 4, 8].map(|o| TARGET + o);
     let target = place.map(|a| m.ld32(a));
-    for ((a, v), by) in place.into_iter().zip(target).zip(sub(shown, his)) {
+    for ((a, v), by) in place.into_iter().zip(target).zip(off) {
         m.st32(a, v.wrapping_add((by as u32) << 8));
     }
     call_original(c, FOLLOW);
@@ -303,6 +350,23 @@ mod tests {
     fn a_wall_at_an_angle() {
         // (-50, 10) is 20 back along (-1, -1) and 30 along the wall.
         assert_eq!(super::along([0, 0], [-50, 10], [-300, -300]), [-30, 30]);
+    }
+
+    #[test]
+    fn to_and_fro_moves_nothing() {
+        // As at a tree in Dreamertown.
+        let mut at = [65_536, 135_940];
+        for to in [[65_524, 135_938], [65_548, 135_942], [65_523, 135_942]] {
+            at = pulled(at, to, SLACK);
+        }
+        assert_eq!(at, [65_536, 135_940]);
+        // Going on, it goes along, as fast.
+        for k in 1..20 {
+            at = pulled(at, [65_536 + 12 * k, 135_940], SLACK);
+        }
+        assert_eq!(at, [65_536 + 12 * 19 - SLACK, 135_940]);
+        // Without a rope it is there.
+        assert_eq!(pulled(at, [7, 8], 0), [7, 8]);
     }
 
     #[test]

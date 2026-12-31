@@ -213,6 +213,11 @@ past corners: a first try that stopped him got stuck at some. Only where he is d
 steadied. Compared over 32 walks against walls in four worlds with and without: his own way is the same in every frame,
 he springs back 22 times instead of 3360. The fix is `games/technomage/src/walls.rs`.
 
+Since v1.1.1 also at jagged corners of the grid (reported again after v1.1.0): there the place worked out for him went to
+and fro by one to three pixels each frame, 125 times in 270 frames at a tree in Dreamertown, and on uneven ground
+his height sprang. He is drawn on a rope of two pixels behind it. Where the game's springing carries him along a wall he
+still goes unevenly.
+
 ## Not bugs
 
 ### 6. The system date

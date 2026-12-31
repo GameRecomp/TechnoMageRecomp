@@ -15,6 +15,12 @@ stay where they are.
   their 15 pictures a second (25 in the first logo).
 - **Every system**: handing the game's drawing to the GPU takes the processor less time. The pictures are the same.
 
+### Fixed
+
+- **The hero still trembled at some walls and things** (#12), at a tree in Dreamertown for one: at jagged corners he was
+  drawn a pixel or three to one side and the other in turn, and on uneven ground up and down. He stands still there now, too. It goes with
+  "Steady polygons" ("Refine graphics", on by default; off by default on the PlayStation Vita).
+
 ## v1.1.0 (2026-12-29)
 
 The hero stands still at walls, the graphics can be extended with effects of today, and there is a first version for the
