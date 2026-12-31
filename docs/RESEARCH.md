@@ -1010,9 +1010,9 @@ until it waits: the game's thread runs below the picture's, the buttons' and the
   Rust (`project.rs`, 14 million calls compared), the drawing and the videos' colours on threads of their own, copies in
   one piece, and "Steady polygons" off by default.
 - **Videos** ran at 10 pictures a second where they have 15 (25 in the first logo), the sound breaking off with them, as
-  the same thread makes it. The cost was `ExpandBink`; see "The videos' pictures". The log says for each 100 pictures
-  what one took (`vita: videos:`).
-- **(open)** On a console: the videos with the new decoder, saving and loading, the touch screen. `tools/build-vita`
+  the same thread makes it. The cost was `ExpandBink` first, then the way to the screen; see "The videos' pictures" and
+  "The videos on the Vita". The log says for each 100 pictures what one took (`vita: videos`).
+- **(open)** On a console: the videos shown by the GPU, saving and loading, the touch screen. `tools/build-vita`
   without `--shell` (the lifted code from rustc) fails in `vita-elf-create`: the code reaches too near to the data.
 
 ## The videos' pictures (2026-12-28)
@@ -1027,6 +1027,31 @@ The library's tables (factors, orders, Huffman codes) are read in its memory.
   halved. Six pictures of 22,000 showed it.
 - Compared with the library's own code, picture by picture, over all 16 videos (22,000 pictures): identical to the byte
   in x86-64, 32-bit ARM and WebAssembly; the finished frames of four videos likewise.
+
+## The videos on the Vita (2026-12-31)
+
+With `ExpandBink` replaced the videos were still slow on the console. All but the first logo (25) have 15 pictures a second.
+Counted with qemu (the ARM program, instructions a picture; 2.2 cycles each at 444 MHz):
+
+| Work | first logo | intro |
+|---|---|---|
+| the planes to 16 bits, those to 32 | 8.4 million, 41 ms | 5.7 million, 28 ms |
+| enlarged to 960 × 544 | 3.5 million, 17 ms | 3.5 million, 17 ms |
+| unpacked | 3.8 million, 19 ms | 5.9 million, 29 ms |
+| the sound and the library's rest | 4.6 million, 23 ms | 4.6 million, 23 ms |
+
+So half of it was the way to the screen. Now (`games/technomage/src/bink/vita.rs`):
+
+- **The GPU takes the planes** as a texture of three (`YUV420P3`) and makes the colours and the size. The library's tables are
+  BT.601's with the brightness from 16 to 235, which the GPU has. The picture never gets into the game's memory: the game
+  makes the screen black before and after a video (`0x53cb30`). `BinkCopyToBuffer` still runs, without writing: it
+  looks after the sound and leaves pictures out that come late.
+- **Unpacked from `BinkNextFrame` on**, on two threads, while the picture before is still to be seen. `BinkDoFrame` makes the
+  sound *before* it calls `ExpandBink`, so beginning there would gain nothing. What `ExpandBink` will be given is worked
+  out from the library's record of the video and compared when it is called.
+- **VitaSDK's `sched_yield` sleeps a millisecond**, and rayon's threads call it whenever they look for work or wait: 1 to 2 ms
+  for each `join`. The two threads are our own.
+- `RC_VIDEO=cpu` has the processor do it all as before.
 
 ## The extended graphics (2026-12-28)
 

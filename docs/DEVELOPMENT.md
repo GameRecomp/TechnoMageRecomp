@@ -50,6 +50,7 @@ the template the converter puts its Cranelift code beside; it runs a package's `
 | `RC_CPU_BOOST=0` | Nintendo Switch: the CPU's clock left as the system gives it (by default raised from 1020 to 1785 MHz while the game runs, `platform/src/horizon/clock.rs`; the log says which) |
 | `RC_TEXTURE_BUDGET=160` | the MiB the game's textures may take on the GPU (by default 160 on the Switch, 384 on phones, 1024 else); past it the ones used longest ago are dropped |
 | `RC_GUEST_CHECKED=1` | guest memory checked up to `GUEST_TOP` (2 GiB on a desktop; the Switch has it so, up to 768 MiB): an access beyond it stops with its address and a backtrace naming the lifted function, instead of reading the rest of the 4 GiB reserved on 64-bit hosts |
+| `RC_VIDEO=cpu` | PlayStation Vita: the videos' colours and size made by the processor, not the GPU |
 | `RC_SYSTEM_LANGUAGE=de-DE` | the system's language as a language tag (a package of every language starts in it until one is chosen); in the browser the player sets it from `navigator.language` |
 | `RC_PAD_STYLE=playstation\|xbox\|nintendo`, `RC_TOUCH=1` | scripted runs: the gamepad's buttons as that maker's; touch as the input in use (the on-screen buttons shown) |
 | `RC_WINDOW_SIZE=WxH` | the window's size at the start (scripted runs: another window's proportions; otherwise as it was left, `window=` in the settings file, at first 1280 × 960) |
