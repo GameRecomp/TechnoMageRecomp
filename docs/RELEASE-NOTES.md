@@ -1,6 +1,6 @@
 # Release notes
 
-## v1.1.1 (not released yet)
+## v1.1.1 (2026-12-31)
 
 The PlayStation Vita version is faster, in the game and in its videos.
 Convert your game again with the new converter (the converter page's player does so by itself); saved games and settings

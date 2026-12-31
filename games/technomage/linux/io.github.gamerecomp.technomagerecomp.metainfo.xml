@@ -237,6 +237,34 @@
   </branding>
 
   <releases>
+    <release version="1.1.1" date="2026-12-31" type="stable">
+      <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.1.1</url>
+      <description>
+        <p>The PlayStation Vita version is faster.</p>
+        <p xml:lang="de">Die Version für die PlayStation Vita ist schneller.</p>
+        <p xml:lang="fr">La version PlayStation Vita est plus rapide.</p>
+        <p xml:lang="it">La versione per PlayStation Vita è più veloce.</p>
+        <p xml:lang="es">La versión para PlayStation Vita es más rápida.</p>
+        <p xml:lang="nl">De versie voor de PlayStation Vita is sneller.</p>
+        <p xml:lang="cs">Verze pro PlayStation Vita je rychlejší.</p>
+        <ul>
+          <li>PlayStation Vita: more frames a second in the game, and videos that no longer fall behind</li>
+          <li xml:lang="de">PlayStation Vita: mehr Bilder pro Sekunde im Spiel, und Videos, die nicht mehr hinterherhinken</li>
+          <li xml:lang="fr">PlayStation Vita : plus d'images par seconde dans le jeu, et des vidéos qui ne prennent plus de retard</li>
+          <li xml:lang="it">PlayStation Vita: più fotogrammi al secondo nel gioco e video che non restano più indietro</li>
+          <li xml:lang="es">PlayStation Vita: más imágenes por segundo en el juego y vídeos que ya no se retrasan</li>
+          <li xml:lang="nl">PlayStation Vita: meer beelden per seconde in het spel, en video's die niet meer achterlopen</li>
+          <li xml:lang="cs">PlayStation Vita: více snímků za sekundu ve hře a videa, která se už neopožďují</li>
+          <li>Every system: less work for the processor when the game draws</li>
+          <li xml:lang="de">Alle Systeme: weniger Arbeit für den Prozessor, wenn das Spiel zeichnet</li>
+          <li xml:lang="fr">Tous les systèmes : moins de travail pour le processeur quand le jeu dessine</li>
+          <li xml:lang="it">Tutti i sistemi: meno lavoro per il processore quando il gioco disegna</li>
+          <li xml:lang="es">Todos los sistemas: menos trabajo para el procesador cuando el juego dibuja</li>
+          <li xml:lang="nl">Alle systemen: minder werk voor de processor als het spel tekent</li>
+          <li xml:lang="cs">Všechny systémy: méně práce pro procesor, když hra kreslí</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-29" type="stable">
       <url type="details">https://github.com/GameRecomp/TechnoMageRecomp/releases/tag/v1.1.0</url>
       <description>
