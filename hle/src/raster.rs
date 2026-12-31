@@ -55,16 +55,16 @@ const TSS_MAGFILTER: u32 = 16;
 type Rgba = [f32; 4];
 
 fn rs(st: &State, k: u32, default: u32) -> u32 {
-    st.render.get(&k).copied().unwrap_or(default)
+    st.render.get(k).unwrap_or(default)
 }
 
 fn rsf(st: &State, k: u32, default: f32) -> f32 {
-    st.render.get(&k).map_or(default, |v| f32::from_bits(*v))
+    st.render.get(k).map_or(default, f32::from_bits)
 }
 
 fn tss(st: &State, stage: usize, k: u32) -> u32 {
-    if let Some(v) = st.stages[stage].get(&k) {
-        return *v;
+    if let Some(v) = st.stages[stage].get(k) {
+        return v;
     }
     match (stage, k) {
         (0, TSS_COLOROP) => 4,                        // MODULATE
@@ -528,15 +528,20 @@ fn make_room(
 /// colour and texture coordinates, nothing culled, drawn at the game's size on whole pixels. All
 /// the game draws is, counted in three worlds.
 #[cfg(all(feature = "gpu", target_os = "vita"))]
-fn as_given(m: Mem, st: &State, primitive: u32, fvf: u32, indices: &[u16]) -> bool {
+fn as_given(
+    st: &State,
+    target: Option<&SurfaceInfo>,
+    primitive: u32,
+    fvf: u32,
+    indices: &[u16],
+) -> bool {
     primitive == 4
         && fvf == 0x144
         && indices.is_empty()
         && rs(st, RS_CULLMODE, 3) == 1
         && rs(st, RS_SHADEMODE, 2) != 1
         && !rc_platform::render::steady()
-        && ddraw::info(m, st.target)
-            .is_some_and(|i| crate::d3d::render_size(&i) == (i.width, i.height))
+        && target.is_some_and(|i| crate::d3d::render_size(i) == (i.width, i.height))
 }
 
 /// The texture enlarged for the GPU: smoothed four times (`smooth`, "smooth textures",
@@ -1319,8 +1324,9 @@ pub fn gpu_draw(
     indices: &[u16],
 ) -> Option<rc_platform::gpu::Draw> {
     use rc_platform::gpu;
+    let target = ddraw::target(m, st.target);
     #[cfg(target_os = "vita")]
-    let raw = as_given(m, st, primitive, fvf, indices);
+    let raw = as_given(st, target.as_ref().map(|t| &t.0), primitive, fvf, indices);
     #[cfg(not(target_os = "vita"))]
     let raw = false;
     let mut verts = if raw {
@@ -1415,15 +1421,17 @@ pub fn gpu_draw(
     }
     let mut textures: [Option<gpu::Texture>; 2] = [None, None];
     let mut enlarged = 1;
+    let mut keyed = false;
     for (s, slot) in textures.iter_mut().enumerate() {
         if let Some((obj, version)) = st.textures[s] {
-            if let Some(info) = ddraw::info(m, obj) {
+            if let Some((info, latest)) = ddraw::texture(m, obj) {
                 let key = if rs(st, RS_COLORKEYENABLE, 0) != 0 {
                     info.src_key
                 } else {
                     None
                 };
-                let version = ddraw::version_of(m, obj).max(version);
+                keyed |= key.is_some();
+                let version = latest.max(version);
                 // Smooth fonts: the glyphs this texture shows (stage 0's 2D quads) found out,
                 // then, if it is a font's page, the page with them redrawn.
                 let fonts = rc_platform::render::smooth_fonts() && crate::glyphs::any();
@@ -1506,14 +1514,7 @@ pub fn gpu_draw(
             coords: tss(st, s, TSS_TEXCOORDINDEX) & 1,
         });
     }
-    let keyed = rs(st, RS_COLORKEYENABLE, 0) != 0
-        && st
-            .textures
-            .iter()
-            .take(2)
-            .flatten()
-            .any(|(o, _)| ddraw::info(m, *o).is_some_and(|i| i.src_key.is_some()));
-    let zbuffer = rs(st, RS_ZENABLE, 1) != 0 && ddraw::zbuffer_info(m, st.target).is_some();
+    let zbuffer = rs(st, RS_ZENABLE, 1) != 0 && target.as_ref().is_some_and(|t| t.1);
     let pixel_exact = textures[0].as_ref().is_some_and(|t| {
         let n = enlarged as f32;
         mark_texel_for_pixel(&mut out, t.width as f32 / n, t.height as f32 / n)
@@ -1522,7 +1523,7 @@ pub fn gpu_draw(
         fill: 0.0,
         pixel_exact,
         enlarged,
-        target_alpha: ddraw::info(m, st.target).is_some_and(|i| i.masks[3] != 0),
+        target_alpha: target.is_some_and(|t| t.0.masks[3] != 0),
         vertices: out,
         #[cfg(target_os = "vita")]
         raw: Vec::new(),

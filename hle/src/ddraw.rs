@@ -12,7 +12,6 @@ use rc_runtime::dispatch::call_guest;
 use rc_runtime::imports::{self, ret_stdcall};
 use rc_runtime::mem::Mem;
 use rc_runtime::vm;
-use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 const DDERR_GENERIC: u32 = 0x8000_4005;
@@ -153,36 +152,85 @@ fn default_masks(bpp: u32) -> [u32; 4] {
     }
 }
 
+/// `f` with a surface by its guest object.
+fn with_surface<R>(m: Mem, obj: u32, f: impl FnOnce(&Surface) -> R) -> Option<R> {
+    let id = com::id_of(m, obj);
+    st().surfaces.get(&id).map(f)
+}
+
 /// A surface by its guest object, for the renderer.
 pub fn info(m: Mem, obj: u32) -> Option<SurfaceInfo> {
-    let s = surface(com::id_of(m, obj))?;
-    Some(SurfaceInfo {
-        buf: s.buf,
-        width: s.width,
-        height: s.height,
-        pitch: s.pitch,
-        bpp: s.bpp,
-        masks: s.masks,
-        src_key: s.src_key,
-    })
+    with_surface(m, obj, Surface::info)
+}
+
+/// A texture's surface and how often its pixels changed ([`version_of`]).
+pub fn texture(m: Mem, obj: u32) -> Option<(SurfaceInfo, u32)> {
+    with_surface(m, obj, |s| (s.info(), s.version))
+}
+
+/// A target's surface and whether it has a z-buffer.
+pub fn target(m: Mem, obj: u32) -> Option<(SurfaceInfo, bool)> {
+    let id = com::id_of(m, obj);
+    let st = st();
+    let s = st.surfaces.get(&id)?;
+    let z = s.zbuffer.is_some_and(|z| st.surfaces.get(&z).is_some());
+    Some((s.info(), z))
 }
 
 /// The z-buffer attached to the surface object `obj`.
 pub fn zbuffer_info(m: Mem, obj: u32) -> Option<SurfaceInfo> {
-    let z = surface(com::id_of(m, obj))?.zbuffer?;
-    let s = surface(z)?;
-    Some(SurfaceInfo {
-        buf: s.buf,
-        width: s.width,
-        height: s.height,
-        pitch: s.pitch,
-        bpp: s.bpp,
-        masks: s.masks,
+    let z = with_surface(m, obj, |s| s.zbuffer)??;
+    surface(z).map(|s| SurfaceInfo {
         src_key: None,
+        ..s.info()
     })
 }
 
+/// The surfaces by their numbers, which are given one after the other.
+#[derive(Debug)]
+struct Surfaces(Vec<Option<Surface>>);
+
+impl Surfaces {
+    #[inline]
+    fn get(&self, id: &u32) -> Option<&Surface> {
+        self.0.get(*id as usize)?.as_ref()
+    }
+
+    fn get_mut(&mut self, id: &u32) -> Option<&mut Surface> {
+        self.0.get_mut(*id as usize)?.as_mut()
+    }
+
+    fn insert(&mut self, id: u32, s: Surface) {
+        let i = id as usize;
+        if self.0.len() <= i {
+            self.0.resize(i + 1, None);
+        }
+        self.0[i] = Some(s);
+    }
+
+    #[cfg(target_os = "vita")]
+    fn remove(&mut self, id: &u32) -> Option<Surface> {
+        self.0.get_mut(*id as usize)?.take()
+    }
+
+    fn values_mut(&mut self) -> impl Iterator<Item = &mut Surface> {
+        self.0.iter_mut().flatten()
+    }
+}
+
 impl Surface {
+    fn info(&self) -> SurfaceInfo {
+        SurfaceInfo {
+            buf: self.buf,
+            width: self.width,
+            height: self.height,
+            pitch: self.pitch,
+            bpp: self.bpp,
+            masks: self.masks,
+            src_key: self.src_key,
+        }
+    }
+
     fn bytes(&self) -> u32 {
         self.bpp / 8
     }
@@ -194,7 +242,7 @@ impl Surface {
 }
 
 struct State {
-    surfaces: BTreeMap<u32, Surface>,
+    surfaces: Surfaces,
     next: u32,
     mode: (u32, u32, u32),
     /// The screen surfaces' margin now (see [`margin`]).
@@ -202,7 +250,7 @@ struct State {
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
-    surfaces: BTreeMap::new(),
+    surfaces: Surfaces(Vec::new()),
     next: 1,
     mode: (640, 480, 16),
     margin: 0,
@@ -229,7 +277,7 @@ pub fn screen_size() -> (u32, u32) {
 
 /// The margin of the surface object `obj` (0 for one not of the screen).
 pub fn margin_of(m: Mem, obj: u32) -> u32 {
-    surface(com::id_of(m, obj)).map_or(0, |s| s.ox)
+    with_surface(m, obj, |s| s.ox).unwrap_or(0)
 }
 
 /// Whether a surface made with `caps` at `width` × `height` is one of the screen's.
@@ -358,7 +406,7 @@ pub fn load(m: Mem, dst: u32, point: u32, src: u32, rect: u32) -> bool {
 
 /// How often the surface object `obj` was locked: a texture's content version.
 pub fn version_of(m: Mem, obj: u32) -> u32 {
-    surface(com::id_of(m, obj)).map_or(0, |s| s.version)
+    with_surface(m, obj, |s| s.version).unwrap_or(0)
 }
 
 /// The display mode the game set.

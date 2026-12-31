@@ -48,12 +48,48 @@ const IDENTITY: Matrix = [
     1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
 ];
 
+/// Numbered states, of which there are fewer than `N` (at most 192): those that were set. Flat, as a
+/// frame's draws take a hundred copies and more of them.
+#[derive(Debug, Clone, Copy)]
+pub struct Params<const N: usize> {
+    values: [u32; N],
+    /// A bit for each that was set.
+    set: [u64; 3],
+}
+
+impl<const N: usize> Default for Params<N> {
+    fn default() -> Self {
+        const { assert!(N <= 192) };
+        Params {
+            values: [0; N],
+            set: [0; 3],
+        }
+    }
+}
+
+impl<const N: usize> Params<N> {
+    #[inline]
+    pub fn get(&self, k: u32) -> Option<u32> {
+        let i = k as usize;
+        (i < N && self.set[i / 64] >> (i % 64) & 1 != 0).then(|| self.values[i])
+    }
+
+    /// (Direct3D 7 has no states beyond: they are left out.)
+    pub fn insert(&mut self, k: u32, v: u32) {
+        let i = k as usize;
+        if i < N {
+            self.values[i] = v;
+            self.set[i / 64] |= 1 << (i % 64);
+        }
+    }
+}
+
 /// The fixed-function state a draw is made in.
 #[derive(Debug, Clone)]
 pub struct State {
-    pub render: BTreeMap<u32, u32>,
+    pub render: Params<160>,
     /// Texture stage states, `[stage][type]`.
-    pub stages: [BTreeMap<u32, u32>; 8],
+    pub stages: [Params<32>; 8],
     /// The textures bound to the stages: the surface object and its version.
     pub textures: [Option<(u32, u32)>; 8],
     pub world: Matrix,
@@ -72,7 +108,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         State {
-            render: BTreeMap::new(),
+            render: Params::default(),
             stages: Default::default(),
             textures: [None; 8],
             world: IDENTITY,
@@ -837,6 +873,13 @@ pub fn create(m: Mem, ddraw: u32) -> Option<u32> {
     Some(com::new_object(m, &D3D7, 0))
 }
 
+/// `f` with the device's state as it is, to read.
+fn of_dev<R>(c: &Cpu, f: impl FnOnce(&State) -> R) -> Option<R> {
+    let id = com::id_of(c.mem(), c.arg(0));
+    g().devices.get(&id).map(|d| f(&d.state))
+}
+
+/// `f` with the device, to change its state.
 fn with_dev<R>(c: &Cpu, f: impl FnOnce(&mut Device) -> R) -> Option<R> {
     let id = com::id_of(c.mem(), c.arg(0));
     let mut s = g();
@@ -1525,40 +1568,35 @@ fn dev_GetLightEnable(c: &mut Cpu) {
 
 fn dev_SetRenderState(c: &mut Cpu) {
     let (k, v) = (c.arg(1), c.arg(2));
-    with_dev(c, |d| {
-        d.state.render.insert(k, v);
-    });
+    // (The game sets most of them to what they are: the draws' copy stays then.)
+    if of_dev(c, |s| s.render.get(k)) != Some(Some(v)) {
+        with_dev(c, |d| d.state.render.insert(k, v));
+    }
     ret_stdcall(c, S_OK, 3);
 }
 
 fn dev_GetRenderState(c: &mut Cpu) {
     let m = c.mem();
     let (k, p) = (c.arg(1), c.arg(2));
-    let v = with_dev(c, |d| d.state.render.get(&k).copied())
-        .flatten()
-        .unwrap_or(0);
+    let v = of_dev(c, |s| s.render.get(k)).flatten().unwrap_or(0);
     m.st32(p, v);
     ret_stdcall(c, S_OK, 3);
 }
 
 fn dev_SetTextureStageState(c: &mut Cpu) {
     let (stage, k, v) = (c.arg(1) as usize, c.arg(2), c.arg(3));
-    with_dev(c, |d| {
-        if let Some(s) = d.state.stages.get_mut(stage) {
-            s.insert(k, v);
-        }
-    });
+    if stage < 8 && of_dev(c, |s| s.stages[stage].get(k)) != Some(Some(v)) {
+        with_dev(c, |d| d.state.stages[stage].insert(k, v));
+    }
     ret_stdcall(c, S_OK, 4);
 }
 
 fn dev_GetTextureStageState(c: &mut Cpu) {
     let m = c.mem();
     let (stage, k, p) = (c.arg(1) as usize, c.arg(2), c.arg(3));
-    let v = with_dev(c, |d| {
-        d.state.stages.get(stage).and_then(|s| s.get(&k).copied())
-    })
-    .flatten()
-    .unwrap_or(0);
+    let v = of_dev(c, |s| s.stages.get(stage).and_then(|s| s.get(k)))
+        .flatten()
+        .unwrap_or(0);
     m.st32(p, v);
     ret_stdcall(c, S_OK, 4);
 }
@@ -1578,18 +1616,17 @@ fn dev_SetTexture(c: &mut Cpu) {
     } else {
         0
     };
-    with_dev(c, |d| {
-        if let Some(t) = d.state.textures.get_mut(stage) {
-            *t = (tex != 0).then_some((tex, version));
-        }
-    });
+    let bound = (tex != 0).then_some((tex, version));
+    if stage < 8 && of_dev(c, |s| s.textures[stage]) != Some(bound) {
+        with_dev(c, |d| d.state.textures[stage] = bound);
+    }
     ret_stdcall(c, S_OK, 3);
 }
 
 fn dev_GetTexture(c: &mut Cpu) {
     let m = c.mem();
     let (stage, p) = (c.arg(1) as usize, c.arg(2));
-    let t = with_dev(c, |d| d.state.textures.get(stage).copied().flatten())
+    let t = of_dev(c, |s| s.textures.get(stage).copied().flatten())
         .flatten()
         .map_or(0, |t| t.0);
     if t != 0 {

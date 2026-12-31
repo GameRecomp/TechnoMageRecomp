@@ -127,8 +127,8 @@ struct Drawer {
     frame: u64,
     done: *mut u32,
     pool: Pool,
-    textures: HashMap<(u32, u32, u32), Held>,
-    images: HashMap<u64, Held>,
+    textures: HashMap<(u32, u32, u32), Held, Quickly>,
+    images: HashMap<u64, Held, Quickly>,
     /// Pieces of the pool given back once the GPU is past the frame.
     given: Vec<(u64, u32, u32)>,
     /// The target, the picture flipped to the front; their common depth and render target.
@@ -179,8 +179,38 @@ extern "C" fn show(data: *const c_void) {
     crate::vita::show(unsafe { (*data.cast::<Shown>()).pixels });
 }
 
+/// A quick hash for small keys of ours (std's stands up to keys chosen by an attacker, at some 200
+/// instructions each; a frame asks some hundred times).
+#[derive(Default)]
+struct Quick(u32);
+
+impl std::hash::Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u32(u32::from(b));
+        }
+    }
+
+    fn write_u32(&mut self, v: u32) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x9e37_79b9);
+    }
+
+    fn write_u64(&mut self, v: u64) {
+        self.write_u32(v as u32);
+        self.write_u32((v >> 32) as u32);
+    }
+
+    fn finish(&self) -> u64 {
+        // (The table takes its place from the low bits and a tag from the highest.)
+        let h = self.0 ^ self.0 >> 15;
+        u64::from(h) << 32 | u64::from(h)
+    }
+}
+
+type Quickly = std::hash::BuildHasherDefault<Quick>;
+
 /// The textures on the GPU, by their keys: the game's side need not bring their pixels again.
-static HELD: std::sync::Mutex<Option<std::collections::HashSet<(u32, u32, u32)>>> =
+static HELD: std::sync::Mutex<Option<std::collections::HashSet<(u32, u32, u32), Quickly>>> =
     std::sync::Mutex::new(None);
 
 /// Whether the GPU has the texture `key`.
@@ -536,8 +566,8 @@ impl Drawer {
             frame: 1,
             done,
             pool: Pool::new(TEXTURES)?,
-            textures: HashMap::new(),
-            images: HashMap::new(),
+            textures: HashMap::default(),
+            images: HashMap::default(),
             given: Vec::new(),
             target: Target::new()?,
             front: Target::new()?,

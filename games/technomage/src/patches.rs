@@ -4037,7 +4037,7 @@ fn pointer_chain(m: Mem) -> u32 {
 /// Whether a draw adds light (blending on, source and destination factor one): the pointer's
 /// glow, which a system cursor cannot show (it can only cover what is below it).
 fn adds_light(d: &rc_hle::d3d::Draw) -> bool {
-    let rs = |k: u32| d.state.render.get(&k).copied().unwrap_or(0);
+    let rs = |k: u32| d.state.render.get(k).unwrap_or(0);
     const ALPHABLENDENABLE: u32 = 27;
     const SRCBLEND: u32 = 19;
     const DESTBLEND: u32 = 20;
