@@ -18,8 +18,8 @@ fn main() {
     // The Switch (feature nro-info): the icon tools/build-switch puts into the .nro.
     #[cfg(feature = "nro-info")]
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "horizon") {
-        let svg =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/icons/technomage.svg");
+        let svg = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+            .join("../../tools/icons/technomage.svg");
         println!("cargo:rerun-if-changed={}", svg.display());
         let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("icon.jpg");
         let svg = std::fs::read(&svg).expect("tools/icons/technomage.svg");
@@ -28,8 +28,8 @@ fn main() {
     // The Vita (feature vpk-info): the icon tools/build-vita puts into the .vpk.
     #[cfg(feature = "vpk-info")]
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "vita") {
-        let svg =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/icons/technomage.svg");
+        let svg = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+            .join("../../tools/icons/technomage.svg");
         println!("cargo:rerun-if-changed={}", svg.display());
         let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("icon0.png");
         let svg = std::fs::read(&svg).expect("tools/icons/technomage.svg");
@@ -37,8 +37,8 @@ fn main() {
     }
     // Windows: the program's icon and file information.
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
-        let svg =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/icons/technomage.svg");
+        let svg = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+            .join("../../tools/icons/technomage.svg");
         println!("cargo:rerun-if-changed={}", svg.display());
         let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("resources.o");
         windows_resources(
@@ -54,7 +54,8 @@ fn main() {
             &out,
         );
     }
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../generated/technomage");
+    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+        .join("../../generated/technomage");
     let set = root.join("set.rs");
     println!("cargo:rerun-if-changed={}", set.display());
     // A converter shell template (RC_NO_GENERATED): no lifted code, the packaged native code
@@ -81,7 +82,8 @@ fn main() {
 /// patches (`[binary.patch]`): hooks added since would be left out without a word. The CMake
 /// build lifts again by itself first.
 fn check_lift(root: &std::path::Path) {
-    let toml = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("game.toml");
+    let toml = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+        .join("game.toml");
     println!("cargo:rerun-if-changed={}", toml.display());
     let text = std::fs::read_to_string(&toml).expect("game.toml");
     let m = rc_manifest::parse_str(&text, &toml).expect("game.toml");

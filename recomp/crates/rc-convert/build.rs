@@ -6,7 +6,8 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 fn main() {
-    let games = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../games");
+    let games = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+        .join("../../../games");
     println!("cargo:rerun-if-changed={}", games.display());
     let mut list: Vec<PathBuf> = std::fs::read_dir(&games)
         .map(|d| {

@@ -12,7 +12,8 @@ fn main() {
         .next()
         .and_then(|s| s.parse().ok())
         .expect("a shard number at the end of the package name");
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../generated/technomage");
+    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+        .join("../../../../generated/technomage");
     // set.rs lists the lifted binaries (the lift writes it when they change); the whole directory
     // only while there is none. Watching the directory itself would run every shard's script, and
     // recompile every shard, whenever any lifted file changes.
