@@ -147,6 +147,18 @@ pub(crate) fn priority(below: i32) {
     }
 }
 
+/// A thread beside the game's, below the picture's and above the game's own: what it does is waited for.
+pub fn helper(name: &str, f: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new()
+        .name(name.into())
+        .stack_size(256 << 10)
+        .spawn(move || {
+            priority(2);
+            f();
+        })
+        .expect("a helper's thread");
+}
+
 /// The console's system language as a tag.
 pub fn system_language() -> Option<String> {
     #[repr(C)]

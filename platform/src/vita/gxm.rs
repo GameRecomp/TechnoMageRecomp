@@ -125,6 +125,11 @@ pub const U8N: u8 = 4;
 pub const RGBA8: u32 = 0x0C00_0000;
 /// The same with its alpha read as 1 (`SCE_GXM_TEXTURE_FORMAT_X8U8U8U8_1BGR`).
 pub const RGB1: u32 = 0x0C00_4000;
+/// Three planes, the brightness and two colour differences at half its size (blue's first), read as
+/// colours (`SCE_GXM_TEXTURE_FORMAT_YUV420P3_CSC0`), and the conversion a video's have: BT.601 with
+/// the brightness from 16 to 235 (`SCE_GXM_YUV_PROFILE_BT601_STANDARD`).
+pub const YUV420: u32 = 0x9100_0000;
+pub const BT601: u32 = 0;
 pub const POINT: u32 = 0;
 pub const LINEAR: u32 = 1;
 pub const REPEAT: u32 = 0;
@@ -149,6 +154,9 @@ unsafe extern "C" {
         new: *mut SyncObject,
         data: *const c_void,
     ) -> i32;
+    /// Wait until every frame in the queue is shown.
+    pub fn sceGxmDisplayQueueFinish() -> i32;
+    pub fn sceGxmSetYuvProfile(c: *mut Context, index: u32, profile: u32) -> i32;
     pub fn sceGxmSyncObjectCreate(s: *mut *mut SyncObject) -> i32;
     pub fn sceGxmPadHeartbeat(s: *const ColorSurface, sync: *mut SyncObject) -> i32;
     pub fn sceGxmCreateContext(p: *const ContextParams, c: *mut *mut Context) -> i32;

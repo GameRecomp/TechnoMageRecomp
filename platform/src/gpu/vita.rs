@@ -83,6 +83,30 @@ struct Held {
     used: u64,
 }
 
+/// A video's picture: three planes ([`gxm::YUV420`]) which the GPU makes colours of and enlarges.
+pub struct Video {
+    /// The brightness's size: a multiple of 32 wide, of 16 high.
+    pub planes: (u32, u32),
+    /// How much of it is the picture, and where on the frame that is.
+    pub size: (u32, u32),
+    pub at: (i32, i32),
+    /// The frame's size; black where the picture is not.
+    pub frame: (u32, u32),
+    /// Writes the planes, one behind the other, into the GPU's memory (which the processor's cache is
+    /// not between: written in order and never read). By the drawing's thread.
+    pub write: Box<dyn FnOnce(&mut [u8]) + Send>,
+}
+
+/// What a frame shown is made of: a texture, how much of it is the frame (`size` of `texels`), and
+/// where on the frame it lies.
+struct Shot {
+    texture: gxm::Texture,
+    texels: (u32, u32),
+    size: (u32, u32),
+    frame: (u32, u32),
+    at: (i32, i32),
+}
+
 /// What the display's queue hands its callback.
 #[repr(C)]
 struct Shown {
@@ -1199,6 +1223,64 @@ impl Drawer {
         if !self.holds {
             return;
         }
+        let size = self.target.size;
+        let source = Shot {
+            texture: self.target.texture,
+            texels: (stride(size.0), size.1),
+            size,
+            frame: size,
+            at: (0, 0),
+        };
+        self.compose(&source, Some(guest), shade, overlays);
+    }
+
+    /// A video's picture shown.
+    fn present_video(&mut self, v: Video, shade: [u8; 4], overlays: &[OverlayImage]) {
+        let (w, h) = v.planes;
+        let bytes = w * h * 3 / 2;
+        let Some(at) = self.take(bytes) else {
+            eprintln!("vita: no room for a video's picture");
+            // (Whoever waits for the planes to be read is let go.)
+            (v.write)(&mut vec![0; bytes as usize]);
+            return;
+        };
+        let to = self.pool.at(at);
+        // SAFETY: a piece of the pool's that is nobody else's until it is given back below.
+        (v.write)(unsafe { std::slice::from_raw_parts_mut(to, bytes as usize) });
+        self.given.push((self.frame, at, bytes));
+        let mut texture = gxm::Texture::default();
+        // SAFETY: the piece holds the planes.
+        let r = unsafe { sceGxmTextureInitLinear(&mut texture, to.cast(), YUV420, w, h, 0) };
+        if r < 0 {
+            eprintln!("vita: a video's texture of {w} × {h} not made ({r:#x})");
+            return;
+        }
+        // SAFETY: a texture set up; the context is this thread's.
+        unsafe {
+            sceGxmTextureSetUAddrMode(&mut texture, CLAMP);
+            sceGxmTextureSetVAddrMode(&mut texture, CLAMP);
+            sceGxmSetYuvProfile(self.context, 0, BT601);
+        }
+        self.note("a video");
+        let source = Shot {
+            texture,
+            texels: v.planes,
+            size: v.size,
+            frame: v.frame,
+            at: v.at,
+        };
+        self.compose(&source, None, shade, overlays);
+    }
+
+    /// `source` enlarged to the screen with the `overlays` over it, handed to the display. The game's
+    /// own frames (`guest`) have their first pixels' edges filled.
+    fn compose(
+        &mut self,
+        source: &Shot,
+        guest: Option<&Guest>,
+        shade: [u8; 4],
+        overlays: &[OverlayImage],
+    ) {
         // The overlays' pictures first: their memory may have to be waited for.
         let frame = self.frame;
         for o in overlays {
@@ -1219,7 +1301,7 @@ impl Drawer {
         let last = self.now;
         self.now = (self.now + 1) % FRAMES;
         let k = self.now;
-        let size = self.target.size;
+        let size = source.frame;
         let (px, py, pw, ph) = crate::vita::place(size.0, size.1);
         let (sx, sy) = (pw as f32 / size.0 as f32, ph as f32 / size.1 as f32);
         // A rectangle of the frame's pixels on the screen, and in the target's coordinates.
@@ -1227,16 +1309,19 @@ impl Drawer {
             let (l, t) = (px as f32 + x * sx, py as f32 + y * sy);
             [l, t, l + w * sx, t + h * sy]
         };
-        let row = stride(size.0) as f32;
-        let of = |x: f32, y: f32, w: f32, h: f32| {
-            let tall = size.1 as f32;
-            [x / row, y / tall, (x + w) / row, (y + h) / tall]
-        };
+        let (row, tall) = (source.texels.0 as f32, source.texels.1 as f32);
+        let of =
+            |x: f32, y: f32, w: f32, h: f32| [x / row, y / tall, (x + w) / row, (y + h) / tall];
         if self.begin(Some(k)) {
             let (w, h) = (size.0 as f32, size.1 as f32);
             let whole = blending(None, true);
-            let picture = filtered(&self.target.texture, (pw, ph) != size);
-            if (pw, ph) != SCREEN {
+            let picture = filtered(&source.texture, (pw, ph) != size);
+            // What of the source is on the frame: its place there (it may reach over the edges).
+            let (dx, dy) = (source.at.0 as f32, source.at.1 as f32);
+            let (l, t) = (dx.max(0.0), dy.max(0.0));
+            let (sw, sh) = (source.size.0 as f32, source.size.1 as f32);
+            let (seen_w, seen_h) = ((dx + sw).min(w) - l, (dy + sh).min(h) - t);
+            if (pw, ph) != SCREEN || (seen_w, seen_h) != (w, h) {
                 self.state(Paint::Colored, whole, None, 0.0);
                 let all = [0.0, 0.0, SCREEN.0 as f32, SCREEN.1 as f32];
                 self.rectangle(SCREEN, all, [0.0; 4], 0.0, [[0, 0, 0, 255]; 2]);
@@ -1247,10 +1332,11 @@ impl Drawer {
             };
             show(self, whole, &picture);
             let white = [shade; 2];
-            self.rectangle(SCREEN, on(0.0, 0.0, w, h), of(0.0, 0.0, w, h), 0.0, white);
+            let uv = of(l - dx, t - dy, seen_w, seen_h);
+            self.rectangle(SCREEN, on(l, t, seen_w, seen_h), uv, 0.0, white);
             // What is drawn from the screen's edge on begins at the first pixel's centre: the
             // pixels before it (drawn larger) take their neighbours' colours.
-            if size != (guest.width, guest.height) {
+            if let Some(guest) = guest.filter(|g| size != (g.width, g.height)) {
                 let (ex, ey) = (
                     strip(size.0, guest.width, 1),
                     strip(size.1, guest.height, 1),
@@ -1356,6 +1442,18 @@ fn settle() {
     }
 }
 
+/// Whether the library runs (the queue below is its).
+static RUNS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Wait until every frame of the GPU's is on the screen: a frame of the processor's comes next.
+pub(crate) fn all_shown() {
+    if RUNS.load(std::sync::atomic::Ordering::Acquire) {
+        settle();
+        // SAFETY: a plain call; the library is initialised.
+        unsafe { sceGxmDisplayQueueFinish() };
+    }
+}
+
 fn work(mut drawer: Drawer) {
     loop {
         let job = {
@@ -1398,6 +1496,7 @@ impl Renderer {
                 crate::vita::priority(4);
                 match Drawer::start() {
                     Ok(d) => {
+                        RUNS.store(true, std::sync::atomic::Ordering::Release);
                         let _ = tell.send(Ok(()));
                         work(d);
                     }
@@ -1533,6 +1632,32 @@ impl Renderer {
         game: (u32, u32),
     ) -> Option<GpuPicture> {
         let size = self.holds?;
+        let guest = *guest;
+        let shade = brightness(gamma);
+        let overlays = overlays.to_vec();
+        Some(self.show(size, game, move |d| d.present(&guest, shade, &overlays)))
+    }
+
+    /// A video's picture shown, when its turn comes.
+    pub fn present_video(
+        &mut self,
+        video: Video,
+        gamma: Option<&[u16]>,
+        overlays: Vec<OverlayImage>,
+    ) -> GpuPicture {
+        let shade = brightness(gamma);
+        let size = video.frame;
+        self.show(size, size, move |d| {
+            d.present_video(video, shade, &overlays)
+        })
+    }
+
+    fn show(
+        &self,
+        size: (u32, u32),
+        game: (u32, u32),
+        job: impl FnOnce(&mut Drawer) + Send + 'static,
+    ) -> GpuPicture {
         {
             let mut q = QUEUE.lock().expect("drawing");
             while q.frames >= 2 {
@@ -1540,20 +1665,17 @@ impl Renderer {
             }
             q.frames += 1;
         }
-        let guest = *guest;
-        let shade = brightness(gamma);
-        let overlays = overlays.to_vec();
         self.later(move |d| {
-            d.present(&guest, shade, &overlays);
+            job(d);
             QUEUE.lock().expect("drawing").frames -= 1;
             DONE.notify_all();
         });
         let (_, _, width, height) = crate::vita::place(size.0, size.1);
-        Some(GpuPicture {
+        GpuPicture {
             width,
             height,
             game,
-        })
+        }
     }
 }
 

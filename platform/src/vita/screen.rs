@@ -146,6 +146,8 @@ pub fn run() -> ! {
         draw(rgba, size, unsafe {
             std::slice::from_raw_parts_mut(pixels, (SIZE.0 * SIZE.1) as usize)
         });
+        #[cfg(feature = "gpu")]
+        crate::gpu::all_shown();
         show(pixels.cast());
         next ^= 1;
     }

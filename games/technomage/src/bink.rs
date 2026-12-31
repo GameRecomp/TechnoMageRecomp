@@ -20,12 +20,13 @@ const TWO_ROWS: u32 = 0x1_6cf0;
 const TO: [u32; 2] = [0x3_f7c0, 0x3_f7c4];
 const LUMA: [u32; 2] = [0x3_f7c8, 0x3_f7cc];
 const CHROMA: [u32; 2] = [0x3_f7d0, 0x3_f7d4];
-/// The tables: a brightness's place in those below; what the first difference adds to red's place
-/// and to green's, the second to blue's and to green's; and the three colours' bits, by the sum.
+/// The tables: a brightness's place in those below; what the first difference adds to blue's place
+/// and to green's, the second to red's and to green's; and the three colours' bits, by the sum.
+/// (They are BT.601's, with the brightness from 16 to 235.)
 const OF_LUMA: u32 = 0x3_f808;
-const RED: u32 = 0x3_fc18;
+const BLUE: u32 = 0x3_fc18;
 const GREEN: [u32; 2] = [0x4_0418, 0x4_0018];
-const BLUE: u32 = 0x4_0818;
+const RED: u32 = 0x4_0818;
 const BITS: [u32; 3] = [0x3_efac, 0x3_d784, 0x3_e398];
 static BASE: AtomicU32 = AtomicU32::new(0);
 
@@ -120,12 +121,12 @@ fn convert(m: Mem, rows: &Rows) {
         .zip(y0.as_chunks::<2>().0.iter().zip(y1.as_chunks::<2>().0))
         .zip(u.iter().zip(v));
     for (((d0, d1), (l0, l1)), (&u, &v)) in rows {
-        let red = bits(BITS[0], entry(RED, u));
+        let blue = bits(BITS[0], entry(BLUE, u));
         let green = bits(BITS[1], entry(GREEN[0], u).wrapping_add(entry(GREEN[1], v)));
-        let blue = bits(BITS[2], entry(BLUE, v));
+        let red = bits(BITS[2], entry(RED, v));
         let pixel = |l: u8| {
             let y = entry(OF_LUMA, l);
-            word(red.wrapping_add(y)) | word(green.wrapping_add(y)) | word(blue.wrapping_add(y))
+            word(blue.wrapping_add(y)) | word(green.wrapping_add(y)) | word(red.wrapping_add(y))
         };
         *d0 = (pixel(l0[0]) | pixel(l0[1]) << 16).to_le_bytes();
         *d1 = (pixel(l1[0]) | pixel(l1[1]) << 16).to_le_bytes();
@@ -145,30 +146,61 @@ const CODES: u32 = 0x3_6030;
 fn expand(c: &mut Cpu) {
     let m = c.mem();
     let a: [u32; 14] = std::array::from_fn(|i| m.ld32(c.r[ESP] + 4 + 4 * i as u32));
-    // Not the transparency, the older revisions, nor pictures without colours: no video here has them.
-    const OTHERS: u32 = 0x12_8000;
-    let mine = || (a[12] | a[13]) & OTHERS == 0 && unpack(m, &a).is_some();
+    // The Vita: beside the game's thread, begun as soon as the picture's data was read.
     #[cfg(target_os = "vita")]
-    let mine = || vita::timed(0, mine);
-    if !mine() {
+    let done = vita::unpack(m, &a);
+    #[cfg(not(target_os = "vita"))]
+    let done = parts(m, &a).map(|p| {
+        // At once: the brightness is some two thirds of the work.
+        let (light, colors) = rc_hle::raster::join(p.light, p.colors);
+        mark(m, &a, &light, &colors);
+    });
+    if done.is_none() {
         return rc_runtime::dispatch::call_original(c, BASE.load(Relaxed) + EXPAND);
     }
     rc_runtime::imports::ret_stdcall(c, 0, 14);
 }
 
-fn unpack(m: Mem, a: &[u32; 14]) -> Option<()> {
+/// A picture's unpacking, in two parts that can go at once: the brightness and the colours. Each gives
+/// back which blocks change ([`mark`]).
+struct Picture<L, C> {
+    light: L,
+    colors: C,
+}
+
+/// The blocks that change, as the two parts found them, into the library's list.
+fn mark(m: Mem, a: &[u32; 14], light: &[u8], colors: &[u8]) {
+    for (i, (l, c)) in light.iter().zip(colors).enumerate() {
+        if l | c != 0 {
+            m.st8(a[4] + i as u32, 1);
+        }
+    }
+}
+
+/// (The parts hold pieces of the guest's memory, which lives as long as the program.)
+fn parts(
+    m: Mem,
+    a: &[u32; 14],
+) -> Option<
+    Picture<impl FnOnce() -> Vec<u8> + Send + 'static, impl FnOnce() -> Vec<u8> + Send + 'static>,
+> {
+    // Not the transparency, the older revisions, nor pictures without colours: no video here has them.
+    const OTHERS: u32 = 0x12_8000;
+    if (a[12] | a[13]) & OTHERS != 0 {
+        return None;
+    }
     let base = BASE.load(Relaxed);
-    let [to, before, _, _, changed, width, height, pitch, rows, data, ..] = *a;
+    let [to, before, _, _, _, width, height, pitch, rows, data, ..] = *a;
     // Pieces of the guest's memory: the library's constant tables, the data and the picture before,
     // which nothing writes meanwhile, and the new picture's planes, which are this call's.
-    let piece = |at: u32, n: usize| {
+    let piece = |at: u32, n: usize| -> Option<&'static [u8]> {
         m.piece(at, n).map(|p| {
             // SAFETY: as said above.
             unsafe { std::slice::from_raw_parts(p.cast_const(), n) }
         })
     };
     // As above; the three planes and the blocks' marks lie beside each other.
-    let own = |at: u32, n: usize| {
+    let own = |at: u32, n: usize| -> Option<&'static mut [u8]> {
         m.piece(at, n).map(|p| {
             // SAFETY: as said above.
             unsafe { std::slice::from_raw_parts_mut(p, n) }
@@ -184,7 +216,7 @@ fn unpack(m: Mem, a: &[u32; 14]) -> Option<()> {
             .ok()
     };
     let bits: [u8; 16] = piece(base + CODE_BITS, 16)?.try_into().ok()?;
-    let mut codes: [&[u8]; 16] = [&[]; 16];
+    let mut codes: [&'static [u8]; 16] = [&[]; 16];
     for (i, code) in codes.iter_mut().enumerate() {
         *code = piece(m.ld32(base + CODES + 4 * i as u32), 1 << bits[i])?;
     }
@@ -208,22 +240,29 @@ fn unpack(m: Mem, a: &[u32; 14]) -> Option<()> {
     let first = m.ld32(data);
     let part = |at: u32| piece(at, (GUEST_TOP.checked_sub(at)? as usize).min(1 << 20));
     let (light_data, color_data) = (part(data + 4)?, part(data + first)?);
-    let mut light = Plane {
-        to: own(to, large * h)?,
-        before: piece(before, large * h)?,
-        width: w,
-        height: h,
-        pitch: large,
-        changed: own(changed, large / 16 * h.div_ceil(16))?,
-        scale: 1,
-    };
+    let (light_to, light_before) = (own(to, large * h)?, piece(before, large * h)?);
     let color = |at: u32| Some((own(to + at, small * ch)?, piece(before + at, small * ch)?));
     let planes = [color(colors)?, color(colors + second)?];
-    let mut marks = vec![0u8; small / 8 * ch.div_ceil(8)];
-    // At once: the brightness is some two thirds of the work.
-    rc_hle::raster::join(
-        || plane(&mut light, light_data, &tables),
-        || {
+    let blocks = (large / 16 * h.div_ceil(16)).max(small / 8 * ch.div_ceil(8));
+    let tables = std::sync::Arc::new(tables);
+    let same = tables.clone();
+    Some(Picture {
+        light: move || {
+            let mut changed = vec![0u8; blocks];
+            let mut p = Plane {
+                to: light_to,
+                before: light_before,
+                width: w,
+                height: h,
+                pitch: large,
+                changed: &mut changed,
+                scale: 1,
+            };
+            plane(&mut p, light_data, &tables);
+            changed
+        },
+        colors: move || {
+            let mut changed = vec![0u8; blocks];
             let mut at = 0;
             for (to, before) in planes {
                 let mut p = Plane {
@@ -232,102 +271,17 @@ fn unpack(m: Mem, a: &[u32; 14]) -> Option<()> {
                     width: cw,
                     height: ch,
                     pitch: small,
-                    changed: &mut marks,
+                    changed: &mut changed,
                     scale: 2,
                 };
-                at += plane(&mut p, &color_data[at..], &tables);
+                at += plane(&mut p, &color_data[at..], &same);
             }
+            changed
         },
-    );
-    for (to, from) in light.changed.iter_mut().zip(&marks) {
-        *to |= from;
-    }
-    Some(())
+    })
 }
 
-/// The PlayStation Vita: the rows converted by another thread, and what a picture takes in the log.
+/// The PlayStation Vita: a picture unpacked beside the game's thread and shown by the GPU, which takes
+/// its planes as they are; and what a picture takes in the log.
 #[cfg(target_os = "vita")]
-mod vita {
-    use super::{convert, Rows, BASE};
-    use rc_runtime::cpu::Cpu;
-    use rc_runtime::dispatch::{call_original, hook};
-    use rc_runtime::host::Stamp;
-    use rc_runtime::mem::Mem;
-    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-    use std::sync::{Mutex, OnceLock};
-
-    /// `BinkDoFrame`, `BinkNextFrame` and `BinkCopyToBuffer`, from the library's base: measured only.
-    const DO_FRAME: u32 = 0x9930;
-    const NEXT_FRAME: u32 = 0x9e20;
-    const COPY: u32 = 0x7a60;
-
-    /// The rows of the picture being put on the screen. They are converted when it is shown, by the
-    /// screen's thread and a helper, while the library decodes the next picture (into other planes
-    /// than this one's, which it still refers to).
-    static ROWS: Mutex<Vec<Rows>> = Mutex::new(Vec::new());
-    static MEM: OnceLock<Mem> = OnceLock::new();
-
-    /// Microseconds since the last line in the log: pictures unpacked; `BinkDoFrame` (with that and
-    /// the sound); `BinkNextFrame` (the file read); `BinkCopyToBuffer`; the colours made, by the
-    /// screen's thread.
-    static TIMES: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
-
-    pub fn register(base: u32) {
-        hook(base + DO_FRAME, do_frame);
-        hook(base + NEXT_FRAME, |c| {
-            timed(2, || call_original(c, BASE.load(Relaxed) + NEXT_FRAME));
-        });
-        hook(base + COPY, |c| {
-            timed(3, || call_original(c, BASE.load(Relaxed) + COPY));
-        });
-        let _ = rc_hle::ddraw::LATE.set(late);
-    }
-
-    pub fn timed<R>(time: usize, f: impl FnOnce() -> R) -> R {
-        let start = Stamp::now();
-        let r = f();
-        TIMES[time].fetch_add((start.elapsed_ns() / 1000) as u32, Relaxed);
-        r
-    }
-
-    pub fn keep(m: Mem, rows: Rows) {
-        MEM.get_or_init(|| m);
-        // The picture before is done with first: its planes are what comes next.
-        if ROWS.lock().expect("a video's rows").is_empty() {
-            rc_platform::later::settle();
-        }
-        ROWS.lock().expect("a video's rows").push(rows);
-    }
-
-    /// The rows kept, to be converted.
-    fn late() -> Option<Box<dyn FnOnce() + Send>> {
-        let rows = std::mem::take(&mut *ROWS.lock().expect("a video's rows"));
-        let m = MEM.get().copied()?;
-        if rows.is_empty() {
-            return None;
-        }
-        Some(Box::new(move || {
-            let (a, b) = rows.split_at(rows.len() / 2);
-            let all = |rows: &[Rows]| rows.iter().for_each(|r| convert(m, r));
-            timed(4, || rc_hle::raster::join(|| all(a), || all(b)));
-        }))
-    }
-
-    /// The log says for each 100 pictures (the first 1500 of a run) what a picture took.
-    fn do_frame(c: &mut Cpu) {
-        static PICTURES: AtomicU32 = AtomicU32::new(0);
-        static SINCE: Mutex<Option<Stamp>> = Mutex::new(None);
-        timed(1, || call_original(c, BASE.load(Relaxed) + DO_FRAME));
-        let n = PICTURES.fetch_add(1, Relaxed) + 1;
-        if n % 100 == 0 && n <= 1500 {
-            let last = SINCE.lock().expect("a video's time").replace(Stamp::now());
-            let whole = last.map_or(0, |s| s.elapsed_ns() / 1000) as f32 / 100_000.0;
-            let [unpacked, frame, next, copied, colors] =
-                std::array::from_fn(|i| TIMES[i].swap(0, Relaxed) as f32 / 100_000.0);
-            eprintln!(
-                "vita: videos: {n} pictures, one in {whole:.1} ms: unpacked {unpacked:.1}, with \
-                 the sound {frame:.1}, read {next:.1}, copied {copied:.1}, colours {colors:.1}"
-            );
-        }
-    }
-}
+mod vita;

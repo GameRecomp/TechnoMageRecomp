@@ -990,6 +990,38 @@ fn fill_screen(x: u32, y: u32, w: u32, h: u32, sw: u32, sh: u32) -> (u32, u32, u
 pub static LATE: std::sync::OnceLock<fn() -> Option<Box<dyn FnOnce() + Send>>> =
     std::sync::OnceLock::new();
 
+/// A video's picture for the GPU (the Vita's, `bink.rs` of the game's crate): where its first pixel
+/// would be in the primary surface, and the rest of [`rc_platform::gpu::Video`].
+#[cfg(all(feature = "gpu", target_os = "vita"))]
+pub struct VideoPicture {
+    pub to: u32,
+    pub planes: (u32, u32),
+    pub size: (u32, u32),
+    pub write: Box<dyn FnOnce(&mut [u8]) + Send>,
+}
+
+/// The picture of the video playing, if the GPU is to show it: it is never in the surface (the game
+/// makes that black before and after a video).
+#[cfg(all(feature = "gpu", target_os = "vita"))]
+pub static VIDEO: std::sync::OnceLock<fn() -> Option<VideoPicture>> = std::sync::OnceLock::new();
+
+/// The part `(x, y, w, h)` of the primary surface `s` shown with the video's picture on it.
+#[cfg(all(feature = "gpu", target_os = "vita"))]
+fn present_video(s: &Surface, (x, y, w, h): (u32, u32, u32, u32)) -> bool {
+    let Some(v) = VIDEO.get().and_then(|f| f()) else {
+        return false;
+    };
+    let from = v.to.wrapping_sub(s.buf);
+    let (row, column) = (from / s.pitch, from % s.pitch / 2);
+    crate::d3d::show_video(rc_platform::gpu::Video {
+        planes: v.planes,
+        size: v.size,
+        at: (column as i32 - (s.ox + x) as i32, row as i32 - y as i32),
+        frame: (w, h),
+        write: v.write,
+    })
+}
+
 /// What is still to be written, written now, before anything else touches a surface.
 #[cfg(target_os = "vita")]
 fn settle_late() {
@@ -1003,6 +1035,10 @@ fn settle_late() {
 /// the picture `p` of it. False when there is nothing left to write.
 #[cfg(target_os = "vita")]
 fn present_late(m: Mem, s: &Surface, p: (u32, u32, u32, u32)) -> bool {
+    #[cfg(feature = "gpu")]
+    if present_video(s, p) {
+        return true;
+    }
     let Some(write) = LATE.get().and_then(|f| f()) else {
         return false;
     };

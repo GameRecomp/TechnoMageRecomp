@@ -513,6 +513,20 @@ mod batch {
         true
     }
 
+    #[cfg(target_os = "vita")]
+    pub fn show_video(video: rc_platform::gpu::Video) -> bool {
+        let mut guard = RENDERER.lock().expect("renderer");
+        let Some(Some(r)) = guard.as_mut() else {
+            return false;
+        };
+        let overlays = rc_platform::fps::overlay_image(video.frame.0, video.frame.1);
+        let gamma = crate::small::gamma_ramp();
+        let pic = r.present_video(video, gamma.as_deref(), overlays.into_iter().collect());
+        drop(guard);
+        rc_platform::submit_gpu_frame(pic);
+        true
+    }
+
     /// A surface's pixels moved or went away: what the GPU held of them is forgotten.
     pub fn forget(buf: u32) {
         let mut res = RESIDENT.lock().expect("resident");
@@ -520,6 +534,18 @@ mod batch {
             *res = None;
         }
     }
+}
+
+/// Whether the GPU can show a video's pictures (the Vita).
+#[cfg(all(feature = "gpu", target_os = "vita"))]
+pub fn shows_videos() -> bool {
+    batch::available()
+}
+
+/// A video's picture shown by the GPU (the Vita), the frame rate over it.
+#[cfg(all(feature = "gpu", target_os = "vita"))]
+pub fn show_video(video: rc_platform::gpu::Video) -> bool {
+    batch::show_video(video)
 }
 
 /// Native resolution (`rc_platform::render`): a render target the size of the screen is drawn

@@ -48,7 +48,9 @@ pub use web::{read_present, Renderer};
 #[cfg(target_os = "vita")]
 mod vita;
 #[cfg(target_os = "vita")]
-pub use vita::{holds_texture, read_present, Renderer};
+pub(crate) use vita::all_shown;
+#[cfg(target_os = "vita")]
+pub use vita::{holds_texture, read_present, Renderer, Video};
 
 /// The GPU the window draws with (Bevy's device), shared with the renderer so the frame it draws
 /// is shown without leaving the GPU.
