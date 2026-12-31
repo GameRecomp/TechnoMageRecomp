@@ -1130,7 +1130,7 @@ pub fn on_whole_width<R>(f: impl FnOnce() -> R) -> R {
 }
 
 /// Where a pre-transformed vertex (x, y and depth) is drawn instead, if elsewhere.
-pub type Place = Box<dyn Fn([f32; 3]) -> Option<[f32; 2]> + Send>;
+pub type Place = Box<dyn Fn([f32; 3]) -> Option<[f32; 3]> + Send>;
 
 /// Where vertices go, and the depth at which is filled what lies open beside the draws one of
 /// them is in (`rc_platform::gpu::Draw::fill`).
@@ -1156,9 +1156,10 @@ fn place(fvf: u32, vertices: &mut [u8]) -> Option<f32> {
     let mut any = false;
     for v in vertices.chunks_exact_mut(fvf_stride(fvf) as usize) {
         let at = [0, 4, 8].map(|o| f32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]));
-        if let Some([x, y]) = by(at) {
+        if let Some([x, y, z]) = by(at) {
             v[..4].copy_from_slice(&x.to_le_bytes());
             v[4..8].copy_from_slice(&y.to_le_bytes());
+            v[8..12].copy_from_slice(&z.to_le_bytes());
             any = true;
         }
     }

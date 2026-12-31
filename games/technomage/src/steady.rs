@@ -216,6 +216,8 @@ struct Frame {
     /// The characters' pictures: the arena's part their primitives are in, and how they are moved;
     /// the last character's and the hero's.
     characters: Vec<((u32, u32), Moved)>,
+    /// The last three points projected at once: where they are and the pixels the game has.
+    corners: Option<[Corner; 3]>,
     last: Option<Moved>,
     hero: Option<Moved>,
     /// The last frame's places: their memory is used again.
@@ -275,12 +277,12 @@ impl Frame {
         [row(0), row(1), row(2)]
     }
 
-    /// Keep a point the game projected to pixel (x, y).
-    fn note(&mut self, from: [i32; 3], x: i16, y: i16) {
+    /// Keep a point the game projected to pixel (x, y). Where it is on the screen, if that is known.
+    fn note(&mut self, from: [i32; 3], x: i16, y: i16) -> Option<[f32; 2]> {
         let at = self.seen(from);
         // Behind the camera the game's result is no place.
         if at[2] < 1.0 {
-            return;
+            return None;
         }
         let lens = self.lenses.len() - 1;
         let (by, [px, py]) = (self.lenses[lens].scale, self.lenses[lens].place(at));
@@ -291,13 +293,15 @@ impl Frame {
         let sum: i32 = from.iter().map(|v| v.abs()).sum();
         let cut = 1.0 + sum as f32 / 8192.0;
         let off = 1.0 + cut * (by + fx.abs().max(fy.abs())) / at[2];
-        if (px - fx).abs() <= off && (py - fy).abs() <= off {
-            self.points.push(Point {
-                pixel: pixel(x, y),
-                at,
-                lens: lens as u32,
-            });
+        if (px - fx).abs() > off || (py - fy).abs() > off {
+            return None;
         }
+        self.points.push(Point {
+            pixel: pixel(x, y),
+            at,
+            lens: lens as u32,
+        });
+        Some([px, py])
     }
 }
 
@@ -326,22 +330,98 @@ fn registers(m: Mem) -> Registers {
     (matrix, rest)
 }
 
+/// (`fourth`: a point that is a quad's fourth corner.)
 #[inline(always)]
-fn note(m: Mem, points: &[[i32; 3]]) {
+fn note(m: Mem, points: &[[i32; 3]], fourth: bool) {
     if rc_platform::render::steady() {
-        note_places(m, points);
+        note_places(m, points, fourth);
     }
 }
 
-fn note_places(m: Mem, points: &[[i32; 3]]) {
+fn note_places(m: Mem, points: &[[i32; 3]], fourth: bool) {
     let mut frame = FRAME.lock().expect("places");
     let frame = frame.get_or_insert_with(Frame::default);
     frame.set(registers(m));
-    for (&from, to) in points.iter().zip(PLACES) {
+    let mut corners = [None; 3];
+    for ((&from, to), corner) in points.iter().zip(PLACES).zip(&mut corners) {
         let to = m.ld32(to);
-        frame.note(from, m.ld16(to) as i16, m.ld16(to + 2) as i16);
+        let pixel = [m.ld16(to) as i16, m.ld16(to + 2) as i16];
+        let at = frame.note(from, pixel[0], pixel[1]);
+        *corner = at.map(|at| Corner { at, pixel });
+    }
+    let moved = match (corners, frame.corners) {
+        // Three at once are a triangle, or a quad's first; its fourth makes the other one with the last two.
+        ([Some(a), Some(b), Some(c)], _) => {
+            let mut all = [a, b, c];
+            let moved = face(&mut all, 0..3);
+            frame.corners = Some(all);
+            moved
+        }
+        ([Some(d), None, None], Some([_, b, c])) if fourth => {
+            frame.corners = None;
+            face(&mut [d, b, c], 0..1)
+        }
+        _ => {
+            frame.corners = None;
+            None
+        }
+    };
+    if let Some((i, to)) = moved {
+        // It is found by its pixel when it is drawn: known at the new one, too.
+        let at = frame.points.len() - points.len() + i;
+        let mut point = frame.points[at];
+        point.pixel = pixel(to[0], to[1]);
+        frame.points.push(point);
+        let place = m.ld32(PLACES[i]);
+        m.st16(place, to[0] as u16);
+        m.st16(place + 2, to[1] as u16);
     }
 }
+
+/// A corner: where it is on the screen, and the pixel the game put it on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Corner {
+    at: [f32; 2],
+    pixel: [i16; 2],
+}
+
+/// The game draws a triangle if it is turned towards the camera, which it tells by its corners' pixels:
+/// of one a pixel or two thin, a twig's, now the front and now the back as the camera moves. If the
+/// pixels have it the other way round than the corners are, the one of `may` that has the shortest
+/// way is put on another pixel: which, and where.
+fn face(corners: &mut [Corner; 3], may: std::ops::Range<usize>) -> Option<(usize, [i16; 2])> {
+    let turn = |p: [[f32; 2]; 3]| {
+        let [a, b, c] = p;
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    };
+    let of = |c: &[Corner; 3]| turn(c.map(|c| c.pixel.map(f32::from)));
+    let right = turn(corners.map(|c| c.at));
+    let is = of(corners);
+    // (Neither: so thin that nothing of it is seen.)
+    if right.abs() < 0.01 || is * right > 0.0 || is.abs() > MOST_TURNED {
+        return None;
+    }
+    let mut best: Option<(f32, usize, [i16; 2])> = None;
+    for i in may {
+        for (dx, dy) in (-2..=2).flat_map(|y| (-2..=2).map(move |x| (x, y))) {
+            let mut c = *corners;
+            let Corner { at, pixel } = &mut c[i];
+            *pixel = [pixel[0].saturating_add(dx), pixel[1].saturating_add(dy)];
+            let far = (f32::from(pixel[0]) - at[0]).powi(2) + (f32::from(pixel[1]) - at[1]).powi(2);
+            let to = *pixel;
+            if of(&c) * right > 0.0 && best.is_none_or(|b| far < b.0) {
+                best = Some((far, i, to));
+            }
+        }
+    }
+    let (_, i, to) = best?;
+    corners[i].pixel = to;
+    Some((i, to))
+}
+
+/// Twice the area of a triangle whose corners' rounding may have turned it, at most: some hundred
+/// pixels long, and one or two off.
+const MOST_TURNED: f32 = 4000.0;
 
 /// The game's projection of its points (as `points` read them).
 #[inline(always)]
@@ -370,7 +450,7 @@ pub fn project_one(c: &mut Cpu) {
     if far {
         put(m, &p);
     }
-    note(m, &p);
+    note(m, &p, fourth);
 }
 
 pub fn project_three(c: &mut Cpu) {
@@ -388,7 +468,7 @@ pub fn project_three(c: &mut Cpu) {
     if far {
         put(m, &p);
     }
-    note(m, &p);
+    note(m, &p, false);
 }
 
 // --- The level's far corners ---------------------------------------------------------------------
@@ -593,6 +673,10 @@ struct Places {
 /// agree.
 const POLYGON: f32 = 400.0;
 
+/// A corner's distance as the game has it and as it is differ by no more than this: what the cut off
+/// matrices make at the screen's sides, and the step.
+const SAME: f32 = 28.0;
+
 impl Places {
     /// Points within `WELD` of each other (and of ones within it of them) are put in their
     /// middle. Nothing is sorted: each point is compared with those before it in its square of
@@ -677,10 +761,10 @@ impl Places {
         self.chains.push(pixel);
     }
 
-    /// The place of a corner at pixel (x, y) of a primitive about `distance` away.
-    fn of(&self, x: i16, y: i16, distance: f32) -> Option<[f32; 2]> {
+    /// The place of a corner at pixel (x, y) of a primitive about `distance` away, and its distance.
+    fn of(&self, x: i16, y: i16, distance: f32) -> Option<[f32; 3]> {
         let pixel = pixel(x, y);
-        let mut best: Option<(f32, [f32; 2])> = None;
+        let mut best: Option<(f32, [f32; 3])> = None;
         for i in self.chains.of(pixel) {
             if self.points[i].pixel != pixel {
                 continue;
@@ -690,8 +774,12 @@ impl Places {
             if i >= self.characters {
                 off += POLYGON;
             }
+            // The game has distances in steps of four units: two sides of a twig, nearer to each other,
+            // showed through each other in turn. Not one that is more off than the rounding makes it, nor a
+            // character's.
+            let far = if off <= SAME { far } else { distance };
             if best.is_none_or(|b| off < b.0) {
-                best = Some((off, [x, y]));
+                best = Some((off, [x, y, far]));
             }
         }
         best.map(|b| b.1)
@@ -735,7 +823,11 @@ pub fn draw(
             if z < world || x != x.trunc() || y != y.trunc() {
                 return None;
             }
-            of.of(x as i16, y as i16, (z - near) * per)
+            let distance = (z - near) * per;
+            let [x, y, far] = of.of(x as i16, y as i16, distance)?;
+            // (As it was, to the bit, where nothing better is known.)
+            let z = if far == distance { z } else { far / per + near };
+            Some([x, y, z])
         }),
         fill,
         draw,
@@ -775,6 +867,11 @@ mod tests {
         p
     }
 
+    /// Where on the screen the corner at a pixel is.
+    fn on(p: &Places, x: i16, y: i16, distance: f32) -> Option<[f32; 2]> {
+        p.of(x, y, distance).map(|[x, y, _]| [x, y])
+    }
+
     fn on_screen(p: &Point) -> (i16, i16) {
         (p.pixel as i16, (p.pixel >> 16) as i16)
     }
@@ -800,6 +897,46 @@ mod tests {
             seen([9000, 4000, 20000], a, middle),
             seen([-9000, 4000, -20000], b, middle)
         );
+    }
+
+    #[test]
+    fn a_corner_has_its_own_distance() {
+        // The two sides of a twig, a step of the game's apart at most.
+        let (front, back) = (point([10.2, 10.0, 3001.0]), point([40.0, 10.0, 3003.0]));
+        let places = places(&[front, back]);
+        for p in [front, back] {
+            let (x, y) = on_screen(&p);
+            assert_eq!(places.of(x, y, 3000.0).map(|p| p[2]), Some(p.at[2]));
+        }
+        // Of a primitive elsewhere at that pixel it stays the game's.
+        let (x, y) = on_screen(&front);
+        assert_eq!(places.of(x, y, 2900.0).map(|p| p[2]), Some(2900.0));
+    }
+
+    #[test]
+    fn a_thin_face_is_turned_as_it_is() {
+        let corner = |x: f32, y: f32| Corner {
+            at: [x, y],
+            pixel: [x as i16, y as i16],
+        };
+        // A twig's side, a tenth of a pixel wide: on whole pixels it is not turned at all.
+        let thin = [corner(10.1, 10.0), corner(40.9, 50.1), corner(10.9, 10.9)];
+        let turn = |c: [Corner; 3], p: fn(&Corner) -> [f32; 2]| {
+            let [a, b, c] = [p(&c[0]), p(&c[1]), p(&c[2])];
+            (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        };
+        let (at, pixels) = (|c: &Corner| c.at, |c: &Corner| c.pixel.map(f32::from));
+        assert!(turn(thin, at) * turn(thin, pixels) <= 0.0);
+        let mut now = thin;
+        let (i, to) = face(&mut now, 0..3).expect("a corner moved");
+        assert!(turn(now, at) * turn(now, pixels) > 0.0);
+        assert!((0..2).all(|k| (thin[i].pixel[k] - to[k]).abs() <= 2));
+        // Only the fourth of a quad may move: the others are drawn with by now.
+        let mut now = thin;
+        assert!(face(&mut now, 0..1).is_none_or(|(i, _)| i == 0));
+        // A wide one stays.
+        let mut wide = [corner(0.5, 0.5), corner(50.5, 0.5), corner(0.5, 50.5)];
+        assert_eq!(face(&mut wide, 0..3), None);
     }
 
     #[test]
@@ -835,7 +972,7 @@ mod tests {
                 distance: 3000.0,
             },
         );
-        let at = places.of(x + 20, y, 2990.0);
+        let at = on(&places, x + 20, y, 2990.0);
         assert_eq!(at, Some([f32::from(x) + 20.25, f32::from(y) - 0.5]));
         // On a pixel with the ground's corner both go with that: no gap in the ground.
         places.add(
@@ -845,9 +982,9 @@ mod tests {
                 distance: 3000.0,
             },
         );
-        assert_eq!(places.of(x, y, 3100.0), Some(LENS.place(ground.at)));
+        assert_eq!(on(&places, x, y, 3100.0), Some(LENS.place(ground.at)));
         // But not with what lies far behind.
-        assert_ne!(places.of(x, y, 2000.0), None);
+        assert_ne!(on(&places, x, y, 2000.0), None);
         places.add(
             [x, y],
             Moved {
@@ -856,7 +993,7 @@ mod tests {
             },
         );
         assert_eq!(
-            places.of(x, y, 1500.0),
+            on(&places, x, y, 1500.0),
             Some([f32::from(x) + 0.25, f32::from(y) - 0.5])
         );
     }
@@ -872,11 +1009,11 @@ mod tests {
         let places = places(&[a, b, far, a]);
         let of = |p: &Point| {
             let (x, y) = on_screen(p);
-            places.of(x, y, p.at[2]).expect("its place")
+            on(&places, x, y, p.at[2]).expect("its place")
         };
         assert_eq!(of(&a), of(&b));
         assert_eq!(of(&far), LENS.place(far.at));
-        assert_eq!(places.of(5, 5, 4768.0), None);
+        assert_eq!(on(&places, 5, 5, 4768.0), None);
         assert_eq!(places.points.len(), 3, "each point once");
     }
 
@@ -886,8 +1023,8 @@ mod tests {
         assert_eq!(near.pixel, far.pixel);
         let places = places(&[far, near]);
         let (x, y) = on_screen(&near);
-        assert_eq!(places.of(x, y, 2100.0), Some(LENS.place(near.at)));
-        assert_eq!(places.of(x, y, 4700.0), Some(LENS.place(far.at)));
+        assert_eq!(on(&places, x, y, 2100.0), Some(LENS.place(near.at)));
+        assert_eq!(on(&places, x, y, 4700.0), Some(LENS.place(far.at)));
     }
 
     /// The squares find what comparing every point with every other finds.

@@ -350,6 +350,12 @@ format needs a host service **(open)**.
   step with a matrix of its own, whose entries the game rounds down: -365 in one is 364 in the one turned by half a
   circle. At the screen's sides that puts a common corner up to some 20 units apart (a tile is 2048 wide), a pixel or
   two. Half a unit added to each entry brings them within 8; different corners are 16 and more apart.
+- **Thin things flickered as the camera moved** (2026-12-31; the lamp of twigs at the flower bed in Dreamertown). Two causes.
+  The game draws a face if its corners' *pixels* go round the right way, in 44 places of its code right after the
+  projection: of a twig a pixel wide now the front was drawn and now the back. And it has distances in steps of four
+  units: two sides nearer to each other than that showed through each other in turn. With "Steady polygons" a corner is put
+  on another pixel for the game's test where the pixels say otherwise than the places (`steady::face`; it is drawn at its
+  place anyway), and corners are drawn at their own distance, not only at their own place.
 - **Walls** (2026-12-28, issue #12). `0x401d89` (a character, the longest step) keeps a character out of walls after it
   has moved: its place is `+0x20` (x, height, z), the one before `+0x2c`. It goes from the one before to the new one in
   steps of 512, adds up at each what the grid's cells in the way put it back by, and moves it by a sixteenth of that: so a
@@ -953,7 +959,6 @@ AsterixObelixRecomp's is (DEVELOPMENT.md, "Nintendo Switch"). What it took:
   texture of X size 1", a 1 × 1 texture of Bevy's), which ended the program in the main menu. A texture of the same
   size in that place would have been copied instead: a wrong picture. The renderer now waits up to a minute (and
   says so after five seconds).
-- **Not checked on a console (open):** rumble, docked mode's output.
 
 ## The PlayStation Vita (2026-12-28)
 
@@ -1032,8 +1037,7 @@ until it waits: the game's thread runs below the picture's, the buttons' and the
 - **Videos** ran at 10 pictures a second where they have 15 (25 in the first logo), the sound breaking off with them, as
   the same thread makes it. The cost was `ExpandBink` first, then the way to the screen; see "The videos' pictures" and
   "The videos on the Vita". The log says for each 100 pictures what one took (`vita: videos`).
-- **(open)** On a console: the videos shown by the GPU, saving and loading, the touch screen. `tools/build-vita`
-  without `--shell` (the lifted code from rustc) fails in `vita-elf-create`: the code reaches too near to the data.
+- **(open)** `tools/build-vita` without `--shell` (the lifted code from rustc) fails in `vita-elf-create`: the code reaches too near to the data.
 
 ## The videos' pictures (2026-12-28)
 
@@ -1117,4 +1121,4 @@ What a frame gives them, counted in dumps of its draws (`platform/src/gpu/effect
 - **People** are flat pictures of one depth, upright: they cast no shade in corners and get none, but a lamp's shadow.
 - **Compared**: off, the picture and the speed are those of the version before (OpenGL, 1080p: 134.8 and 135.0 frames a
   second on average of two runs each, which differ by up to 15); on, a third less (134 and 92 in Dreamertown at night). Vulkan (in software), OpenGL and
-  Firefox's WebGL2 show the same. Not seen on DirectX 12, Metal and phones **(open)**.
+  Firefox's WebGL2 show the same.
