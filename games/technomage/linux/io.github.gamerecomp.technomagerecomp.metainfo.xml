@@ -262,6 +262,13 @@
           <li xml:lang="es">Todos los sistemas: menos trabajo para el procesador cuando el juego dibuja</li>
           <li xml:lang="nl">Alle systemen: minder werk voor de processor als het spel tekent</li>
           <li xml:lang="cs">Všechny systémy: méně práce pro procesor, když hra kreslí</li>
+          <li>The hero stands still at walls and trees, and thin things no longer flicker as the camera moves</li>
+          <li xml:lang="de">Der Held steht an Wänden und Bäumen still, und dünne Dinge flackern nicht mehr, wenn sich die Kamera bewegt</li>
+          <li xml:lang="fr">Le héros ne tremble plus contre les murs et les arbres, et les objets fins ne scintillent plus quand la caméra bouge</li>
+          <li xml:lang="it">L'eroe sta fermo contro pareti e alberi, e le cose sottili non sfarfallano più quando la telecamera si muove</li>
+          <li xml:lang="es">El héroe se queda quieto ante paredes y árboles, y las cosas finas ya no parpadean cuando se mueve la cámara</li>
+          <li xml:lang="nl">De held staat stil bij muren en bomen, en dunne dingen flikkeren niet meer als de camera beweegt</li>
+          <li xml:lang="cs">Hrdina stojí klidně u zdí a stromů a tenké věci už neblikají, když se kamera pohybuje</li>
         </ul>
       </description>
     </release>

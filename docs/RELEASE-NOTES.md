@@ -2,26 +2,28 @@
 
 ## v1.1.1 (2026-12-31)
 
-The PlayStation Vita version is faster, in the game and in its videos.
+The PlayStation Vita version is faster, in the game and in its videos, and the picture is calmer everywhere.
 Convert your game again with the new converter (the converter page's player does so by itself); saved games and settings
 stay where they are.
 
 ### Changed
 
-- **PlayStation Vita, the game**: a frame takes the processor a fifth to a third less work, and there are more
-  frames a second where there were some 25.
+- **PlayStation Vita, the game**: a frame takes the processor a fifth to a third less work, and there are more frames a
+  second where there were some 25.
 - **PlayStation Vita, the videos**: the console's GPU makes their colours and their size, half of the work the processor
-  had with a picture, and the next picture is unpacked while the one before is seen. They keep up with
-  their 15 pictures a second (25 in the first logo).
+  had with a picture, and the next picture is unpacked while the one before is seen. They keep up with their 15 pictures a
+  second (25 in the first logo).
 - **Every system**: handing the game's drawing to the GPU takes the processor less time. The pictures are the same.
 
 ### Fixed
 
-- **Thin things flickered while the camera moved**, the lamps of twigs in Dreamertown for one: now their front was seen and
-  now their back. With "Steady polygons", too.
 - **The hero still trembled at some walls and things** (#12), at a tree in Dreamertown for one: at jagged corners he was
-  drawn a pixel or three to one side and the other in turn, and on uneven ground up and down. He stands still there now, too. It goes with
-  "Steady polygons" ("Refine graphics", on by default; off by default on the PlayStation Vita).
+  drawn a pixel or three to one side and the other in turn, and on uneven ground up and down. He stands still there now,
+  too.
+- **Thin things flickered while the camera moved**, the lamps of twigs in Dreamertown for one: now their front was seen and
+  now their back.
+
+Both go with "Steady polygons" ("Refine graphics", on by default; off by default on the PlayStation Vita).
 
 ## v1.1.0 (2026-12-29)
 
