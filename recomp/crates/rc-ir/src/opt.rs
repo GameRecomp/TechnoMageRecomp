@@ -271,7 +271,8 @@ fn flags_at_end(stmts: &[S], want: &BTreeSet<Flag>) -> Option<HashMap<Flag, E>> 
         let later = stmts[i + 1..]
             .iter()
             .fold(Fx::default(), |a, s| a.union(writes(s)));
-        if rd.hit_by(later) || later.flags & flag_bit(f) != 0 {
+        // (Nor may it read the flag it sets: after it, that is the new one.)
+        if rd.hit_by(later) || (later.flags | rd.flags) & flag_bit(f) != 0 {
             return None;
         }
         out.insert(f, e.clone());
@@ -968,6 +969,30 @@ mod tests {
             assert!(f.insns[0].stmts.is_empty(), "{:?}", f.insns[0].stmts);
             assert_eq!(f.insns[0].term, Term::Branch(want, 0x20));
         }
+    }
+
+    #[test]
+    fn a_comparison_that_reads_its_flag_is_not_repeated() {
+        // `Cf = eax < Cf`, then a jump if it is set: after it, `Cf` is the new one.
+        let old = E::Flag(Flag::Cf).zext(W::B32);
+        let less = E::bin(B::Ult, W::B32, E::Reg(Reg::d(EAX)), old);
+        let mut f = func(
+            vec![
+                insn(
+                    0x10,
+                    3,
+                    vec![S::SetFlag(Flag::Cf, less.clone())],
+                    Term::Next,
+                ),
+                insn(0x13, 2, vec![], Term::Branch(E::Flag(Flag::Cf), 0x20)),
+                insn(0x15, 1, vec![], Term::Ret(0)),
+                insn(0x20, 1, vec![], Term::Ret(0)),
+            ],
+            vec![0x10, 0x15, 0x20],
+        );
+        optimize(&mut f, |_| false, true);
+        assert_eq!(f.insns[0].stmts, vec![S::SetFlag(Flag::Cf, less)]);
+        assert_eq!(f.insns[1].term, Term::Branch(E::Flag(Flag::Cf), 0x20));
     }
 
     #[test]
