@@ -112,10 +112,16 @@ pub fn points<const N: usize>(c: &mut Cpu, points: &[[i32; 3]; N]) {
         }
         let distance = at[2].clamp(1, FARTHEST);
         distances[i] = distance;
-        // (The processor divides no integers; doubles hold both and the quotient.)
-        let distance = f64::from(distance);
-        let x = f64::from(twice.wrapping_mul(at[0])) / distance;
-        let y = f64::from(twice.wrapping_mul(at[1])) / distance;
+        // (The processor divides no integers, and doubles in 25 cycles: once for both. The inverse is a
+        // little off, by far less than a quarter of 1 / `distance`. So a quarter is put on the number
+        // divided, away from 0: a whole quotient stays above its number, and none gets to the next.)
+        let inverse = 1.0 / f64::from(distance);
+        let over = |v: i32| {
+            let v = f64::from(v);
+            (v + 0.25f64.copysign(v)) * inverse
+        };
+        let x = over(twice.wrapping_mul(at[0]));
+        let y = over(twice.wrapping_mul(at[1]));
         // SAFETY: numbers that fit: at most as large as the 32 bits divided.
         let (x, y) = unsafe { (x.to_int_unchecked::<i32>(), y.to_int_unchecked::<i32>()) };
         let x = x.wrapping_add(centre[0]) as u32 & 0xffff;

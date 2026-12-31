@@ -17,6 +17,8 @@ mod icons;
 mod manual;
 mod patches;
 #[cfg(target_arch = "arm")]
+mod primitives;
+#[cfg(target_arch = "arm")]
 mod project;
 mod race;
 mod saves;
@@ -259,6 +261,8 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     rc_runtime::vfs::init(dir, user_dir());
     rc_hle::register_all();
     patches::register();
+    #[cfg(target_arch = "arm")]
+    primitives::register();
     if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
         rc_runtime::imports::set_trace(true);
     }

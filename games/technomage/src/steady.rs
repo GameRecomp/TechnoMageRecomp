@@ -363,11 +363,9 @@ pub fn project_one(c: &mut Cpu) {
     let mut p = points::<1>(m);
     let game = p;
     let fourth = m.ld32(c.r[ESP]) == FOURTH_RETURN;
-    let far = fourth && IN_LEVEL.load(Relaxed) && {
-        let before = p;
-        p[0] = beside(p[0], LAST.each_ref().map(|v| v.load(Relaxed)));
-        p != before
-    };
+    let far = fourth
+        && IN_LEVEL.load(Relaxed)
+        && beside(&mut p[0], LAST.each_ref().map(|v| v.load(Relaxed)));
     original(c, PROJECT_ONE, &game);
     if far {
         put(m, &p);
@@ -417,16 +415,20 @@ pub fn level(f: impl FnOnce()) {
 /// What an `i16` too small for its value is off by.
 const ROUND: i32 = 1 << 16;
 
-/// `p`, as near to `to` as it can be meant (along the ground: x and z).
-fn beside(mut p: [i32; 3], to: [i32; 3]) -> [i32; 3] {
+/// `p` put as near to `to` as it can be meant (along the ground: x and z); whether it moved.
+#[inline(always)]
+fn beside(p: &mut [i32; 3], to: [i32; 3]) -> bool {
+    let mut moved = false;
     for k in [0, 2] {
         if p[k] - to[k] >= ROUND / 2 {
             p[k] -= ROUND;
+            moved = true;
         } else if p[k] - to[k] < -ROUND / 2 {
             p[k] += ROUND;
+            moved = true;
         }
     }
-    p
+    moved
 }
 
 /// A triangle's corners as they are meant, if one came out on the other side: no piece of a level
@@ -806,7 +808,9 @@ mod tests {
         let mut p = [[30_000, 0, 5], [31_500, 8, 5], [-32_000, 0, 5]];
         assert!(together(&mut p));
         assert_eq!(p, [[30_000, 0, 5], [31_500, 8, 5], [33_536, 0, 5]]);
-        assert_eq!(beside([-32_100, 1, 7], p[0]), [33_436, 1, 7]);
+        let mut fourth = [-32_100, 1, 7];
+        assert!(beside(&mut fourth, p[0]));
+        assert_eq!(fourth, [33_436, 1, 7]);
         // At the left one, along the other axis.
         let mut p = [[0, 0, 32_700], [0, 0, -31_000], [0, 0, -32_500]];
         assert!(together(&mut p));
@@ -814,7 +818,9 @@ mod tests {
         // Around the camera: nothing is off.
         let mut p = [[-2048, 0, 2048], [2048, 0, 2048], [0, 0, -2048]];
         assert!(!together(&mut p));
-        assert_eq!(beside(p[0], p[1]), p[0]);
+        let mut fourth = p[0];
+        assert!(!beside(&mut fourth, p[1]));
+        assert_eq!(fourth, p[0]);
     }
 
     #[test]
