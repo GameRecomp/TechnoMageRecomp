@@ -1,5 +1,20 @@
 # Release notes
 
+## v1.1.1 (not released yet)
+
+The PlayStation Vita version is faster, in the game and in its videos.
+Convert your game again with the new converter (the converter page's player does so by itself); saved games and settings
+stay where they are.
+
+### Changed
+
+- **PlayStation Vita, the game**: a frame takes the processor a fifth to a third less work, so that places that fell to
+  some 25 frames a second should stay at 30 or more.
+- **PlayStation Vita, the videos**: the console's GPU makes their colours and their size, half of the work the processor
+  had with a picture, and the next picture is unpacked while the one before is seen. They should no longer fall behind
+  their 15 pictures a second (25 in the first logo).
+- **Every system**: handing the game's drawing to the GPU takes the processor less time. The pictures are the same.
+
 ## v1.1.0 (2026-12-29)
 
 The hero stands still at walls, the graphics can be extended with effects of today, and there is a first version for the

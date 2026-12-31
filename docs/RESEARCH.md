@@ -1009,6 +1009,24 @@ until it waits: the game's thread runs below the picture's, the buttons' and the
   comparison joined with its jump, x87 and divisions without helpers), the game's two functions that project corners in
   Rust (`project.rs`, 14 million calls compared), the drawing and the videos' colours on threads of their own, copies in
   one piece, and "Steady polygons" off by default.
+- **From 25 frames a second to 30** (2026-12-31). The count above was one place in Dreamertown; others took 7.6 to 8.1
+  million instructions a frame, 37 to 40 ms. Counted from frame 1750 to 1950 of a scripted run, before and after:
+
+  | World, stage | before | after | at 2.2 cycles each |
+  |---|---|---|---|
+  | 2, 1 | 7.87 million | 5.68 | 28 ms |
+  | 1, 12 | 8.10 | 5.82 | 29 ms |
+  | 4, 4 | 7.58 | 4.78 | 24 ms |
+  | 7, 5 | 7.74 | 6.16 | 31 ms |
+
+  - Direct3D's state was copied for each of some 130 draws as nine trees: flat now (`d3d::Params`), and kept while the game
+    sets states to what they are. With fewer lookups of surfaces some 1.3 million, on every system.
+  - The game makes Direct3D's vertices of its PlayStation primitives (the table at `0x5816e8`, a function for each kind)
+    with a division for each coordinate, 1,650 instructions a quad. The four commonest kinds are done in Rust
+    (`primitives.rs`, on 32-bit ARM): 6.5 million primitives compared, the same to the bit.
+  - The generator keeps the host address of what a register points at for the accesses around it (`[esp+24]` was two
+    instructions each time), and masks no value that only its low bits are taken of: a seventh of the game's own code.
+  - The projection divides once a point, not twice (407 million quotients compared).
 - **Videos** ran at 10 pictures a second where they have 15 (25 in the first logo), the sound breaking off with them, as
   the same thread makes it. The cost was `ExpandBink` first, then the way to the screen; see "The videos' pictures" and
   "The videos on the Vita". The log says for each 100 pictures what one took (`vita: videos`).
